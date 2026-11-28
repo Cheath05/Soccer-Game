@@ -27,6 +27,12 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.161"
+  date: "2026-11-28"
+  title: Starting a new career is faster
+  changes:
+    - "Setting up a new career takes about a third less time: around 7 seconds instead of 10 on our test machine. The career you get is exactly the same as before; only the waiting is shorter."
+
 - version: "1.160"
   date: "2026-11-28"
   title: Fast-results leagues have injuries

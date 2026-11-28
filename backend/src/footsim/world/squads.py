@@ -77,8 +77,10 @@ def load_squad(conn: Connection, club_id: int, day: date) -> list[SquadPlayer]:
     if not ids:
         return []
     attrs = {
-        r.player_id: np.array([getattr(r, a) for a in ATTRIBUTES], dtype=np.float64)
-        for r in conn.execute(select(player_attr).where(player_attr.c.player_id.in_(ids)))
+        r[0]: np.array(r[1:], dtype=np.float64)
+        for r in conn.execute(select(player_attr.c.player_id,
+                                     *(player_attr.c[a] for a in ATTRIBUTES))
+                              .where(player_attr.c.player_id.in_(ids)))
     }
     positions: dict[int, dict[str, int]] = defaultdict(dict)
     for r in conn.execute(select(player_position).where(player_position.c.player_id.in_(ids))):

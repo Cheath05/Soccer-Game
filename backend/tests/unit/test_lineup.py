@@ -1,5 +1,6 @@
 """Line-up selection: fixing a player in a slot decides who plays there, never how good he is."""
 
+import numpy as np
 import pytest
 
 from footsim.match.synthetic import synthetic_squad
@@ -145,3 +146,34 @@ def test_an_automatic_substitute_fits_the_position_in_his_best_role(world: World
     chosen = next(sp for sp in pool if sp.player_id == on)
     assert fit(chosen) == pytest.approx(max(fit(sp) for sp in pool))
     assert role == max(options, key=lambda k: chosen.role_overalls[k])
+
+
+def test_every_slot_score_is_exactly_the_slot_rating(world: World) -> None:
+    """``pick`` scores every player in every slot at once (setting up a career picks thousands
+    of line-ups): the same numbers, to the bit, as ``slot_rating`` one at a time, tired and
+    out-of-position players included."""
+    squad = synthetic_squad(world.defs, 3, 68.0)
+    for k, p in enumerate(squad):
+        p.condition = 100.0 - 7 * (k % 9)
+    squad[0].positions = {}  # plays nowhere he knows
+    picker = world.picker
+    for key in ("4-3-3", "4-4-2", "3-5-2"):
+        slots = world.defs.formations[key].slots
+        overalls = picker.model.role_overalls(np.stack([p.attrs for p in squad]))
+        scores = picker._slot_scores(squad, overalls, [s.position for s in slots],
+                                     [s.default_role for s in slots])
+        for i, p in enumerate(squad):
+            for j, s in enumerate(slots):
+                assert scores[i, j] == picker.slot_rating(p, s.position, s.default_role,
+                                                          overalls[i])
+
+
+def test_best_formation_shares_the_overalls_without_changing_the_choice(world: World) -> None:
+    keys = ["4-3-3", "4-4-2", "3-5-2", "4-2-3-1"]
+    for club in range(1, 9):
+        squad = synthetic_squad(world.defs, club, 55.0 + 3 * club)
+        squad[club].available = False
+        totals = {key: sum(sp.rating for sp in world.picker.pick(
+            club, "", squad, world.defs.formations[key]).starters) for key in keys}
+        assert world.picker.best_formation(club, "", squad, keys) == max(
+            totals, key=lambda k: totals[k])

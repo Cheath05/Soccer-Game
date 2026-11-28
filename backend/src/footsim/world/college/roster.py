@@ -80,15 +80,19 @@ class Templates:
     def __init__(self, conn: Connection, world: World, pool: int) -> None:
         self.pool = pool
         rows = conn.execute(text(f"""
-            SELECT a.*, pl.preferred_foot, pl.weak_foot, pl.skill_moves FROM player_attr a
+            SELECT a.player_id, {", ".join("a." + a for a in ATTRIBUTES)},
+                pl.preferred_foot, pl.weak_foot, pl.skill_moves FROM player_attr a
             JOIN player pl ON pl.person_id = a.player_id
             WHERE pl.retired_on IS NULL AND a.player_id NOT IN ({IN_COLLEGE_SQL})
             ORDER BY a.player_id""")).all()
         familiarity: dict[int, dict[str, int]] = defaultdict(dict)
-        for r in conn.execute(select(player_position).order_by(player_position.c.player_id,
-                                                                player_position.c.position)):
-            familiarity[int(r.player_id)][str(r.position)] = int(r.familiarity)
-        matrix = np.array([[getattr(r, a) for a in ATTRIBUTES] for r in rows], dtype=float)
+        for pid, position, fam in conn.execute(
+                select(player_position.c.player_id, player_position.c.position,
+                       player_position.c.familiarity)
+                .order_by(player_position.c.player_id, player_position.c.position)):
+            familiarity[int(pid)][str(position)] = int(fam)
+        n = len(ATTRIBUTES)
+        matrix = np.array([r[1:1 + n] for r in rows], dtype=float)
         groups = world.model.group_overalls(matrix) if len(rows) else {}
         self.by_position: dict[str, list[_Template]] = defaultdict(list)
         for i, r in enumerate(rows):
@@ -98,7 +102,7 @@ class Templates:
             position = max(sorted(fams), key=lambda p: fams[p])
             overall = float(groups[world.defs.positions[position].group][i])
             self.by_position[position].append(_Template(
-                overall, {a: int(getattr(r, a)) for a in ATTRIBUTES}, dict(fams),
+                overall, dict(zip(ATTRIBUTES, map(int, r[1:1 + n]), strict=True)), dict(fams),
                 str(r.preferred_foot), int(r.weak_foot), int(r.skill_moves)))
         self.keys: dict[str, np.ndarray] = {}
         for position, group in self.by_position.items():

@@ -34,7 +34,7 @@ from footsim.world.market import bid_arrived
 from footsim.world.meta import CareerMeta, read_meta, write_meta
 from footsim.world.mls import charge_dp_fees, start_mls
 from footsim.world.offers import auto_answer, stops_for_offers
-from footsim.world.overall_history import record_season_start
+from footsim.world.overall_history import overalls_unchanged, record_season_start
 from footsim.world.results import daily_recovery, record_result
 from footsim.world.season import (
     after_day,
@@ -51,7 +51,7 @@ from footsim.world.transfers import initialize_value_premiums
 MAX_ADVANCE_DAYS = 400
 
 # The stages of setting up a new career, in order, as the start page shows them: together they
-# take about ten seconds on this Mac (most of it the AI clubs' tactics, the fixtures and the
+# take about seven seconds on this Mac (most of it the AI clubs' tactics, the fixtures and the
 # national teams), so the player sees which one it's on (``initialize_career``'s ``progress``).
 CAREER_STEPS = ("Picking every club's tactics", "Drawing up the fixtures",
                 "Calling up the national teams", "Opening the season",
@@ -124,14 +124,17 @@ def initialize_career(conn: Connection, world: World, club_id: int | None,
     # finances are worked out from those wages (world/mls.py).
     step(3)
     start_mls(conn, world, meta, start)
-    record_season_start(conn, world, 1, start)
-    step(4)
-    initialize_finances(conn, world, meta, start)
-    charged = charge_dp_fees(conn, world, meta, start)  # a third DP's fee, from the cash...
-    if charged:  # ...that the season's budget is planned on
-        set_budgets(conn, world, meta, set(charged))
-    step(5)
-    initialize_value_premiums(conn, world, start)  # after the leagues have their clubs
+    # From here on nobody's attributes, positions or retirement change, so the season's first
+    # overalls, the boards' squad strengths and the market values share one working-out.
+    with overalls_unchanged(conn):
+        record_season_start(conn, world, 1, start)
+        step(4)
+        initialize_finances(conn, world, meta, start)
+        charged = charge_dp_fees(conn, world, meta, start)  # a third DP's fee, from the cash...
+        if charged:  # ...that the season's budget is planned on
+            set_budgets(conn, world, meta, set(charged))
+        step(5)
+        initialize_value_premiums(conn, world, start)  # after the leagues have their clubs
 
 
 def _user_fixture(conn: Connection, meta: CareerMeta, day: date) -> Row[Any] | None:

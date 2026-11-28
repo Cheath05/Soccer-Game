@@ -102,6 +102,20 @@ class LineupPicker:
             p.condition
         )
 
+    def _slot_scores(self, squad: list[SquadPlayer], overalls: npt.NDArray[np.float64],
+                     positions: list[str], roles: list[str]) -> npt.NDArray[np.float64]:
+        """``slot_rating`` for every player (rows) in every slot (columns) at once: the same
+        products, in the same order, so the same numbers."""
+        fam = {k: familiarity_factor(k) for k in {f for p in squad for f in p.positions.values()}}
+        fam[0] = familiarity_factor(0)
+        familiarity = np.array([[fam[p.positions.get(pos, 0)] for pos in positions]
+                                for p in squad], dtype=np.float64)
+        condition = np.array([condition_factor(p.condition) for p in squad], dtype=np.float64)
+        base = np.asarray(overalls, dtype=np.float64)[
+            :, [self.model.role_index(r) for r in roles]]
+        scores: npt.NDArray[np.float64] = base * familiarity * condition[:, None]
+        return scores
+
     def pick(
         self,
         club_id: int,
@@ -111,18 +125,20 @@ class LineupPicker:
         roles: dict[str, str] | None = None,
         fixed: dict[str, int] | None = None,
         instructions: dict[str, str] | None = None,
+        role_overalls: npt.NDArray[np.float64] | None = None,
     ) -> TeamSheet:
+        """``role_overalls``: the available players' role overalls, when the caller already
+        has them (``best_formation`` picks the same squad in several shapes)."""
         roles = {s.id: (roles or {}).get(s.id, s.default_role) for s in formation.slots}
         available = [p for p in squad if p.available] or list(squad)
         if len(available) < 11:  # emergency: play unavailable players rather than forfeit
             available += [p for p in squad if p not in available][: 11 - len(available)]
-        overalls = self.model.role_overalls(np.stack([p.attrs for p in available]))
+        overalls = (role_overalls if role_overalls is not None
+                    else self.model.role_overalls(np.stack([p.attrs for p in available])))
 
         slots = formation.slots
-        score = np.zeros((len(available), len(slots)))
-        for i, p in enumerate(available):
-            for j, slot in enumerate(slots):
-                score[i, j] = self.slot_rating(p, slot.position, roles[slot.id], overalls[i])
+        score = self._slot_scores(available, overalls, [s.position for s in slots],
+                                  [roles[s.id] for s in slots])
 
         # Honour manually fixed slots where that player is available. The forcing score only
         # steers the assignment: a fixed player keeps his real rating in the slot. Keys
@@ -200,9 +216,14 @@ class LineupPicker:
     def best_formation(self, club_id: int, name: str, squad: list[SquadPlayer],
                        keys: list[str]) -> str:
         """The formation whose best XI rates highest (used by AI clubs)."""
+        available = [p for p in squad if p.available] or list(squad)
+        # Who ``pick`` considers doesn't depend on the shape, so neither do their overalls.
+        overalls = (self.model.role_overalls(np.stack([p.attrs for p in available]))
+                    if len(available) >= 11 else None)
         totals = {}
         for key in keys:
-            sheet = self.pick(club_id, name, squad, self.defs.formations[key])
+            sheet = self.pick(club_id, name, squad, self.defs.formations[key],
+                              role_overalls=overalls)
             totals[key] = sum(sp.rating for sp in sheet.starters)
         return max(totals, key=lambda k: totals[k])
 

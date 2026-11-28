@@ -3,7 +3,10 @@ user's players developed. A season's row is taken on its first day (at the caree
 each rollover, after the season's retirements and youth intake), so the next season's row is
 also his overall at the end of this one."""
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import date
 
 import numpy as np
@@ -22,17 +25,51 @@ def primary_positions(conn: Connection, ids: Sequence[int] | None = None) -> dic
     if ids is not None:
         query = query.where(player_position.c.player_id.in_(ids))
     best: dict[int, tuple[int, str]] = {}
-    for r in conn.execute(query):
-        if r.player_id not in best or r.familiarity > best[r.player_id][0]:
-            best[r.player_id] = (r.familiarity, r.position)
+    for pid, position, familiarity in conn.execute(query.with_only_columns(
+            player_position.c.player_id, player_position.c.position,
+            player_position.c.familiarity)):
+        if pid not in best or familiarity > best[pid][0]:
+            best[pid] = (familiarity, position)
     return {pid: position for pid, (_, position) in best.items()}
+
+
+@dataclass
+class _Shared:
+    conn: Connection
+    overalls: dict[int, int] | None = None
+
+
+# Every player's overalls, worked out once while ``overalls_unchanged`` says they can't change.
+_SHARED: ContextVar[_Shared | None] = ContextVar("shared_overalls", default=None)
+
+
+@contextmanager
+def overalls_unchanged(conn: Connection) -> Iterator[None]:
+    """A stretch of work on ``conn`` that changes nobody's attributes, positions or retirement
+    (the end of starting a career), so ``player_overalls`` of every player is worked out once
+    and shared by everything in it that asks."""
+    token = _SHARED.set(_Shared(conn))
+    try:
+        yield
+    finally:
+        _SHARED.reset(token)
 
 
 def player_overalls(conn: Connection, world: World, ids: Sequence[int] | None = None
                     ) -> dict[int, int]:
     """Each player's overall now, in the group of his best position, rounded as the squad page
     shows it: every player still playing, or just ``ids`` (retired ones too)."""
-    query = select(player_attr)
+    shared = _SHARED.get()
+    if ids is not None or shared is None or shared.conn is not conn:
+        return _player_overalls(conn, world, ids)
+    if shared.overalls is None:
+        shared.overalls = _player_overalls(conn, world, None)
+    return dict(shared.overalls)
+
+
+def _player_overalls(conn: Connection, world: World, ids: Sequence[int] | None
+                     ) -> dict[int, int]:
+    query = select(player_attr.c.player_id, *(player_attr.c[a] for a in ATTRIBUTES))
     if ids is None:
         query = query.join(player, player.c.person_id == player_attr.c.player_id).where(
             player.c.retired_on.is_(None))
@@ -42,11 +79,10 @@ def player_overalls(conn: Connection, world: World, ids: Sequence[int] | None = 
     if not rows:
         return {}
     positions = primary_positions(conn, ids)
-    groups = world.model.group_overalls(
-        np.array([[getattr(r, a) for a in ATTRIBUTES] for r in rows], dtype=float))
-    return {r.player_id: round(float(
-        groups[world.defs.positions[positions.get(r.player_id, "CM")].group][i]))
-        for i, r in enumerate(rows)}
+    groups = world.model.group_overalls(np.array([r[1:] for r in rows], dtype=float))
+    group_of = {key: p.group for key, p in world.defs.positions.items()}
+    return {r[0]: round(float(groups[group_of[positions.get(r[0], "CM")]][i]))
+            for i, r in enumerate(rows)}
 
 
 def record_season_start(conn: Connection, world: World, season_id: int, day: date) -> None:

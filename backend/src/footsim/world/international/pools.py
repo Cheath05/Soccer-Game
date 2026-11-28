@@ -53,7 +53,7 @@ def pool_players(conn: Connection, world: World) -> list[tuple[int, int | None, 
         WHERE pl.retired_on IS NULL ORDER BY p.id""")).all()
     if not rows:
         return []
-    attrs = np.array([[getattr(r, a) for a in ATTRIBUTES] for r in rows], dtype=float)
+    attrs = np.array([r[2:2 + len(ATTRIBUTES)] for r in rows], dtype=float)
     positions = [str(r.position or "CM") for r in rows]
     overalls = _own_overalls(world, attrs, positions)
     return [(int(r.id), r.nation_id, positions[k], float(overalls[k]))
@@ -107,11 +107,18 @@ def top_up_pools(conn: Connection, world: World, meta: CareerMeta, day: date,
     pooled = {int(r.player_id): str(r.code) for r in conn.execute(text(
         "SELECT player_id, code FROM national_pool"))}
     have: dict[tuple[str, str], list[float]] = defaultdict(list)
+    every: dict[str, list[float]] = defaultdict(list)  # a nation's, whatever the position
     for pid, nid, position, overall in pool_players(conn, world):
         code = pooled.get(pid) or (code_of_nation.get(nid) if nid is not None else None)
         if code is not None:
             have[(code, position)].append(overall)
+            every[code].append(overall)
     names = _names(conn, world, by_code)
+    # As arrays, made once each (nations share lists): ``rng.choice`` would copy a list into an
+    # array on every draw. It draws the same names from either.
+    arrays: dict[int, np.ndarray] = {}
+    for pool in {id(p): p for pair in names.values() for p in pair}.values():
+        arrays[id(pool)] = np.array(pool)
     next_id = int(conn.execute(text("SELECT COALESCE(MAX(id), 0) FROM person")).scalar_one()) + 1
     rows: dict[str, list[dict[str, Any]]] = defaultdict(list)
     # A nation whose own league is in the game already has its home-based players: made-up ones
@@ -120,12 +127,11 @@ def top_up_pools(conn: Connection, world: World, meta: CareerMeta, day: date,
     for code in sorted(world.defs.international.teams):
         level = rules.level.of(elo[code])
         if code in covered:
-            mine = sorted((v for (c, _), vs in have.items() if c == code for v in vs),
-                          reverse=True)[:11]
+            mine = sorted(every[code], reverse=True)[:11]
             if mine:
                 level = min(level, float(np.mean(mine)))
         rng = derive_rng(meta.seed, "national-pool", code, day.isoformat())
-        first, last = names[code]
+        first, last = (arrays[id(pool)] for pool in names[code])
         nation = min(by_code[code]) if by_code.get(code) else None
         for position, (starters, reserves) in sorted(rules.places.items()):
             own = sorted(have[(code, position)], reverse=True)

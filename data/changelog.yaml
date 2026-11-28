@@ -27,6 +27,16 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.162"
+  date: "2026-11-28"
+  title: More control of transfers
+  changes:
+    - "Renewing a contract: choose the length, from 1 year up to the longest he'll sign (five years for the young, one for the oldest). He asks a higher wage the further it is from the length he wants, and the wage box follows your choice."
+    - "Loans: choose how long, half a season (until the next window opens), to the end of this season, or to the end of next season. A club asking to borrow one of your players says how long it wants him; you pick the length when you accept. The same choice when you borrow a player."
+    - "Clauses when you sell: on a bid, add a sell-on (a share of the fee when the buyer sells him on) and a buy-back (take him back for a set fee, for up to three seasons). Clauses cost you fee: the bid shows what they'd pay with them, and too many strings make them walk away."
+    - "Sell-on fees are paid when the player is sold on, and show in Finances. Use a buy-back from the new Clauses card on the Sell tab while your window is open."
+    - "Other clubs write clauses into some sales of young players too, to each other and to you (the offer screen shows them, and their price allows for them), and they use their buy-backs when a player has grown well past the price."
+
 - version: "1.161"
   date: "2026-11-28"
   title: Starting a new career is faster

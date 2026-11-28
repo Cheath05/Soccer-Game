@@ -30,6 +30,12 @@ candidates_per_need: 4      # players it tries for one need, best first
 loan_max_age: 21            # a player this young or younger can be loaned out
 loan_level_gap: 8           # to a club at least this much smaller (reputation)
 loan_share: 0.5             # the borrower pays this share of his wage
+# A loan runs half a season (to the borrower's next window, when he can move again), to the
+# season's end, or to the end of next season (world/loans.py ``loan_ends``). An AI borrower
+# picks one (keyed), from those that end before his contract does.
+loan_lengths:
+  weights: {half: 0.25, season: 0.6, two_seasons: 0.15}
+  two_seasons_max_age: 21   # an AI club borrows only a player this young for two seasons
 
 # --- squad shape ---
 depth_per_slot: 2           # players a club wants in a position group per formation slot there
@@ -91,6 +97,46 @@ contract_years:             # (age up to, years)
   - [30, 3]
   - [32, 2]
   - [99, 1]
+
+# --- renewing a contract: the user picks the length (world/renewals.py) ---
+# He asks for contract_years' length above. Further from it, he asks a higher wage: this share
+# more for each year off. An older player won't sign beyond max_years.
+renewal:
+  wage_per_year_off: 0.06
+  max_years:                # (age up to, the longest he'll sign)
+    - [28, 5]
+    - [30, 4]
+    - [32, 3]
+    - [34, 2]
+    - [99, 1]
+
+# --- clauses in a sale (world/clauses.py) ---
+# The selling club can write in a sell-on (a share of the fee when the buyer sells him on) and a
+# buy-back (it may buy him back for a set fee until a date). Each costs fee: the buyer takes
+# sell_on_cost x the percentage off, and for a buy-back buy_back_cost_per_year a year, less the
+# dearer the buy-back fee (nothing at buy_back_free_ratio x the fee). Past max_discount it walks
+# away.
+clauses:
+  sell_on_max: 50           # percent
+  sell_on_step: 5
+  sell_on_cost: 0.5         # a 20% sell-on takes 10% off the fee
+  buy_back_max_years: 3
+  buy_back_min_ratio: 1.0   # a buy-back fee is at least the sale fee
+  buy_back_free_ratio: 3.0
+  buy_back_cost_per_year: 0.08
+  max_discount: 0.35
+  # AI sellers write clauses into some sales of young players (keyed draws), to the user too.
+  ai_max_age: 23
+  ai_sell_on_chance: 0.3
+  ai_sell_on_percent: [10, 25]
+  ai_buy_back_chance: 0.25
+  ai_buy_back_gap: 10       # a buy-back only when the seller is this much bigger (reputation)
+  ai_buy_back_ratio: [1.5, 2.5]   # its fee, times the sale fee
+  ai_buy_back_years: [1, 2]
+  # An AI holder uses a buy-back when he's worth this many times its fee, and he'd play: his
+  # overall at least its level less ai_buy_back_level_gap.
+  ai_buy_back_trigger: 1.3
+  ai_buy_back_level_gap: 2
 
 # --- the player's answer: he joins when the sum is at least 0 ---
 answer:

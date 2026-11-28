@@ -129,6 +129,40 @@ def contract_years(age: float, rules: MarketDef) -> int:
     return rules.contract_years[-1][1]
 
 
+def max_contract_years(age: float, rules: MarketDef) -> int:
+    """The longest contract he'll sign at his age (renewals: the user picks the length)."""
+    for limit, years in rules.renewal.max_years:
+        if age <= limit:
+            return years
+    return rules.renewal.max_years[-1][1]
+
+
+def wage_for_length(asks: float, wanted: int, years: int, rules: MarketDef) -> float:
+    """The wage he asks for a contract of ``years`` when he wants ``wanted``: a set share more
+    for each year away from it, either way."""
+    return asks * (1 + rules.renewal.wage_per_year_off * abs(years - wanted))
+
+
+def clause_discount(fee: float, sell_on_percent: int, buy_back_fee: float,
+                    buy_back_years: int, rules: MarketDef) -> float:
+    """The share a buyer takes off ``fee`` for the clauses the seller writes in: a sell-on costs
+    ``sell_on_cost`` x its percentage; a buy-back costs ``buy_back_cost_per_year`` a year,
+    falling to nothing as its fee rises to ``buy_back_free_ratio`` x the sale fee. Past
+    ``max_discount`` the buyer walks away (``clauses_too_much``)."""
+    c = rules.clauses
+    discount = c.sell_on_cost * sell_on_percent / 100
+    if buy_back_years > 0 and fee > 0:
+        ratio = buy_back_fee / fee
+        cheap = min(1.0, max(0.0, (c.buy_back_free_ratio - ratio)
+                             / (c.buy_back_free_ratio - c.buy_back_min_ratio)))
+        discount += c.buy_back_cost_per_year * buy_back_years * cheap
+    return discount
+
+
+def clauses_too_much(discount: float, rules: MarketDef) -> bool:
+    return discount > rules.clauses.max_discount + 1e-9
+
+
 @dataclass(frozen=True)
 class Prospect:
     """What a player weighs up about a move."""

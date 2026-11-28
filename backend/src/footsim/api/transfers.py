@@ -2,6 +2,7 @@
 at once, transfer-listing, AI clubs' bids for the user's players, and the history. Thin: the
 rules are world/market.py's and world/transfers.py's, the same as every AI club's."""
 
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -10,16 +11,22 @@ from sqlalchemy import text
 
 from footsim.api.routes import Session, _not_simulating
 from footsim.api.schemas import ClubRef
+from footsim.world.clauses import Clauses, live_clauses_sql
 from footsim.world.context import get_world
+from footsim.world.loans import LENGTH_NAMES
 from footsim.world.market import (
     FREE,
     OfferResult,
+    SaleClauses,
     _Market,
     answer_bid,
+    loan_options,
     make_loan_offer,
     make_offer,
     player_terms,
+    quote_bid_clauses,
     season_calendar_end,
+    use_buy_back,
 )
 from footsim.world.meta import read_meta
 from footsim.world.money import quote
@@ -55,6 +62,34 @@ class TalksOut(BaseModel):
     ended: bool
 
 
+class ClausesOut(BaseModel):
+    """Clauses in a sale: a sell-on percentage (0: none) and a buy-back (``buy_back_until``
+    None: none)."""
+
+    sell_on_percent: int = 0
+    buy_back_eur: int = 0
+    buy_back_until: str | None = None
+
+
+def _clauses_out(c: Clauses) -> ClausesOut:
+    return ClausesOut(sell_on_percent=c.sell_on_percent, buy_back_eur=c.buy_back_fee_cents // 100,
+                      buy_back_until=c.buy_back_until.isoformat() if c.buy_back_until else None)
+
+
+class LoanOptionOut(BaseModel):
+    """One length a loan could run: ``half`` | ``season`` | ``two_seasons``."""
+
+    length: str
+    label: str
+    end: str
+    allowed: bool  # it ends by his contract's end
+
+
+def _loan_options_out(options: list[tuple[str, date, bool]]) -> list[LoanOptionOut]:
+    return [LoanOptionOut(length=name, label=LENGTH_NAMES[name], end=end.isoformat(),
+                          allowed=fits) for name, end, fits in options]
+
+
 class TermsOut(BaseModel):
     player_id: int
     value_eur: int
@@ -67,6 +102,7 @@ class TermsOut(BaseModel):
     weeks_left: float  # weeks of wages a signing costs this season
     max_rounds: int
     talks: TalksOut | None
+    clauses: ClausesOut  # what his club writes into a sale to you (its price allows for them)
 
 
 class OfferIn(BaseModel):
@@ -89,7 +125,8 @@ class OfferOut(BaseModel):
 
 class BidOut(BaseModel):
     """An AI club's bid for one of the user's players (``kind`` transfer), or its request to
-    borrow him until the season's end (``loan``: ``wage_eur`` is the share it pays)."""
+    borrow him (``loan``: ``wage_eur`` is the share it pays, ``loan_end`` the end it asks for,
+    ``loan_options`` the lengths the user may lend him for instead)."""
 
     id: int
     kind: str
@@ -99,11 +136,37 @@ class BidOut(BaseModel):
     wage_eur: int
     years: int
     expires: str
+    loan_end: str | None = None
+    loan_options: list[LoanOptionOut] = []
 
 
-class AnswerIn(BaseModel):
+class SaleClausesIn(BaseModel):
+    """Clauses the user writes into a sale: a sell-on percentage, and a buy-back fee lasting
+    ``buy_back_years`` seasons (0: none)."""
+
+    sell_on_percent: int = Field(default=0, ge=0, le=100)
+    buy_back_eur: int = Field(default=0, ge=0)
+    buy_back_years: int = Field(default=0, ge=0, le=10)
+
+    def sale(self) -> SaleClauses:
+        return SaleClauses(self.sell_on_percent, self.buy_back_eur, self.buy_back_years)
+
+
+class AnswerIn(SaleClausesIn):
     action: str  # accept | reject | counter
     fee_eur: int | None = Field(default=None, ge=0)
+    loan_length: Literal["half", "season", "two_seasons"] | None = None  # a loan's length
+
+
+class QuoteIn(SaleClausesIn):
+    fee_eur: int | None = Field(default=None, ge=0)  # a counter's fee; None: their bid
+
+
+class QuoteOut(BaseModel):
+    fee_eur: int  # what they'd pay with these clauses (accepting their bid), or the counter
+    discount: float  # the share the clauses take off
+    too_much: bool  # they'd walk away from that many strings
+    problem: str | None  # why these clauses can't go in
 
 
 class HistoryOut(BaseModel):
@@ -198,7 +261,8 @@ def terms(player_id: int, session: Session) -> TermsOut:
                     years=t.years, listed=t.listed, free_agent=t.club_id is None,
                     window_open=t.window_open, budget_eur=t.budget_eur,
                     weeks_left=t.weeks_left, max_rounds=t.max_rounds,
-                    talks=TalksOut(**vars(t.talks)) if t.talks is not None else None)
+                    talks=TalksOut(**vars(t.talks)) if t.talks is not None else None,
+                    clauses=_clauses_out(t.clauses))
 
 
 @router.post("/offer")
@@ -287,11 +351,18 @@ def bids(session: Session) -> list[BidOut]:
             "JOIN club c ON c.id = o.bidder_club_id WHERE o.owner_club_id = :u "
             "AND o.status = 'pending' AND o.by_user = 0 AND o.expires >= :d ORDER BY o.id"),
             {"u": meta.user_club_id, "d": meta.current_date.isoformat()}).all()
+        world = get_world()
+        options = {r.id: _loan_options_out(loan_options(
+            conn, world, meta, meta.current_date, r.bidder_club_id, r.player_id))
+            for r in rows if r.kind == "loan"}
+        ends = {o.length: o.end for opts in options.values() for o in opts if o.length == "season"}
     return [BidOut(id=r.id, kind=r.kind, player=ClubRef(id=r.player_id, name=display_name(
         r.first_name, r.last_name, r.known_as)), bidder=ClubRef(id=r.bidder_club_id,
                                                                   name=r.bidder),
         fee_eur=r.fee_cents // 100, wage_eur=r.wage_weekly_cents // 100, years=r.years or 1,
-        expires=r.expires) for r in rows]
+        expires=r.expires,
+        loan_end=(r.loan_end or ends.get("season")) if r.kind == "loan" else None,
+        loan_options=options.get(r.id, [])) for r in rows]
 
 
 @router.post("/bids/{offer_id}")
@@ -303,8 +374,103 @@ def answer(offer_id: int, body: AnswerIn, session: Session) -> OfferOut:
     with session.write() as conn:
         meta = read_meta(conn)
         result = answer_bid(conn, get_world(), meta, meta.current_date, offer_id, body.action,
-                            body.fee_eur)
+                            body.fee_eur, body.sale(), body.loan_length)
     session.autosave()
+    return _offer_out(result)
+
+
+@router.post("/bids/{offer_id}/quote")
+def quote_clauses(offer_id: int, body: QuoteIn, session: Session) -> QuoteOut:
+    """What an AI club's bid becomes with the clauses the user would write in (nothing is
+    written)."""
+    with session.read() as conn:
+        meta = read_meta(conn)
+        try:
+            q = quote_bid_clauses(conn, get_world(), meta, meta.current_date, offer_id,
+                                  body.sale(), body.fee_eur)
+        except MoveRefused as exc:
+            raise HTTPException(404, str(exc)) from exc
+    return QuoteOut(fee_eur=q.fee_eur, discount=q.discount, too_much=q.too_much,
+                    problem=q.problem)
+
+
+class ClauseOut(BaseModel):
+    """A clause still binding: one the user's club holds (``yours``) or one on a player it
+    bought."""
+
+    id: int
+    kind: str  # sell_on | buy_back
+    player: ClubRef
+    holder: ClubRef
+    buyer: ClubRef
+    percent: int | None
+    fee_eur: int | None
+    until: str | None
+    yours: bool
+    signed: str  # the date of the sale that wrote it
+
+
+class ClauseRulesOut(BaseModel):
+    sell_on_max: int
+    sell_on_step: int
+    buy_back_max_years: int
+    buy_back_min_ratio: float
+
+
+class ClausesListOut(BaseModel):
+    clauses: list[ClauseOut]
+    rules: ClauseRulesOut
+    window_open: bool
+
+
+@router.get("/clauses")
+def clauses(session: Session) -> ClausesListOut:
+    """Sell-on and buy-back clauses still binding that concern the user's club: those it holds
+    on players it sold, and those on players it bought."""
+    from footsim.world.windows import club_window_nation, window_open
+
+    world = get_world()
+    rules = world.defs.market.clauses
+    with session.read() as conn:
+        meta = read_meta(conn)
+        rows = conn.execute(text(
+            "SELECT x.*, pe.first_name, pe.last_name, pe.known_as, h.name AS holder_name, "
+            "b.name AS buyer_name, t.date AS signed FROM (" + live_clauses_sql(
+                "(tc.holder_club_id = :u OR tc.buyer_club_id = :u)") + ") x "
+            "JOIN person pe ON pe.id = x.player_id JOIN club h ON h.id = x.holder_club_id "
+            "JOIN club b ON b.id = x.buyer_club_id JOIN transfer t ON t.id = x.transfer_id "
+            "ORDER BY x.id"), {"u": meta.user_club_id, "d": meta.current_date.isoformat()}
+        ).all()
+        is_open = meta.user_club_id is not None and window_open(
+            world, club_window_nation(conn, meta.user_club_id, meta.season_id), meta.season_id,
+            meta.current_date)
+    return ClausesListOut(clauses=[ClauseOut(
+        id=r.id, kind=r.kind, player=ClubRef(id=r.player_id, name=display_name(
+            r.first_name, r.last_name, r.known_as)),
+        holder=ClubRef(id=r.holder_club_id, name=r.holder_name),
+        buyer=ClubRef(id=r.buyer_club_id, name=r.buyer_name), percent=r.percent,
+        fee_eur=r.fee_cents // 100 if r.fee_cents is not None else None, until=r.until,
+        yours=r.holder_club_id == meta.user_club_id, signed=r.signed) for r in rows],
+        rules=ClauseRulesOut(sell_on_max=rules.sell_on_max, sell_on_step=rules.sell_on_step,
+                             buy_back_max_years=rules.buy_back_max_years,
+                             buy_back_min_ratio=rules.buy_back_min_ratio),
+        window_open=is_open)
+
+
+@router.post("/clauses/{clause_id}/buy-back")
+def buy_back(clause_id: int, session: Session) -> OfferOut:
+    """Use a buy-back clause the user holds: the player comes back for its fee."""
+    _not_simulating(session)
+    if session.live_matches:
+        raise HTTPException(409, "finish the match being played first")
+    with session.write() as conn:
+        meta = read_meta(conn)
+        try:
+            result = use_buy_back(conn, get_world(), meta, meta.current_date, clause_id)
+        except MoveRefused as exc:
+            raise HTTPException(409, str(exc)) from exc
+    if result.status == "accepted":
+        session.autosave()
     return _offer_out(result)
 
 
@@ -352,8 +518,10 @@ class ExpiringOut(BaseModel):
     end_date: str
     wage_eur: int
     asks_eur: int
-    years: int
+    years: int  # the length he wants
     willing: bool
+    max_years: int  # the longest he'll sign
+    asks_by_years: dict[int, int]  # the wage he asks for each length
 
 
 class RenewIn(BaseModel):
@@ -392,6 +560,7 @@ def renew_contract(player_id: int, body: RenewIn, session: Session) -> dict[str,
 class LoanIn(BaseModel):
     player_id: int
     share: float = Field(default=1.0, ge=0, le=1)  # of his wage the user's club pays
+    length: Literal["half", "season", "two_seasons"] = "season"
 
 
 class LoanOut(BaseModel):
@@ -405,7 +574,7 @@ class LoanOut(BaseModel):
 
 @router.post("/loan")
 def loan(body: LoanIn, session: Session) -> OfferOut:
-    """Ask to borrow a player until the season's end, paying ``share`` of his wage."""
+    """Ask to borrow a player for ``length``, paying ``share`` of his wage."""
     _not_simulating(session)
     if session.live_matches:
         raise HTTPException(409, "finish the match being played first")
@@ -413,12 +582,23 @@ def loan(body: LoanIn, session: Session) -> OfferOut:
         meta = read_meta(conn)
         try:
             result = make_loan_offer(conn, get_world(), meta, meta.current_date, body.player_id,
-                                     body.share)
+                                     body.share, body.length)
         except MoveRefused as exc:
             raise HTTPException(409, str(exc)) from exc
     if result.status == "accepted":
         session.autosave()
     return _offer_out(result)
+
+
+@router.get("/loan-options/{player_id}")
+def loan_lengths(player_id: int, session: Session) -> list[LoanOptionOut]:
+    """How long the user could borrow ``player_id`` for, from today."""
+    with session.read() as conn:
+        meta = read_meta(conn)
+        if meta.user_club_id is None:
+            raise HTTPException(400, "watching only")
+        return _loan_options_out(loan_options(conn, get_world(), meta, meta.current_date,
+                                              meta.user_club_id, player_id))
 
 
 @router.get("/loans")

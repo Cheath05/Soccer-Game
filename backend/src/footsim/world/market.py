@@ -38,6 +38,7 @@ from footsim.transfers.decisions import (
     Role,
     asking_price,
     buyer_ceiling,
+    clauses_too_much,
     club_level,
     contract_years,
     free_agent_accepts,
@@ -50,11 +51,21 @@ from footsim.transfers.decisions import (
     wage_demand,
 )
 from footsim.transfers.valuation import values_eur, years_old
+from footsim.world.clauses import (
+    NO_CLAUSES,
+    Clauses,
+    ai_seller_clauses,
+    buy_back_clause,
+    discount,
+    live_clauses_sql,
+    round_fee,
+    season_year_end,
+)
 from footsim.world.college.common import IN_COLLEGE_SQL
 from footsim.world.context import AI_FORMATIONS, World
 from footsim.world.finance import wage_bills, weeks_left
 from footsim.world.international.common import IN_POOL_SQL
-from footsim.world.loans import Loan, start_loan
+from footsim.world.loans import Loan, ai_loan_end, loan_ends, season_loan_end, start_loan
 from footsim.world.meta import CareerMeta, players_epoch
 from footsim.world.mls import WEEKS, figures
 from footsim.world.mls_market import addition_problem, fee_split
@@ -472,26 +483,87 @@ class _Market:
                 listed=bool(self.listed[k]), mood=float(mood))
             if not player_accepts(prospect, rules):
                 return None
+        clauses = NO_CLAUSES
+        if owner != FREE:
+            # A seller may write clauses into a young player's sale, and takes less for them.
+            clauses = ai_seller_clauses(
+                rules, meta.seed, (player_id, owner, club.id, self.day.isoformat()),
+                float(self.age[k]), self.clubs[owner].reputation, club.reputation, fee * 100,
+                self.season_end, self.day)
+            if clauses.any:
+                fee = round(fee * (1 - discount(clauses, fee * 100, self.season_end, self.day,
+                                                rules)))
         if wage > club.capacity * rules.max_wage_share:
             return None
         if fee + wage * self.weeks_left > club.budget:
             return None
         years = contract_years(float(self.age[k]), rules)
-        first = self.season_end.year if (self.season_end - self.day).days > 30 else (
-            self.season_end.year + 1)
-        move = Move(player_id, club.id, fee * 100, wage * 100, date(first + years - 1, 6, 30))
+        move = Move(player_id, club.id, fee * 100, wage * 100,
+                    season_year_end(self.season_end, self.day, years), clauses=clauses)
         try:
-            complete_move(self.conn, self.world, meta, move, self.day)
+            news = complete_move(self.conn, self.world, meta, move, self.day)
         except MoveRefused:
             return None
         self._moved(k, club, owner, wage, years)
-        return ""  # AI clubs' deals stay out of the user's news (the history has them)
+        # AI clubs' deals stay out of the user's news (the history has them), but not a
+        # sell-on the user is paid from one.
+        return " ".join(news[1:])
+
+    def use_buy_backs(self, club: _Club) -> list[str]:
+        """An AI club uses its buy-back clauses on players who've grown well past their price
+        and would play for it. Returns news for the user (a player bought back from them)."""
+        c, news = self.rules.clauses, []
+        rows = self.conn.execute(text(live_clauses_sql(
+            "tc.kind = 'buy_back' AND tc.holder_club_id = :c")),
+            {"c": club.id, "d": self.day.isoformat()}).all()
+        for r in rows:
+            k = self.players.index.get(int(r.player_id))
+            if k is None or self.moved[k] or self.on_loan[k]:
+                continue
+            fee = r.fee_cents // 100
+            if (float(self.value[k]) < c.ai_buy_back_trigger * fee
+                    or float(self.players.overall[k])
+                    < self.view(club).level - c.ai_buy_back_level_gap):
+                continue
+            story = self.buy_back(club, k, r)
+            if story is not None and int(r.buyer_club_id) == self.meta.user_club_id:
+                news.append(story)
+        return news
+
+    def buy_back_wage(self, club: _Club, k: int) -> int:
+        """The weekly wage (euros) he'd ask to go back to ``club`` under a buy-back."""
+        return int(wage_demand(self.going_rate(club, float(self.players.overall[k])),
+                               float(self.wage[k]), False, self.rules))
+
+    def buy_back(self, club: _Club, k: int, clause: Any) -> str | None:
+        """``club`` uses its buy-back ``clause``: the owner can't refuse, and he signs at the wage
+        he'd ask there. Returns the news, or None if a rule stops it (window, budget, squad)."""
+        rules = self.rules
+        wage = self.buy_back_wage(club, k)
+        if club.id == self.meta.user_club_id:
+            wage = quote_wage(wage, self.world, self.meta.currency)
+        elif wage > club.capacity * rules.max_wage_share:
+            return None
+        years = contract_years(float(self.age[k]), rules)
+        owner = int(self.owner[k])
+        move = Move(int(self.players.ids[k]), club.id, int(clause.fee_cents), wage * 100,
+                    season_year_end(self.season_end, self.day, years),
+                    by_user=club.id == self.meta.user_club_id)
+        try:
+            news = complete_move(self.conn, self.world, self.meta, move, self.day)
+        except MoveRefused:
+            return None
+        self._moved(k, club, owner, wage, years)
+        return " ".join([f"{news[0][:-1]}, under the buy-back clause.", *news[1:]])
 
     def loan_end(self) -> date:
-        """A loan runs to the end of the season (next season's, in the summer window's June)."""
-        year = self.season_end.year if (self.season_end - self.day).days > 30 else (
-            self.season_end.year + 1)
-        return date(year, 6, 30)
+        """A loan to the end of the season (next season's, in the summer window's June)."""
+        return season_loan_end(self.season_end, self.day)
+
+    def ai_loan_end(self, borrower: _Club, k: int) -> date:
+        """The length an AI club asks to borrow the player at row ``k`` for (world/loans.py)."""
+        return ai_loan_end(self.conn, self.world, self.meta, int(self.players.ids[k]),
+                           borrower.id, float(self.age[k]), self.day, self.season_end)
 
     def loan_candidates(self, club: _Club, need: _Need) -> list[int]:
         """Young players at clubs well above this one who'd cover the need (their clubs decide
@@ -521,7 +593,8 @@ class _Market:
             return None
         try:
             start_loan(self.conn, self.world, meta,
-                       Loan(player_id, club.id, self.loan_end(), rules.loan_share), self.day)
+                       Loan(player_id, club.id, self.ai_loan_end(club, k), rules.loan_share),
+                       self.day)
         except MoveRefused:
             return None
         self.on_loan[k], self.moved[k] = True, True
@@ -548,17 +621,21 @@ class _Market:
                 or made.again):
             return None
         share = round(rules.loan_share * float(self.wage[k])) * 100
+        end = self.ai_loan_end(club, k)
         self.conn.execute(transfer_offer.insert().values(
             player_id=player_id, bidder_club_id=club.id, owner_club_id=meta.user_club_id,
             kind="loan", status="pending", fee_cents=0, counter_fee_cents=None,
             wage_weekly_cents=share, years=None, created=self.day.isoformat(),
-            expires=(self.day + timedelta(days=rules.offer_days)).isoformat(), by_user=0))
+            expires=(self.day + timedelta(days=rules.offer_days)).isoformat(), by_user=0,
+            loan_end=end.isoformat()))
         names = self.conn.execute(text(
             "SELECT pe.first_name, pe.last_name, pe.known_as, c.name FROM person pe, club c "
             "WHERE pe.id = :p AND c.id = :c"), {"p": player_id, "c": club.id}).one()
         name = display_name(names.first_name, names.last_name, names.known_as)
-        return (f"{names.name} want {name} on loan until the end of the season. Answer them on "
-                "the Transfers page.")
+        until = ("the end of the season" if end == self.loan_end()
+                 else f"{end.day} {end.strftime('%B %Y')}")
+        return (f"{names.name} want {name} on loan until {until}. Answer them on the Transfers "
+                "page.")
 
     def bid_for_user(self, club: _Club, need: _Need, k: int, window: DateRange) -> str | None:
         """An AI club wants one of the user's players: it doesn't buy him, it makes an offer
@@ -726,6 +803,7 @@ def run_market(conn: Connection, world: World, meta: CareerMeta, day: date,
         market.counts(club, window)
         if (day - window.start).days < world.defs.market.interval_days:
             market.list_players(club)
+        news += [(0, story) for story in market.use_buy_backs(club)]
         limit = (world.defs.market.max_in_summer if window.start.month in (5, 6, 7, 8, 9)
                  else world.defs.market.max_in_winter)
         for need in market.needs(club)[:world.defs.market.needs_per_day]:
@@ -766,6 +844,7 @@ class Terms:
     weeks_left: float = 0.0  # the weeks of wages a signing costs this season
     max_rounds: int = 0  # rounds of haggling before a club's price is final
     talks: "Talks | None" = None  # the user's talks for him this window, if any
+    clauses: Clauses = NO_CLAUSES  # what his club writes into a sale to the user
 
 
 @dataclass(frozen=True)
@@ -822,6 +901,36 @@ def _user_view(market: _Market, k: int) -> tuple[_Club, int, float]:
     return club, k, market.going_rate(club, float(market.players.overall[k]))
 
 
+def _seller_clauses(market: _Market, k: int, buyer: _Club, window: DateRange,
+                    gross_ask_eur: float) -> Clauses:
+    """The clauses his (AI) club writes into a sale to the user: drawn once a window, the
+    buy-back's fee in round figures from the asking price."""
+    owner = int(market.owner[k])
+    if owner == FREE or owner == buyer.id:
+        return NO_CLAUSES
+    return ai_seller_clauses(market.rules, market.meta.seed,
+                             (int(market.players.ids[k]), owner, buyer.id,
+                              window.start.isoformat()),
+                             float(market.age[k]), market.clubs[owner].reputation,
+                             buyer.reputation, round(gross_ask_eur * 100), market.season_end,
+                             market.day)
+
+
+def _ask_with_clauses(market: _Market, k: int, buyer: _Club, window: DateRange
+                      ) -> tuple[float, Clauses]:
+    """His club's asking price to the user (euros, before rounding), less what its clauses
+    take off, and the clauses."""
+    seller = market.clubs[int(market.owner[k])]
+    role = market.view(seller).roles.get(k, Role.SURPLUS)
+    ask: float = asking_price(float(market.value[k]), role, float(market.years_left[k]),
+                              bool(market.listed[k]), seller.distressed, market.rules)
+    clauses = _seller_clauses(market, k, buyer, window, ask)
+    if clauses.any:
+        ask *= 1 - discount(clauses, round(ask * 100), market.season_end, market.day,
+                            market.rules)
+    return ask, clauses
+
+
 def player_terms(conn: Connection, world: World, meta: CareerMeta, day: date,
                  player_id: int) -> Terms:
     market = _user_market(conn, world, meta, day)
@@ -843,12 +952,14 @@ def player_terms(conn: Connection, world: World, meta: CareerMeta, day: date,
         talks = Talks(row.counter_fee_cents // 100, row.fee_cents // 100, row.rounds,
                       max(0, rules.max_rounds - row.rounds), row.rounds >= rules.max_rounds,
                       row.status == "ended")
+    clauses = (_ask_with_clauses(market, k, club, window)[1]
+               if window is not None and not free and owner != club.id else NO_CLAUSES)
     return Terms(player_id, None if free else owner,
                  quote(float(market.value[k]), world, meta.currency), wage,
                  contract_years(float(market.age[k]), rules), bool(market.listed[k]),
                  window is not None, budget_eur=club.budget,
                  weeks_left=weeks_left(conn, meta.season_id, day),
-                 max_rounds=rules.max_rounds, talks=talks)
+                 max_rounds=rules.max_rounds, talks=talks, clauses=clauses)
 
 
 def make_offer(conn: Connection, world: World, meta: CareerMeta, day: date, player_id: int,
@@ -869,7 +980,7 @@ def make_offer(conn: Connection, world: World, meta: CareerMeta, day: date, play
     window = open_window(world, nation, meta.season_id, day)
     if window is None:
         return OfferResult("refused", "The transfer window is closed.")
-    value = float(market.value[k])
+    clauses = NO_CLAUSES
     if fee_eur > club.budget:
         return OfferResult("refused", "That's beyond the budget.")
     if owner == FREE:
@@ -884,10 +995,10 @@ def make_offer(conn: Connection, world: World, meta: CareerMeta, day: date, play
     else:
         seller = market.clubs[owner]
         role = market.view(seller).roles.get(k, Role.SURPLUS)
-        # Prices the user is quoted are round figures in their currency (world/money.py).
-        ask = quote(asking_price(value, role, float(market.years_left[k]),
-                                 bool(market.listed[k]), seller.distressed, rules),
-                    world, meta.currency)
+        # Prices the user is quoted are round figures in their currency (world/money.py). A
+        # club writing clauses into the sale asks less for them.
+        net_ask, clauses = _ask_with_clauses(market, k, club, window)
+        ask = quote(net_ask, world, meta.currency)
         talks = _talks(conn, player_id, club.id, window.start)
         if talks is not None and talks.status == "ended":
             return OfferResult("rejected", "They've ended talks for this window.", final=True,
@@ -933,8 +1044,14 @@ def make_offer(conn: Connection, world: World, meta: CareerMeta, day: date, play
         return OfferResult("rejected", "He wants a higher wage.",
                            wage_eur=asked)
     length = years or contract_years(float(market.age[k]), rules)
+    if owner == FREE:
+        clauses = NO_CLAUSES
+    elif clauses.buy_back_until is not None:  # a buy-back never costs less than the fee paid
+        clauses = replace(clauses, buy_back_fee_cents=max(
+            clauses.buy_back_fee_cents,
+            round_fee(rules.clauses.buy_back_min_ratio * fee_eur * 100)))
     move = Move(player_id, club.id, fee_eur * 100, wage * 100, _contract_end(market, length),
-                by_user=True)
+                by_user=True, clauses=clauses)
     try:
         news = complete_move(conn, world, meta, move, day)
     except MoveRefused as exc:
@@ -970,11 +1087,64 @@ def _save_talks(conn: Connection, talks: Any, player_id: int, club_id: int, owne
         expires=window.end.isoformat(), by_user=1, **values))
 
 
+@dataclass(frozen=True)
+class SaleClauses:
+    """The clauses the user writes into a sale: a sell-on percentage, and a buy-back for
+    ``buy_back_eur`` lasting ``buy_back_years`` seasons (0: none)."""
+
+    sell_on_percent: int = 0
+    buy_back_eur: int = 0
+    buy_back_years: int = 0
+
+    def clauses(self, market: _Market) -> Clauses:
+        if self.buy_back_years <= 0:
+            return Clauses(self.sell_on_percent)
+        return Clauses(self.sell_on_percent, self.buy_back_eur * 100,
+                       season_year_end(market.season_end, market.day, self.buy_back_years))
+
+
+@dataclass(frozen=True)
+class ClauseQuote:
+    """What a bidder pays with the user's clauses: ``fee_eur`` (accepting its bid), the share it
+    takes off, and whether it would walk away instead."""
+
+    fee_eur: int
+    discount: float
+    too_much: bool
+    problem: str | None = None
+
+
+def _clause_quote(market: _Market, fee_eur: int, clauses: Clauses) -> ClauseQuote:
+    from footsim.world.clauses import clause_problem
+
+    world, meta = market.world, market.meta
+    problem = clause_problem(clauses, fee_eur * 100, market.day, market.rules)
+    share = discount(clauses, fee_eur * 100, market.season_end, market.day, market.rules)
+    net = quote(fee_eur * (1 - share), world, meta.currency) if share else fee_eur
+    return ClauseQuote(net, round(share, 4), clauses_too_much(share, market.rules), problem)
+
+
+def quote_bid_clauses(conn: Connection, world: World, meta: CareerMeta, day: date,
+                      offer_id: int, sale: SaleClauses, fee_eur: int | None = None
+                      ) -> ClauseQuote:
+    """What an AI club's bid becomes with the user's clauses (``fee_eur``: a counter's fee
+    instead of its bid)."""
+    row = conn.execute(select(transfer_offer).where(transfer_offer.c.id == offer_id)).first()
+    if row is None or row.owner_club_id != meta.user_club_id or row.kind != "transfer":
+        raise MoveRefused("That offer isn't open.")
+    market = _user_market(conn, world, meta, day)
+    return _clause_quote(market, fee_eur if fee_eur is not None else row.fee_cents // 100,
+                         sale.clauses(market))
+
+
 def answer_bid(conn: Connection, world: World, meta: CareerMeta, day: date, offer_id: int,
-               action: str, fee_eur: int | None = None) -> OfferResult:
+               action: str, fee_eur: int | None = None, sale: SaleClauses | None = None,
+               loan_length: str | None = None) -> OfferResult:
     """The user's answer to an AI club's bid for one of their players: ``accept`` (he goes),
     ``reject``, or ``counter`` at ``fee_eur`` (the bidder pays it if it's within what it would
-    pay for him and its budget, and walks away otherwise)."""
+    pay for him and its budget, and walks away otherwise). ``sale``: clauses the user writes
+    in; the bidder takes their cost off its bid (or off what it would pay, for a counter), and
+    won't take on too many. ``loan_length``: for a loan request, how long the user lends him."""
     row = conn.execute(select(transfer_offer).where(transfer_offer.c.id == offer_id)).first()
     if (row is None or row.owner_club_id != meta.user_club_id or row.status != "pending"
             or row.by_user):
@@ -984,26 +1154,36 @@ def answer_bid(conn: Connection, world: World, meta: CareerMeta, day: date, offe
                      .values(status="rejected"))
         return OfferResult("rejected", "You turned it down.")
     if row.kind == "loan":
-        return _answer_loan_offer(conn, world, meta, day, row, action)
+        return _answer_loan_offer(conn, world, meta, day, row, action, loan_length)
+    if action not in ("accept", "counter"):
+        return OfferResult("refused", f"Unknown answer {action}.")
+    market = _user_market(conn, world, meta, day)
+    clauses = (sale or SaleClauses()).clauses(market)
     fee = row.fee_cents // 100
     if action == "counter":
         if fee_eur is None:
             return OfferResult("refused", "Say what you want for him.")
-        market = _user_market(conn, world, meta, day)
+        fee = fee_eur
+    terms = _clause_quote(market, fee, clauses)
+    if terms.problem is not None:
+        return OfferResult("refused", terms.problem)
+    if terms.too_much:
+        return OfferResult("rejected", "They won't take on that many strings: ask for less in "
+                           "the clauses.", fee_eur=fee)
+    if action == "counter":
         k = market.players.index[row.player_id]
         bidder = market.clubs[row.bidder_club_id]
-        ceiling = buyer_ceiling(float(market.value[k]), 0.5, market.rules)
+        ceiling = buyer_ceiling(float(market.value[k]), 0.5, market.rules) * (
+            1 - terms.discount)
         wage = row.wage_weekly_cents // 100
-        if fee_eur > ceiling or fee_eur + wage * market.weeks_left > bidder.budget:
+        if fee > ceiling or fee + wage * market.weeks_left > bidder.budget:
             conn.execute(update(transfer_offer).where(transfer_offer.c.id == offer_id)
-                         .values(status="withdrawn", counter_fee_cents=fee_eur * 100))
+                         .values(status="withdrawn", counter_fee_cents=fee * 100))
             return OfferResult("rejected", "They won't pay that, and have walked away.")
-        fee = fee_eur
-    elif action != "accept":
-        return OfferResult("refused", f"Unknown answer {action}.")
-    market = _user_market(conn, world, meta, day)
+    else:
+        fee = terms.fee_eur  # its bid, less what the clauses take off
     move = Move(row.player_id, row.bidder_club_id, fee * 100, row.wage_weekly_cents,
-                _contract_end(market, row.years or 1), by_user=True)
+                _contract_end(market, row.years or 1), by_user=True, clauses=clauses)
     try:
         news = complete_move(conn, world, meta, move, day)
     except MoveRefused as exc:
@@ -1012,7 +1192,8 @@ def answer_bid(conn: Connection, world: World, meta: CareerMeta, day: date, offe
         return OfferResult("refused", str(exc))
     conn.execute(update(transfer_offer).where(transfer_offer.c.id == offer_id)
                  .values(status="accepted", counter_fee_cents=fee * 100))
-    return OfferResult("accepted", news[0], fee, row.wage_weekly_cents // 100, row.years or 1)
+    return OfferResult("accepted", " ".join(news), fee, row.wage_weekly_cents // 100,
+                       row.years or 1)
 
 
 def bid_arrived(conn: Connection, meta: CareerMeta, day: date) -> bool:
@@ -1026,21 +1207,50 @@ def bid_arrived(conn: Connection, meta: CareerMeta, day: date) -> bool:
 
 
 
+def loan_options(conn: Connection, world: World, meta: CareerMeta, day: date,
+                 borrower_id: int, player_id: int) -> list[tuple[str, date, bool]]:
+    """Each length a loan of ``player_id`` to ``borrower_id`` could run from ``day``: (length,
+    end, whether it ends by his contract's end)."""
+    market_end = season_calendar_end(world, meta)
+    ends = loan_ends(conn, world, meta, borrower_id, day, market_end)
+    owner = conn.execute(text("SELECT end_date FROM contract WHERE person_id = :p AND "
+                              "is_active = 1 AND kind != 'loan'"), {"p": player_id}).first()
+    last = owner.end_date if owner is not None else ""
+    return [(name, end, end.isoformat() <= last) for name, end in ends.items()]
+
+
+def _loan_end_for(conn: Connection, world: World, meta: CareerMeta, day: date,
+                  borrower_id: int, player_id: int, length: str) -> date:
+    for name, end, fits in loan_options(conn, world, meta, day, borrower_id, player_id):
+        if name == length:
+            if not fits:
+                raise MoveRefused("His contract ends before that: choose a shorter loan.")
+            return end
+    raise MoveRefused("That loan length isn't on offer now.")
+
+
 def _answer_loan_offer(conn: Connection, world: World, meta: CareerMeta, day: date,
-                       row: Any, action: str) -> OfferResult:
-    """The user's answer to an AI club asking to borrow one of their players."""
+                       row: Any, action: str, length: str | None = None) -> OfferResult:
+    """The user's answer to an AI club asking to borrow one of their players: accepted for the
+    length it asked (``row.loan_end``; an older offer: the season), or for ``length``."""
     if action == "counter":
         return OfferResult("refused", "A loan is accepted or turned down.")
     if action != "accept":
         return OfferResult("refused", f"Unknown answer {action}.")
     market = _user_market(conn, world, meta, day)
+    try:
+        end = (_loan_end_for(conn, world, meta, day, row.bidder_club_id, row.player_id, length)
+               if length is not None else date.fromisoformat(row.loan_end) if row.loan_end
+               else market.loan_end())
+    except MoveRefused as exc:
+        return OfferResult("refused", str(exc))
     owner = conn.execute(text("SELECT wage_weekly_cents FROM contract WHERE person_id = :p AND "
                               "is_active = 1 AND kind != 'loan'"), {"p": row.player_id}).first()
     share = row.wage_weekly_cents / owner.wage_weekly_cents if owner and owner.wage_weekly_cents \
         else market.rules.loan_share
     try:
         news = start_loan(conn, world, meta, Loan(row.player_id, row.bidder_club_id,
-                                                  market.loan_end(), min(1.0, share)), day)
+                                                  end, min(1.0, share)), day)
     except MoveRefused as exc:
         conn.execute(update(transfer_offer).where(transfer_offer.c.id == row.id)
                      .values(status="failed"))
@@ -1051,10 +1261,10 @@ def _answer_loan_offer(conn: Connection, world: World, meta: CareerMeta, day: da
 
 
 def make_loan_offer(conn: Connection, world: World, meta: CareerMeta, day: date,
-                    player_id: int, share: float) -> OfferResult:
-    """The user asks to borrow a player until the season's end, paying ``share`` of his wage:
-    his club lends a spare player (a rotation player only for most of his wage; never a
-    starter), and he goes where he'll play."""
+                    player_id: int, share: float, length: str = "season") -> OfferResult:
+    """The user asks to borrow a player for ``length`` (world/loans.py ``LENGTHS``), paying
+    ``share`` of his wage: his club lends a spare player (a rotation player only for most of
+    his wage; never a starter), and he goes where he'll play."""
     market = _user_market(conn, world, meta, day)
     rules = market.rules
     k = market.players.index.get(player_id)
@@ -1088,11 +1298,42 @@ def make_loan_offer(conn: Connection, world: World, meta: CareerMeta, day: date,
                                    listed=bool(market.listed[k]), mood=float(mood)), rules):
         return OfferResult("rejected", "He doesn't want to go on loan to your club.")
     try:
-        news = start_loan(conn, world, meta, Loan(player_id, club.id, market.loan_end(),
-                                                  share, by_user=True), day)
+        end = _loan_end_for(conn, world, meta, day, club.id, player_id, length)
+        news = start_loan(conn, world, meta, Loan(player_id, club.id, end, share, by_user=True),
+                          day)
     except MoveRefused as exc:
         return OfferResult("refused", str(exc))
     return OfferResult("accepted", news)
+
+
+def use_buy_back(conn: Connection, world: World, meta: CareerMeta, day: date,
+                 clause_id: int) -> OfferResult:
+    """The user uses a buy-back clause they hold: the club that bought him can't refuse, and he
+    comes back at the wage he'd ask (the rules of any signing apply: window, budget, squad)."""
+    clause = buy_back_clause(conn, clause_id, day)
+    if clause is None or clause.holder_club_id != meta.user_club_id:
+        return OfferResult("refused", "That buy-back clause isn't open.")
+    market = _user_market(conn, world, meta, day)
+    k = market.players.index.get(int(clause.player_id))
+    if k is None:
+        return OfferResult("refused", "No such player.")
+    if market.on_loan[k]:
+        return OfferResult("refused", "He's out on loan: you can buy him back when he's back.")
+    club = market.clubs[meta.user_club_id]  # type: ignore[index]
+    if open_window(world, club_window_nation(conn, club.id, meta.season_id), meta.season_id,
+                   day) is None:
+        return OfferResult("refused", "The transfer window is closed.")
+    rules = market.rules
+    wage = quote_wage(market.buy_back_wage(club, k), world, meta.currency)
+    years = contract_years(float(market.age[k]), rules)
+    move = Move(int(clause.player_id), club.id, int(clause.fee_cents), wage * 100,
+                _contract_end(market, years), by_user=True)
+    try:
+        news = complete_move(conn, world, meta, move, day)
+    except MoveRefused as exc:
+        return OfferResult("refused", str(exc))
+    story = " ".join([f"{news[0][:-1]}, under your buy-back clause.", *news[1:]])
+    return OfferResult("accepted", story, int(clause.fee_cents) // 100, wage, years)
 
 
 def _club_name(conn: Connection, club_id: int) -> str:

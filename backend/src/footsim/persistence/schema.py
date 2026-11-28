@@ -24,7 +24,7 @@ from sqlalchemy import (
 from footsim.domain.attributes import ATTRIBUTES
 from footsim.domain.personality import PERSONALITY_TRAITS
 
-SCHEMA_VERSION = 30  # bump on any schema change and add a step to persistence/migrations.py
+SCHEMA_VERSION = 31  # bump on any schema change and add a step to persistence/migrations.py
 
 metadata = MetaData()
 
@@ -427,7 +427,31 @@ transfer_offer = Table(
     Column("by_user", Integer, nullable=False),
     # The user's haggling (W4 follow-up): the rounds of offers so far in these talks.
     Column("rounds", Integer, nullable=False, server_default="0"),
+    # A loan offer's end (v31): the length the borrower asks for (world/loans.py lengths).
+    Column("loan_end", Text),
     Index("ix_transfer_offer_owner", "owner_club_id", "status"),
+)
+
+# Clauses written into a sale (v31, world/clauses.py): ``holder`` (the club that sold him) gets
+# ``percent`` of the fee when ``buyer`` sells him on (``sell_on``), or may buy him back from
+# ``buyer`` for ``fee_cents`` until ``until`` (``buy_back``). status: active | paid | used |
+# lapsed (he left the buyer some other way, or the buy-back ran out).
+transfer_clause = Table(
+    "transfer_clause",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("transfer_id", ForeignKey("transfer.id"), nullable=False),  # the sale that wrote it
+    Column("player_id", ForeignKey("player.person_id"), nullable=False),
+    Column("holder_club_id", ForeignKey("club.id"), nullable=False),
+    Column("buyer_club_id", ForeignKey("club.id"), nullable=False),
+    Column("kind", Text, nullable=False),  # sell_on | buy_back
+    Column("percent", SmallInteger),  # a sell-on's share of the next fee
+    Column("fee_cents", Integer),  # a buy-back's price
+    Column("until", Text),  # a buy-back's last day
+    Column("status", Text, nullable=False),
+    Column("settled_transfer_id", ForeignKey("transfer.id")),  # the move that paid or used it
+    Column("amount_cents", Integer),  # what a sell-on paid
+    Index("ix_transfer_clause_player", "player_id", "status"),
 )
 
 position_training = Table(
@@ -454,7 +478,7 @@ club_finance = Table(
 )
 
 # Every change to a club's balance, with what it was for: opening | broadcast | club_income |
-# wages | operating | prize | parachute | transfer | adjustment. Append-only.
+# wages | operating | prize | parachute | transfer | sell_on | adjustment. Append-only.
 finance_ledger = Table(
     "finance_ledger",
     metadata,

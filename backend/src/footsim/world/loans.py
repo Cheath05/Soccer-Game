@@ -12,13 +12,20 @@ AI clubs and the user go through the same two functions (``validate_loan``, ``st
 - the borrower stays within the squad limit;
 - the loan ends no later than his contract;
 - he isn't on loan already.
+
+A loan runs one of three lengths (``LENGTHS``, ``loan_ends``): half a season (until the
+borrower's next window opens, so he can move again then), to the season's end, or to the end of
+next season. The user picks the length when lending or borrowing; an AI borrower draws one
+(``ai_loan_end``, market.yaml ``loan_lengths``). The borrower's budget pays its share for the
+weeks of the loan this season.
 """
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import Connection, text
 
+from footsim.core.rng import derive_rng
 from footsim.world.college.common import in_college, is_college_club
 from footsim.world.context import World
 from footsim.world.finance import signing_cost_cents, weeks_left
@@ -36,7 +43,12 @@ from footsim.world.transfers import (
     senior_squad,
     void_offers,
 )
-from footsim.world.windows import club_window_nation, window_open
+from footsim.world.windows import club_window_nation, next_window_start, window_open
+
+LENGTHS = ("half", "season", "two_seasons")
+LENGTH_NAMES = {"half": "Half a season", "season": "To the season's end",
+                "two_seasons": "To the end of next season"}
+HALF_MIN_DAYS = 60  # a half-season loan ends at least this long before the season's
 
 
 @dataclass(frozen=True)
@@ -46,6 +58,55 @@ class Loan:
     end: date
     share: float  # of his weekly wage the borrower pays (0 to 1)
     by_user: bool = False
+
+
+def season_loan_end(season_end: date, day: date) -> date:
+    """The end of the season a loan made on ``day`` runs to: this one's, or next season's in the
+    summer window's June."""
+    year = season_end.year if (season_end - day).days > 30 else season_end.year + 1
+    return date(year, 6, 30)
+
+
+def loan_ends(conn: Connection, world: World, meta: CareerMeta, borrower_id: int, day: date,
+              season_end: date) -> dict[str, date]:
+    """The end of each length a loan to ``borrower_id`` could run from ``day``. Half a season
+    is there only when the borrower's next window opens well before the season ends."""
+    season = season_loan_end(season_end, day)
+    ends = {}
+    nation = club_window_nation(conn, borrower_id, meta.season_id)
+    opens = next_window_start(world, nation, meta.season_id, day + timedelta(days=30))
+    if opens is not None and opens <= season - timedelta(days=HALF_MIN_DAYS):
+        ends["half"] = opens
+    ends["season"] = season
+    ends["two_seasons"] = date(season.year + 1, 6, 30)
+    return ends
+
+
+def ai_loan_end(conn: Connection, world: World, meta: CareerMeta, player_id: int,
+                borrower_id: int, age: float, day: date, season_end: date) -> date:
+    """The length an AI borrower asks for (a keyed draw by market.yaml ``loan_lengths``), among
+    those that end with his contract or before; two seasons only for the young."""
+    rules = world.defs.market.loan_lengths
+    ends = loan_ends(conn, world, meta, borrower_id, day, season_end)
+    owner = owner_contract(conn, player_id)
+    last = owner.end_date if owner is not None else ends["season"].isoformat()
+    options = [n for n in LENGTHS if n in ends and ends[n].isoformat() <= last
+               and (n != "two_seasons" or age <= rules.two_seasons_max_age)]
+    weights = [rules.weights[n] for n in options]
+    if not options or sum(weights) <= 0:
+        return ends["season"]
+    draw = derive_rng(meta.seed, "loan-length", player_id, borrower_id, day.isoformat()
+                      ).random() * sum(weights)
+    for name, weight in zip(options, weights, strict=True):
+        draw -= weight
+        if draw < 0:
+            return ends[name]
+    return ends[options[-1]]
+
+
+def loan_weeks(conn: Connection, meta: CareerMeta, day: date, end: date) -> float:
+    """The weeks of a loan this season: what the borrower's budget pays its share for."""
+    return max(1.0, min(weeks_left(conn, meta.season_id, day), (end - day).days / 7))
 
 
 def validate_loan(conn: Connection, world: World, meta: CareerMeta, loan: Loan,
@@ -78,7 +139,7 @@ def validate_loan(conn: Connection, world: World, meta: CareerMeta, loan: Loan,
     budget = conn.execute(text("SELECT transfer_budget_cents FROM club_finance "
                                "WHERE club_id = :c"), {"c": loan.borrower_id}).scalar()
     cost = signing_cost_cents(0, round(loan.share * owner.wage_weekly_cents),
-                              weeks_left(conn, meta.season_id, day))
+                              loan_weeks(conn, meta, day, loan.end))
     if budget is None or cost > budget:
         raise MoveRefused("That's beyond the budget.")
     if (len(senior_squad(conn, world, loan.borrower_id, day)) + 1
@@ -112,15 +173,16 @@ def start_loan(conn: Connection, world: World, meta: CareerMeta, loan: Loan,
         {"p": loan.player_id, "f": owner.club_id, "t": loan.borrower_id, "d": day.isoformat(),
          "s": meta.season_id, "w": share_cents, "e": loan.end.isoformat(),
          "u": int(loan.by_user)})
-    cost = signing_cost_cents(0, share_cents, weeks_left(conn, meta.season_id, day))
+    cost = signing_cost_cents(0, share_cents, loan_weeks(conn, meta, day, loan.end))
     conn.execute(text("UPDATE club_finance SET transfer_budget_cents = transfer_budget_cents "
                       "- :c WHERE club_id = :b"), {"c": cost, "b": loan.borrower_id})
     _drop_from_lineup(conn, owner.club_id, loan.player_id)
     conn.execute(text("UPDATE contract SET loan_listed = 0 WHERE id = :id"), {"id": owner.id})
     void_offers(conn, loan.player_id, keep_user_talks=loan.by_user)
     sync_clubs(conn, world, meta, [owner.club_id, loan.borrower_id], day)
+    until = f"{loan.end.day} {loan.end.strftime('%B %Y')}"
     return (f"{_name(conn, loan.player_id)} joins {club_name(conn, loan.borrower_id)} on loan "
-            f"from {club_name(conn, owner.club_id)} until {loan.end.strftime('%B %Y')}.")
+            f"from {club_name(conn, owner.club_id)} until {until}.")
 
 
 def end_loans(conn: Connection, meta: CareerMeta, day: date) -> list[str]:

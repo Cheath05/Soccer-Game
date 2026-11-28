@@ -5,12 +5,18 @@ import { useState } from 'react'
 
 import { useCareer, useNations, useSquad, useWorldLeagues } from '../api/hooks'
 import {
+  type Bid,
+  type LoanLength,
   type MarketPlayer,
   type OfferResult,
   type SearchFilters,
   useAnswerBid,
   useAskLoan,
   useBids,
+  useBuyBack,
+  useClauseQuote,
+  useClauses,
+  useLoanOptions,
   useExpiring,
   type AvailabilityStatus,
   useAvailability,
@@ -23,6 +29,8 @@ import {
 import PlayerLink from '../components/PlayerLink'
 import ClubLink from '../components/ClubLink'
 import OfferModal from '../components/OfferModal'
+import { ClauseEditor } from '../components/SaleClauses'
+import { type ClauseDraft, NO_DRAFT, draftClauses } from '../lib/clauses'
 import MarketOverview from '../components/MarketOverview'
 import { useDevice } from '../lib/device'
 import { useUrlState } from '../lib/urlState'
@@ -34,16 +42,35 @@ function resultColor(result: OfferResult): string {
   return result.status === 'accepted' ? 'green' : result.status === 'countered' ? 'yellow' : 'red'
 }
 
+/** A choice of loan length: half a season, to the season's end, or to the end of next season. */
+function LoanLengthPicker({ options, value, onChange }: { options: { length: LoanLength; label: string; end: string; allowed: boolean }[]; value: LoanLength; onChange: (v: LoanLength) => void }) {
+  return (
+    <Select
+      label="How long"
+      size="sm"
+      w={300}
+      maw="100%"
+      data={options.map((o) => ({ value: o.length, label: `${o.label} (to ${shortDate(o.end)} ${o.end.slice(0, 4)})`, disabled: !o.allowed }))}
+      value={value}
+      onChange={(v) => onChange((v ?? 'season') as LoanLength)}
+      allowDeselect={false}
+    />
+  )
+}
+
 function LoanModal({ player, onClose }: { player: MarketPlayer; onClose: () => void }) {
   const ask = useAskLoan()
+  const options = useLoanOptions(player.id).data ?? []
   const [share, setShare] = useState<string>('100')
+  const [length, setLength] = useState<LoanLength>('season')
   const [result, setResult] = useState<OfferResult | null>(null)
   return (
     <Modal opened onClose={onClose} title={`Borrow ${player.name}`} size="sm">
       <Stack>
         <Text size="sm" c="dimmed">
-          Until the end of the season. His club lends only players it can spare, and he goes where he'll play.
+          His club lends only players it can spare, and he goes where he'll play.
         </Text>
+        {options.length > 0 && <LoanLengthPicker options={options} value={length} onChange={setLength} />}
         <Select
           label="You pay of his wage"
           data={[
@@ -65,7 +92,7 @@ function LoanModal({ player, onClose }: { player: MarketPlayer; onClose: () => v
             {result?.status === 'accepted' ? 'Close' : 'Cancel'}
           </Button>
           {result?.status !== 'accepted' && (
-            <Button loading={ask.isPending} onClick={() => void ask.mutateAsync({ player_id: player.id, share: Number(share) / 100 }).then(setResult)}>
+            <Button loading={ask.isPending} onClick={() => void ask.mutateAsync({ player_id: player.id, share: Number(share) / 100, length }).then(setResult)}>
               Ask to borrow him
             </Button>
           )}
@@ -210,12 +237,90 @@ function SearchTab() {
   )
 }
 
-function BidsTab() {
-  const currency = useCurrency()
-  const { symbol } = CURRENCIES[currency]
-  const bids = useBids().data ?? []
+function BidCard({ bid: b, onAnswer }: { bid: Bid; onAnswer: (r: OfferResult) => void }) {
+  const { symbol } = CURRENCIES[useCurrency()]
   const answer = useAnswerBid()
-  const [counter, setCounter] = useState<Record<number, number | string>>({})
+  const rules = useClauses().data?.rules
+  const [counter, setCounter] = useState<number | string>('')
+  const [showClauses, setShowClauses] = useState(false)
+  const [draft, setDraft] = useState<ClauseDraft>(NO_DRAFT)
+  const options = b.loan_options ?? []
+  const asked = options.find((o) => o.end === b.loan_end)?.length ?? 'season'
+  const [length, setLength] = useState<LoanLength>(asked)
+  const clauses = draftClauses(draft)
+  const withClauses = b.kind === 'transfer' && showClauses && (draft.sellOn > 0 || (clauses.buy_back_years ?? 0) > 0)
+  const counterEur = counter === '' ? undefined : toEuros(Number(counter) * 1e6)
+  const quote = useClauseQuote(withClauses ? b.id : null, clauses).data
+  const send = (action: 'accept' | 'reject' | 'counter', fee_eur?: number) =>
+    void answer.mutateAsync({ id: b.id, action, fee_eur, clauses: withClauses ? clauses : undefined, loan_length: b.kind === 'loan' ? length : undefined }).then(onAnswer)
+  return (
+    <Card withBorder>
+      <Stack gap="xs">
+        <Group justify="space-between" wrap="wrap">
+          <div>
+            <Text fw={600}>
+              <ClubLink club={b.bidder} /> want {b.player.name}
+              {b.kind === 'loan' ? ' on loan' : ''}
+            </Text>
+            <Text size="sm" c="dimmed">
+              {b.kind === 'loan'
+                ? `until ${b.loan_end ? `${shortDate(b.loan_end)} ${b.loan_end.slice(0, 4)}` : 'the end of the season'} · they pay ${wage(b.wage_eur)} of his wage`
+                : `${money(b.fee_eur)} · he'd earn ${wage(b.wage_eur)} for ${b.years} ${b.years === 1 ? 'year' : 'years'}`}
+              {` · answer by ${shortDate(b.expires)}`}
+            </Text>
+          </div>
+          <Group gap="xs" align="end">
+            <Button color="green" size="xs" loading={answer.isPending} disabled={withClauses && quote?.too_much} onClick={() => send('accept')}>
+              {withClauses && quote ? `Accept ${money(quote.fee_eur)}` : 'Accept'}
+            </Button>
+            <Button color="red" variant="light" size="xs" onClick={() => send('reject')}>
+              Reject
+            </Button>
+            {b.kind !== 'loan' && (
+              <>
+                <NumberInput size="xs" w={120} placeholder={`${symbol}M`} decimalScale={2} value={counter} onChange={setCounter} />
+                <Button size="xs" variant="default" disabled={counterEur === undefined} onClick={() => send('counter', counterEur)}>
+                  Counter
+                </Button>
+              </>
+            )}
+          </Group>
+        </Group>
+        {b.kind === 'loan' && options.length > 0 && (
+          <Group gap="xs" align="end">
+            <LoanLengthPicker options={options} value={length} onChange={setLength} />
+            {length !== asked && (
+              <Text size="xs" c="dimmed" mb={6}>
+                They asked for {options.find((o) => o.length === asked)?.label.toLowerCase()}
+              </Text>
+            )}
+          </Group>
+        )}
+        {b.kind === 'transfer' && (
+          <>
+            <Switch size="xs" label="Add clauses (sell-on, buy-back)" checked={showClauses} onChange={(e) => setShowClauses(e.currentTarget.checked)} />
+            {showClauses && (
+              <Stack gap={4}>
+                <ClauseEditor draft={draft} onChange={setDraft} rules={rules} feeEur={counterEur ?? b.fee_eur} />
+                {withClauses && quote && (
+                  <Text size="xs" c={quote.too_much || quote.problem ? 'red' : 'dimmed'}>
+                    {quote.problem ??
+                      (quote.too_much
+                        ? "That's too many strings: they'd walk away. Ask for less."
+                        : `With these clauses they'd pay ${money(quote.fee_eur)} (${Math.round(quote.discount * 100)}% less). A counter is weighed the same way.`)}
+                  </Text>
+                )}
+              </Stack>
+            )}
+          </>
+        )}
+      </Stack>
+    </Card>
+  )
+}
+
+function BidsTab() {
+  const bids = useBids().data ?? []
   const [last, setLast] = useState<OfferResult | null>(null)
   return (
     <Stack>
@@ -226,45 +331,60 @@ function BidsTab() {
       )}
       {bids.length === 0 && <Text c="dimmed">No offers for your players right now. Clubs bid during transfer windows.</Text>}
       {bids.map((b) => (
-        <Card key={b.id} withBorder>
-          <Group justify="space-between" wrap="wrap">
-            <div>
-              <Text fw={600}>
-                <ClubLink club={b.bidder} /> want {b.player.name}
-                {b.kind === 'loan' ? ' on loan' : ''}
-              </Text>
-              <Text size="sm" c="dimmed">
-                {b.kind === 'loan'
-                  ? `until the end of the season · they pay ${wage(b.wage_eur)} of his wage`
-                  : `${money(b.fee_eur)} · he'd earn ${wage(b.wage_eur)} for ${b.years} ${b.years === 1 ? 'year' : 'years'}`}
-                {` · answer by ${shortDate(b.expires)}`}
-              </Text>
-            </div>
-            <Group gap="xs" align="end">
-              <Button color="green" size="xs" loading={answer.isPending} onClick={() => void answer.mutateAsync({ id: b.id, action: 'accept' }).then(setLast)}>
-                Accept
-              </Button>
-              <Button color="red" variant="light" size="xs" onClick={() => void answer.mutateAsync({ id: b.id, action: 'reject' }).then(setLast)}>
-                Reject
-              </Button>
-              {b.kind !== 'loan' && (
-                <>
-                  <NumberInput size="xs" w={120} placeholder={`${symbol}M`} decimalScale={2} value={counter[b.id] ?? ''} onChange={(v) => setCounter({ ...counter, [b.id]: v })} />
-                  <Button
-                    size="xs"
-                    variant="default"
-                    disabled={counter[b.id] === undefined || counter[b.id] === ''}
-                    onClick={() => void answer.mutateAsync({ id: b.id, action: 'counter', fee_eur: toEuros(Number(counter[b.id]) * 1e6) }).then(setLast)}
-                  >
-                    Counter
-                  </Button>
-                </>
-              )}
-            </Group>
-          </Group>
-        </Card>
+        <BidCard key={b.id} bid={b} onAnswer={setLast} />
       ))}
     </Stack>
+  )
+}
+
+function ClausesCard() {
+  const data = useClauses().data
+  const buyBack = useBuyBack()
+  const [note, setNote] = useState<OfferResult | null>(null)
+  const clauses = data?.clauses ?? []
+  if (clauses.length === 0 && !note) return null
+  const until = (iso: string | null) => (iso ? `until ${shortDate(iso)} ${iso.slice(0, 4)}` : '')
+  return (
+    <Card withBorder>
+      <Text fw={600}>Clauses</Text>
+      <Text size="xs" c="dimmed" mb="xs">
+        A sell-on pays its holder a share of the fee when the player is sold on. A buy-back lets its holder take him back for its fee, during a window.
+      </Text>
+      {note && (
+        <Alert color={resultColor(note)} withCloseButton onClose={() => setNote(null)} mb="xs">
+          {note.message}
+        </Alert>
+      )}
+      <Stack gap={6}>
+        {clauses.map((c) => (
+          <Group key={c.id} justify="space-between" wrap="wrap">
+            <Text size="sm">
+              <PlayerLink player={c.player} />{' '}
+              {c.yours ? (
+                <>
+                  at <ClubLink club={c.buyer} />: your {c.kind === 'sell_on' ? `${c.percent}% sell-on` : `buy-back for ${money(c.fee_eur ?? 0)} ${until(c.until)}`}
+                </>
+              ) : (
+                <>
+                  : <ClubLink club={c.holder} /> {c.kind === 'sell_on' ? `get ${c.percent}% when you sell him` : `can buy him back for ${money(c.fee_eur ?? 0)} ${until(c.until)}`}
+                </>
+              )}
+            </Text>
+            {c.yours && c.kind === 'buy_back' && (
+              <Button
+                size="compact-xs"
+                disabled={!data?.window_open}
+                title={data?.window_open ? undefined : 'Your transfer window is closed'}
+                loading={buyBack.isPending}
+                onClick={() => void buyBack.mutateAsync(c.id).then(setNote)}
+              >
+                Buy him back
+              </Button>
+            )}
+          </Group>
+        ))}
+      </Stack>
+    </Card>
   )
 }
 
@@ -278,11 +398,12 @@ function SellTab() {
   const statusOf = (id: number): AvailabilityStatus => (availability?.transfer.includes(id) ? 'transfer' : availability?.loan.includes(id) ? 'loan' : 'none')
   const lists: { title: string; hint: string; ids: number[] }[] = [
     { title: 'Transfer list', hint: 'Clubs bid to buy these players.', ids: availability?.transfer ?? [] },
-    { title: 'Loan list', hint: 'Clubs that need cover ask to borrow these players for the season.', ids: availability?.loan ?? [] },
+    { title: 'Loan list', hint: 'Clubs that need cover ask to borrow these players; you choose how long when you accept.', ids: availability?.loan ?? [] },
   ]
   const loans = useLoans().data ?? []
   return (
     <Stack>
+      <ClausesCard />
       {loans.length > 0 && (
         <Card withBorder>
           <Text fw={600} mb="xs">
@@ -295,7 +416,7 @@ function SellTab() {
                 <Table.Tr key={l.player.id}>
                   <Table.Td>{l.player.name}</Table.Td>
                   <Table.Td>{l.yours_out ? <>at <ClubLink club={l.borrower} /></> : <>from <ClubLink club={l.parent} /></>}</Table.Td>
-                  <Table.Td>until {shortDate(l.end)}</Table.Td>
+                  <Table.Td>until {shortDate(l.end)} {l.end.slice(0, 4)}</Table.Td>
                   <Table.Td ta="right">{wage(l.wage_eur)} paid by {l.yours_out ? 'them' : 'you'}</Table.Td>
                 </Table.Tr>
               ))}
@@ -367,11 +488,13 @@ function ContractsTab() {
   const expiring = useExpiring().data ?? []
   const renewal = useRenew()
   const [wages, setWages] = useState<Record<number, number | string>>({})
+  const [lengths, setLengths] = useState<Record<number, number>>({})
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   return (
     <Stack>
       <Text size="sm" c="dimmed">
-        These players' contracts end on 30 June. Renew the ones you want to keep; the others leave as free agents.
+        These players' contracts end on 30 June. Renew the ones you want to keep, for the length you choose; the others leave as free agents. Each asks a higher wage the further
+        the length is from the one he wants, and older players won't sign long deals.
       </Text>
       {note && (
         <Alert color={note.ok ? 'green' : 'red'} withCloseButton onClose={() => setNote(null)}>
@@ -383,7 +506,10 @@ function ContractsTab() {
       <Table striped>
         <Table.Tbody>
           {expiring.map((e) => {
-            const shown = wages[e.player_id] ?? Math.round((e.asks_eur * perEuro) / 100) / 10
+            const years = lengths[e.player_id] ?? e.years
+            const asks = e.asks_by_years?.[String(years)] ?? e.asks_eur
+            const shown = wages[e.player_id] ?? Math.round((asks * perEuro) / 100) / 10
+            const most = e.max_years ?? 5
             return (
               <Table.Tr key={e.player_id}>
                 <Table.Td>
@@ -398,10 +524,35 @@ function ContractsTab() {
                 </Table.Td>
                 <Table.Td visibleFrom="sm">now {wage(e.wage_eur)}</Table.Td>
                 <Table.Td>
-                  {e.willing ? `asks ${wage(e.asks_eur)} for ${e.years} ${e.years === 1 ? 'year' : 'years'}` : <Text c="red" size="sm">won't sign</Text>}
+                  {e.willing ? (
+                    <>
+                      wants {e.years} {e.years === 1 ? 'year' : 'years'} at {wage(e.asks_eur)}
+                      {years !== e.years && (
+                        <Text size="xs" c="dimmed">
+                          {years} {years === 1 ? 'year' : 'years'}: {wage(asks)}
+                        </Text>
+                      )}
+                    </>
+                  ) : (
+                    <Text c="red" size="sm">won't sign</Text>
+                  )}
                 </Table.Td>
                 <Table.Td>
                   <Group gap="xs" wrap="nowrap">
+                    <Select
+                      size="xs"
+                      w={phone ? 76 : 92}
+                      aria-label="Contract length"
+                      disabled={!e.willing}
+                      data={Array.from({ length: most }, (_, i) => ({ value: String(i + 1), label: i === 0 ? '1 year' : `${i + 1} years` }))}
+                      value={String(years)}
+                      onChange={(v) => {
+                        setLengths({ ...lengths, [e.player_id]: Number(v ?? e.years) })
+                        const { [e.player_id]: _typed, ...rest } = wages
+                        setWages(rest) // the wage follows the length, unless typed again
+                      }}
+                      allowDeselect={false}
+                    />
                     <NumberInput size="xs" w={phone ? 84 : 110} decimalScale={1} disabled={!e.willing} value={shown} onChange={(v) => setWages({ ...wages, [e.player_id]: v })} rightSection={<Text size="xs">{symbol}K</Text>} />
                     <Button
                       size="xs"
@@ -409,7 +560,7 @@ function ContractsTab() {
                       loading={renewal.isPending}
                       onClick={() =>
                         void renewal
-                          .mutateAsync({ playerId: e.player_id, wage_eur: toEuros(Number(shown) * 1e3) })
+                          .mutateAsync({ playerId: e.player_id, years, wage_eur: toEuros(Number(shown) * 1e3) })
                           .then((r) => setNote({ ok: true, text: r.message }), (err: Error) => setNote({ ok: false, text: err.message }))
                       }
                     >

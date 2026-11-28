@@ -42,6 +42,7 @@ LABELS = {
     "prize": "Prize money",
     "parachute": "Parachute payment",
     "transfer": "Transfer",
+    "sell_on": "Sell-on fee",
     "adjustment": "Owner investment",
 }
 
@@ -118,7 +119,7 @@ def _transactions(conn: Connection, world: World, club_id: int) -> list[Transact
         "t.to_club_id, t.player_id, fc.name AS from_club, tc.name AS to_club, pe.first_name, "
         "pe.last_name, pe.known_as FROM finance_ledger l "
         "LEFT JOIN competition c ON l.kind = 'prize' AND c.id = l.ref_id "
-        "LEFT JOIN transfer t ON l.kind = 'transfer' AND t.id = l.ref_id "
+        "LEFT JOIN transfer t ON l.kind IN ('transfer', 'sell_on') AND t.id = l.ref_id "
         "LEFT JOIN club fc ON fc.id = t.from_club_id LEFT JOIN club tc ON tc.id = t.to_club_id "
         "LEFT JOIN person pe ON pe.id = t.player_id "
         "WHERE l.club_id = :club AND l.kind IN :kinds ORDER BY l.date DESC, l.id DESC LIMIT :n"
@@ -135,6 +136,11 @@ def _transactions(conn: Connection, world: World, club_id: int) -> list[Transact
 def _label(r: Row[Any], club_id: int) -> str:
     if r.kind == "prize" and r.competition:
         return f"{r.competition} prize money"
+    if r.kind == "sell_on" and r.first_name is not None:
+        player = display_name(r.first_name, r.last_name, r.known_as)
+        if r.amount_cents > 0:
+            return f"Sell-on fee: {player} to {r.to_club or 'another club'}"
+        return f"Sell-on paid on {player}"
     if r.kind == "transfer" and r.first_name is not None:
         player = display_name(r.first_name, r.last_name, r.known_as)
         if r.to_club_id == club_id and r.from_club:

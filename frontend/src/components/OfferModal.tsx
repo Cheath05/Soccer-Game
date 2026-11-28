@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Card, Divider, Group, Modal, NumberInput, Select,
 import { useState } from 'react'
 
 import { type MarketPlayer, type OfferResult, useMakeOffer, useTerms } from '../api/transfers'
+import { describeClauses } from '../lib/clauses'
 import { CURRENCIES, money, positionColor, toEuros, useCurrency, wage } from '../lib/format'
 
 interface Round {
@@ -136,6 +137,11 @@ export default function OfferModal({ player, onClose }: { player: MarketPlayer; 
         </Group>
 
         {closed && <Alert color="orange">Your transfer window is closed.</Alert>}
+        {describeClauses(terms?.clauses) && (
+          <Alert color="blue" title="Clauses">
+            {player.club?.name ?? 'His club'} write {describeClauses(terms?.clauses)} into the sale. Their price already allows for it.
+          </Alert>
+        )}
 
         {accepted && last ? (
           <Alert color="green" title="Deal done">

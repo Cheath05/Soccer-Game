@@ -24,6 +24,65 @@ class AnswerWeights(DefModel):
     noise: float = Field(ge=0)
 
 
+class LoanLengths(DefModel):
+    """An AI borrower's choice of a loan's length (world/loans.py ``LENGTHS``)."""
+
+    weights: dict[str, float]
+    two_seasons_max_age: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _known(self) -> Self:
+        if set(self.weights) != {"half", "season", "two_seasons"} or not any(
+                w > 0 for w in self.weights.values()) or min(self.weights.values()) < 0:
+            raise ValueError("loan_lengths.weights: half, season and two_seasons, not all 0")
+        return self
+
+
+class RenewalDef(DefModel):
+    """Renewing a contract for the length the user picks."""
+
+    wage_per_year_off: float = Field(ge=0)
+    max_years: list[tuple[float, int]]  # (age up to, the longest he'll sign)
+
+
+class ClausesDef(DefModel):
+    """Sell-on and buy-back clauses in a sale (world/clauses.py)."""
+
+    sell_on_max: int = Field(ge=0, le=100)
+    sell_on_step: int = Field(ge=1)
+    sell_on_cost: float = Field(ge=0, le=1)
+    buy_back_max_years: int = Field(ge=1)
+    buy_back_min_ratio: float = Field(gt=0)
+    buy_back_free_ratio: float = Field(gt=0)
+    buy_back_cost_per_year: float = Field(ge=0)
+    max_discount: float = Field(ge=0, lt=1)
+    ai_max_age: float = Field(gt=0)
+    ai_sell_on_chance: float = Field(ge=0, le=1)
+    ai_sell_on_percent: tuple[int, int]
+    ai_buy_back_chance: float = Field(ge=0, le=1)
+    ai_buy_back_gap: float = Field(ge=0)
+    ai_buy_back_ratio: tuple[float, float]
+    ai_buy_back_years: tuple[int, int]
+    ai_buy_back_trigger: float = Field(gt=0)
+    ai_buy_back_level_gap: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if self.buy_back_free_ratio <= self.buy_back_min_ratio:
+            raise ValueError("buy_back_free_ratio must be above buy_back_min_ratio")
+        for name in ("ai_sell_on_percent", "ai_buy_back_ratio", "ai_buy_back_years"):
+            low, high = getattr(self, name)
+            if high < low:
+                raise ValueError(f"{name}: {low} > {high}")
+        if self.ai_sell_on_percent[1] > self.sell_on_max:
+            raise ValueError("ai_sell_on_percent beyond sell_on_max")
+        if self.ai_buy_back_ratio[0] < self.buy_back_min_ratio:
+            raise ValueError("ai_buy_back_ratio below buy_back_min_ratio")
+        if self.ai_buy_back_years[1] > self.buy_back_max_years:
+            raise ValueError("ai_buy_back_years beyond buy_back_max_years")
+        return self
+
+
 class MarketDef(DefModel):
     default_window_nation: str  # whose windows a club from a country without a calendar follows
     interval_days: int = Field(ge=1)
@@ -43,6 +102,7 @@ class MarketDef(DefModel):
     loan_max_age: float = Field(gt=0)
     loan_level_gap: float = Field(ge=0)
     loan_share: float = Field(ge=0, le=1)
+    loan_lengths: LoanLengths
     depth_per_slot: int = Field(ge=1)
     keepers_wanted: int = Field(ge=1)
     squad_max: int = Field(ge=11)
@@ -74,6 +134,8 @@ class MarketDef(DefModel):
     max_wage_share: float = Field(gt=0, le=1)
     wage_slack: float = Field(ge=0)
     contract_years: list[tuple[float, int]]  # (age up to, years)
+    renewal: RenewalDef
+    clauses: ClausesDef
     answer: AnswerWeights
 
     @model_validator(mode="after")
@@ -86,4 +148,7 @@ class MarketDef(DefModel):
             limits = [row[0] for row in getattr(self, name)]
             if limits != sorted(limits):
                 raise ValueError(f"{name} must rise")
+        limits = [row[0] for row in self.renewal.max_years]
+        if limits != sorted(limits):
+            raise ValueError("renewal.max_years must rise")
         return self

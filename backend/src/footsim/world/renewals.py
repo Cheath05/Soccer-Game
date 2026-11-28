@@ -5,15 +5,18 @@ At each rollover, contracts that end with the season are settled:
   up to their age limits, and young surplus players with the potential to grow into the side.
   The new wage and length come from transfers/decisions.py, as for a signing. A key player
   whose level is well above his club's may refuse and leave.
-- The user's club keeps only those the user renewed during the season (``renew``). The rest
-  leave on 30 June, as in real football. News reminds the user on 1 April, 1 May and 1 June.
+- The user's club keeps only those the user renewed during the season (``renew``), for the
+  length the user picks: 1 year up to the longest he'll sign at his age (market.yaml
+  ``renewal.max_years``). He asks for the length an AI club would give him, and a higher wage
+  the further the user's choice is from it (``renewal.wage_per_year_off``). The rest leave on
+  30 June, as in real football. News reminds the user on 1 April, 1 May and 1 June.
 
 Everyone who isn't renewed becomes a free agent: his contract ends, and a history row of kind
 ``expired`` records it. The market can sign him, and an unsigned free agent is likelier to
 leave the game (world/lifecycle.py). Nothing here is random except through the career's seed.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 from sqlalchemy import Connection, text
@@ -23,9 +26,12 @@ from footsim.transfers.decisions import (
     Prospect,
     Role,
     contract_years,
+    max_contract_years,
     player_accepts,
     wage_demand,
+    wage_for_length,
 )
+from footsim.world.clauses import lapse_clauses
 from footsim.world.college.common import COLLEGE_CONTRACT
 from footsim.world.context import World
 from footsim.world.finance import signing_cost_cents, weeks_left
@@ -52,9 +58,11 @@ class Expiring:
     overall: int
     end_date: str
     wage_eur: int  # now, a week
-    asks_eur: int  # to stay, a week
-    years: int
+    asks_eur: int  # to stay, a week, for ``years``
+    years: int  # the length he wants
     willing: bool  # whether he'd sign at all
+    max_years: int = 1  # the longest he'll sign
+    asks_by_years: dict[int, int] = field(default_factory=dict)  # length: wage a week
 
 
 def _expiring_rows(conn: Connection, season_end: date, club_id: int | None = None
@@ -152,6 +160,7 @@ def settle_expiring(conn: Connection, world: World, meta: CareerMeta, last_day: 
     for contract_id, person, club_id in leavers:
         conn.execute(text("UPDATE contract SET is_active = 0, listed = 0 WHERE id = :id"),
                      {"id": contract_id})
+        lapse_clauses(conn, person, club_id)  # a sell-on on him is worth nothing now
         conn.execute(text(
             "INSERT INTO transfer (player_id, from_club_id, to_club_id, date, season_id, kind, "
             "fee_cents, wage_weekly_cents, contract_end, by_user) VALUES (:p, :c, NULL, :d, :s, "
@@ -233,12 +242,17 @@ def expiring_for_user(conn: Connection, world: World, meta: CareerMeta, day: dat
         if k is None:
             continue
         asks, years, willing = _terms(market, meta.user_club_id, k)
-        asks = quote_wage(asks, world, meta.currency)  # a round figure in the user's currency
+        longest = max_contract_years(float(market.age[k]), market.rules)
+        years = min(years, longest)
+        # Round figures in the user's currency.
+        by_years = {n: quote_wage(wage_for_length(asks, years, n, market.rules), world,
+                                  meta.currency) for n in range(1, longest + 1)}
         who = conn.execute(text("SELECT first_name, last_name, known_as FROM person "
                                 "WHERE id = :p"), {"p": person}).one()
         result.append(Expiring(person, display_name(who.first_name, who.last_name, who.known_as),
                                int(market.age[k]), int(market.players.overall[k]), end,
-                               int(market.wage[k]), asks, years, willing))
+                               int(market.wage[k]), by_years[years], years, willing, longest,
+                               by_years))
     return sorted(result, key=lambda e: (-e.overall, e.player_id))
 
 
@@ -248,9 +262,10 @@ class RenewalRefused(Exception):
 
 def renew(conn: Connection, world: World, meta: CareerMeta, day: date, season_end: date,
           player_id: int, wage_eur: int | None = None, years: int | None = None) -> str:
-    """The user renews one of their players whose contract is ending: at the wage he asks (or
-    more), for the length he asks (or another, 1 to 5 years). The raise counts against this
-    season's budget for the weeks left. Returns the news."""
+    """The user renews one of their players whose contract is ending, for ``years`` (the length
+    he wants if None; up to the longest he'll sign), at the wage he asks for that length (or
+    more). The raise counts against this season's budget for the weeks left. Returns the
+    news."""
     mine = [e for e in expiring_for_user(conn, world, meta, day, season_end)
             if e.player_id == player_id]
     if not mine:
@@ -258,12 +273,14 @@ def renew(conn: Connection, world: World, meta: CareerMeta, day: date, season_en
     terms = mine[0]
     if not terms.willing:
         raise RenewalRefused(f"{terms.name} won't sign a new contract with you.")
-    wage = terms.asks_eur if wage_eur is None else wage_eur
-    if wage < terms.asks_eur:
-        raise RenewalRefused(f"{terms.name} wants at least the wage he asked.")
     length = years or terms.years
-    if not 1 <= length <= 5:
-        raise RenewalRefused("A contract runs 1 to 5 years.")
+    if not 1 <= length <= terms.max_years:
+        raise RenewalRefused(f"{terms.name} will sign for 1 to {terms.max_years} "
+                             f"{'year' if terms.max_years == 1 else 'years'}.")
+    asks = terms.asks_by_years[length]
+    wage = asks if wage_eur is None else wage_eur
+    if wage < asks:
+        raise RenewalRefused(f"{terms.name} wants at least the wage he asked.")
     raise_cents = max(0, wage - terms.wage_eur) * 100
     cost = signing_cost_cents(0, raise_cents, weeks_left(conn, meta.season_id, day))
     budget = int(conn.execute(text("SELECT transfer_budget_cents FROM club_finance "

@@ -339,6 +339,44 @@ Its numbers would go in YAML, with a test that reputation follows a sustained ch
   - the migration is idempotent;
   - determinism.
 
+### More control of transfers (the user's 12 Oct backlog; built 27 Nov, schema v31)
+
+The user's choices (27 Nov): AI clubs write clauses into some of their own sales too; clauses
+cost the seller fee; loans run half a season, a season or two; a renewal's length sets its wage.
+All numbers are in `data/config/transfers/market.yaml` (`loan_lengths`, `renewal`, `clauses`).
+
+- **Clauses** (`world/clauses.py`, table `transfer_clause`): a `Move` carries `Clauses` (a
+  sell-on percentage, a buy-back fee and last day). `validate_move` checks them
+  (`clause_problem`: sell-on up to `sell_on_max`, a buy-back at least `buy_back_min_ratio` × the
+  fee and at most `buy_back_max_years` seasons); `complete_move` writes them, holder = seller,
+  buyer = the new club. When he next leaves the buyer, `complete_move` settles the sale's clauses
+  (`settle_clauses`): a sell-on is paid out of the seller's cash (ledger kind `sell_on`, both
+  ways, and `reinvest` of it moves the budgets); a buy-back is `used` if he goes back to its
+  holder, else every clause `lapsed` (a release, a free move, a run-out contract in
+  `settle_expiring`). Live clauses are those whose player still belongs to the buyer
+  (`live_clauses_sql`).
+- **Their cost** (`decisions.clause_discount`, pure): sell-on `sell_on_cost` × percent; buy-back
+  `buy_back_cost_per_year` × seasons, scaled down to nothing as its fee rises to
+  `buy_back_free_ratio` × the fee. Past `max_discount` the buyer walks away. The user selling:
+  accepting a bid with clauses takes the discount off the bid; a counter is checked against the
+  bidder's ceiling × (1 − discount); `POST /transfers/bids/{id}/quote` previews it.
+- **AI clauses:** `ai_seller_clauses` (keyed by player, seller, buyer and day; for the user, the
+  window's start, so the price holds all window) gives a sale of a player up to `ai_max_age`
+  a sell-on (`ai_sell_on_chance`) and, selling to a club `ai_buy_back_gap` smaller, a buy-back
+  (`ai_buy_back_chance`), with the fee lowered by the same discount. An AI holder uses a buy-back
+  on its market days (`_Market.use_buy_backs`) when he's worth `ai_buy_back_trigger` × its fee
+  and within `ai_buy_back_level_gap` of its level; he signs at his wage demand there, through
+  `complete_move`. The user uses theirs from the Sell tab (`POST /transfers/clauses/{id}/buy-back`).
+- **Loan lengths** (`world/loans.py` `loan_ends`): half (to the borrower's next window's first
+  day, offered only when it opens `HALF_MIN_DAYS` before the season's end), season (30 June), two
+  seasons (next 30 June); never beyond his contract (`validate_loan`). The budget pays the share
+  for the loan's weeks this season (`loan_weeks`). AI borrowers draw by `loan_lengths.weights`
+  (two seasons only up to `two_seasons_max_age`); a loan request to the user stores its end
+  (`transfer_offer.loan_end`) and the user may accept for any allowed length.
+- **Renewal lengths:** the player wants `contract_years(age)` and signs up to
+  `renewal.max_years(age)`; each year away from what he wants adds `wage_per_year_off` to the
+  wage he asks (`decisions.wage_for_length`). AI renewals keep the length he wants.
+
 ## Performance and determinism
 
 - No per-day work outside windows except the monthly settlement, which is one aggregate query per kind. Market days do one snapshot and a bounded number of club evaluations.

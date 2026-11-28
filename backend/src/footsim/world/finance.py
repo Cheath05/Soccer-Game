@@ -36,9 +36,9 @@ from footsim.world.overall_history import player_overalls
 
 SQUAD_STRENGTH_PLAYERS = 16  # a squad's strength: the mean overall of its best this many
 KINDS = frozenset({"opening", "broadcast", "club_income", "wages", "operating", "month", "prize",
-                   "parachute", "transfer", "adjustment"})
+                   "parachute", "transfer", "sell_on", "adjustment"})
 RECURRING = ("broadcast", "club_income", "wages", "operating")  # a month's parts, in this order
-ONE_OFF = ("opening", "transfer", "prize", "parachute", "adjustment")  # the transactions
+ONE_OFF = ("opening", "transfer", "sell_on", "prize", "parachute", "adjustment")  # the transactions
 
 
 @dataclass(frozen=True)

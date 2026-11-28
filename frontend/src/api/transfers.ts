@@ -31,6 +31,30 @@ export interface Terms {
   weeks_left?: number
   max_rounds?: number
   talks?: Talks | null
+  clauses?: SaleClauses // what his club writes into a sale to you (its price allows for them)
+}
+
+/** Clauses in a sale: a sell-on percentage (0: none) and a buy-back (until null: none). */
+export interface SaleClauses {
+  sell_on_percent: number
+  buy_back_eur: number
+  buy_back_until: string | null
+}
+
+/** One length a loan could run, and whether it ends by his contract's end. */
+export interface LoanOption {
+  length: LoanLength
+  label: string
+  end: string
+  allowed: boolean
+}
+export type LoanLength = 'half' | 'season' | 'two_seasons'
+
+/** The clauses the user writes into a sale. */
+export interface ClausesIn {
+  sell_on_percent?: number
+  buy_back_eur?: number
+  buy_back_years?: number
 }
 
 export interface Talks {
@@ -55,13 +79,22 @@ export interface OfferResult {
 
 export interface Bid {
   id: number
-  kind: 'transfer' | 'loan' // a loan: they ask to borrow him to the season's end; wage_eur is their share
+  kind: 'transfer' | 'loan' // a loan: they ask to borrow him until loan_end; wage_eur is their share
   player: ClubRef
   bidder: ClubRef
   fee_eur: number
   wage_eur: number
   years: number
   expires: string
+  loan_end?: string | null
+  loan_options?: LoanOption[] // the lengths you may lend him for instead
+}
+
+export interface ClauseQuote {
+  fee_eur: number
+  discount: number
+  too_much: boolean
+  problem: string | null
 }
 
 export interface HistoryRow {
@@ -135,11 +168,62 @@ export function useMakeOffer() {
 export function useAnswerBid() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: (args: { id: number; action: 'accept' | 'reject' | 'counter'; fee_eur?: number }) =>
-      api.post<OfferResult>(`/transfers/bids/${args.id}`, { action: args.action, fee_eur: args.fee_eur ?? null }),
+    mutationFn: (args: { id: number; action: 'accept' | 'reject' | 'counter'; fee_eur?: number; clauses?: ClausesIn; loan_length?: LoanLength }) =>
+      api.post<OfferResult>(`/transfers/bids/${args.id}`, {
+        action: args.action,
+        fee_eur: args.fee_eur ?? null,
+        loan_length: args.loan_length ?? null,
+        ...(args.clauses ?? {}),
+      }),
     onSuccess: () => void invalidate(),
   })
 }
+
+/** What a bid becomes with the clauses you'd write in (nothing is written). */
+export const useClauseQuote = (offerId: number | null, clauses: ClausesIn, feeEur?: number) =>
+  useQuery({
+    queryKey: ['clause-quote', offerId, clauses, feeEur ?? null],
+    queryFn: () => api.post<ClauseQuote>(`/transfers/bids/${offerId}/quote`, { ...clauses, fee_eur: feeEur ?? null }),
+    enabled: offerId !== null,
+  })
+
+export interface Clause {
+  id: number
+  kind: 'sell_on' | 'buy_back'
+  player: ClubRef
+  holder: ClubRef
+  buyer: ClubRef
+  percent: number | null
+  fee_eur: number | null
+  until: string | null
+  yours: boolean // your club holds it (else it's on a player you bought)
+  signed: string
+}
+
+export interface ClauseList {
+  clauses: Clause[]
+  rules: { sell_on_max: number; sell_on_step: number; buy_back_max_years: number; buy_back_min_ratio: number }
+  window_open: boolean
+}
+
+export const useClauses = () => useQuery({ queryKey: ['clauses'], queryFn: () => api.get<ClauseList>('/transfers/clauses') })
+
+export function useBuyBack() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: (clauseId: number) => api.post<OfferResult>(`/transfers/clauses/${clauseId}/buy-back`, {}),
+    onSuccess: (result) => {
+      if (result.status === 'accepted') void invalidate()
+    },
+  })
+}
+
+export const useLoanOptions = (playerId: number | null) =>
+  useQuery({
+    queryKey: ['loan-options', playerId],
+    queryFn: () => api.get<LoanOption[]>(`/transfers/loan-options/${playerId}`),
+    enabled: playerId !== null,
+  })
 
 export function useSetListed() {
   const client = useQueryClient()
@@ -178,8 +262,10 @@ export interface Expiring {
   end_date: string
   wage_eur: number
   asks_eur: number
-  years: number
+  years: number // the length he wants
   willing: boolean
+  max_years?: number // the longest he'll sign
+  asks_by_years?: Record<string, number> // the wage he asks for each length
 }
 
 export const useExpiring = () => useQuery({ queryKey: ['expiring'], queryFn: () => api.get<Expiring[]>('/transfers/contracts') })
@@ -207,7 +293,7 @@ export const useLoans = () => useQuery({ queryKey: ['loans'], queryFn: () => api
 export function useAskLoan() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: (body: { player_id: number; share: number }) => api.post<OfferResult>('/transfers/loan', body),
+    mutationFn: (body: { player_id: number; share: number; length?: LoanLength }) => api.post<OfferResult>('/transfers/loan', body),
     onSuccess: (result) => {
       if (result.status === 'accepted') void invalidate()
     },

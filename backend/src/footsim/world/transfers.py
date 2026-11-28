@@ -15,7 +15,9 @@ AI clubs and the user go through the same two functions, so they play by the sam
   ``reinvest`` of the fee and the old wage for those weeks; a release changes no budget;
 - the seller keeps enough senior players and keepers, and the buyer stays within the squad
   limit;
-- one club owns a player at a time. The database enforces it too (``ux_contract_owner``).
+- one club owns a player at a time. The database enforces it too (``ux_contract_owner``);
+- a sale may carry clauses (world/clauses.py): a sell-on and a buy-back. When he leaves the club
+  that bought him with them, they're settled here: a sell-on is paid out of the fee.
 
 It also holds the market values of whole squads, with each player's stored market premium.
 """
@@ -30,6 +32,7 @@ from sqlalchemy import Connection, Row, bindparam, select, text, update
 
 from footsim.persistence.schema import club_finance, contract, tactic, transfer
 from footsim.transfers.valuation import plain_values, values_eur, years_old
+from footsim.world.clauses import NO_CLAUSES, Clauses, clause_problem, settle_clauses, write_clauses
 from footsim.world.college.common import in_college, is_college_club
 from footsim.world.context import World
 from footsim.world.finance import Entry, post, signing_cost_cents, weeks_left
@@ -60,6 +63,7 @@ class Move:
     wage_weekly_cents: int = 0
     contract_end: date | None = None
     by_user: bool = False
+    clauses: Clauses = NO_CLAUSES  # what the seller writes into the sale (world/clauses.py)
 
 
 def owner_contract(conn: Connection, player_id: int) -> Row[Any] | None:
@@ -135,6 +139,11 @@ def validate_move(conn: Connection, world: World, meta: CareerMeta, move: Move,
         raise MoveRefused("His wage is below the minimum.")
     if owner is None and move.fee_cents:
         raise MoveRefused("A free agent costs no fee.")
+    if move.clauses.any:
+        problem = (clause_problem(move.clauses, move.fee_cents, day, world.defs.market)
+                   if owner is not None else "A free agent's signing has no clauses.")
+        if problem is not None:
+            raise MoveRefused(problem)
     if move.contract_end is None or move.contract_end <= day:
         raise MoveRefused("His contract must run beyond today.")
     nation = club_window_nation(conn, move.to_club_id, meta.season_id)
@@ -217,9 +226,17 @@ def complete_move(conn: Connection, world: World, meta: CareerMeta, move: Move,
         apply_fee_gam(conn, meta, seller, move.to_club_id, split, day, transfer_id)
     if move.to_club_id is not None:  # a release changes no budget
         _move_budgets(conn, world, meta, move, owner, day, split)
+    extra: list[str] = []
+    if seller is not None:
+        cash = split.seller_cash if move.fee_cents and move.to_club_id is not None else 0
+        extra = settle_clauses(conn, world, meta, move.player_id, seller, move.to_club_id, cash,
+                               transfer_id, day)
+        if move.to_club_id is not None:
+            write_clauses(conn, transfer_id, move.player_id, seller, move.to_club_id,
+                          move.clauses)
     void_offers(conn, move.player_id, keep_user_talks=move.by_user)
     sync_clubs(conn, world, meta, [seller, move.to_club_id], day)
-    return [_news(conn, world, meta, move, seller, kind)]
+    return [_news(conn, world, meta, move, seller, kind), *extra]
 
 
 def void_offers(conn: Connection, player_id: int, keep_user_talks: bool = False) -> None:

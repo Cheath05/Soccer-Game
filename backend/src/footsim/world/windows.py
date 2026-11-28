@@ -45,6 +45,15 @@ def open_window(world: World, nation: str, season_id: int, day: date) -> DateRan
     return None
 
 
+def next_window_start(world: World, nation: str, season_id: int, after: date) -> date | None:
+    """The first day of ``nation``'s next window opening after ``after`` (this season's or the
+    next one's calendar), if any."""
+    base = _base_calendar(world, nation)
+    starts = [w.start for season in (season_id, season_id + 1)
+              for w in _season_calendar(base, season).transfer_windows if w.start > after]
+    return min(starts, default=None)
+
+
 def window_open(world: World, nation: str, season_id: int, day: date) -> bool:
     return open_window(world, nation, season_id, day) is not None
 

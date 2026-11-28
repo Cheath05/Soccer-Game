@@ -27,6 +27,12 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.163"
+  date: "2026-11-28"
+  title: No more end-of-season fixture pile-up
+  changes:
+    - "A league match moved for a cup or European tie now goes to the day next to its own where it can (a Saturday match after a Thursday Europa League tie is played on the Sunday), instead of the next free midweek, which was often months away. Clubs deep in Europe no longer play their postponed league matches every two days in the last weeks of the season."
+
 - version: "1.162"
   date: "2026-11-28"
   title: More control of transfers

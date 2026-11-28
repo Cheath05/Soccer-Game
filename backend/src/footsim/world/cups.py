@@ -35,9 +35,6 @@ from footsim.world.news_scope import NewsScope
 from footsim.world.squads import club_name
 
 REST_DAYS = 2  # clear days a club gets between two matches
-# When a crowded season has no such day left for a rearranged match, it takes one clear day
-# (a Thursday European match, then the league on Saturday), never less.
-TIERS = (REST_DAYS, REST_DAYS - 1)
 MIDWEEK = (1, 2)  # Tuesday, Wednesday: where a rearranged match goes if it can
 CUP_SHIFT = 7  # the most days a cup tie moves earlier (or a final later) for a European match
 
@@ -69,6 +66,12 @@ def cups_in_play(conn: Connection, world: World, season_id: int
     leagues = {r.key for r in conn.execute(select(competition.c.key))}
     return [(cup, calendar) for cup, calendar in season_cups(world, season_id)
             if {e.league for e in cup.entrants} <= leagues]
+
+
+def _tiers(world: World) -> tuple[int, ...]:
+    """The clear days a rearranged match looks for: REST_DAYS if any day has them, else (a
+    crowded season) rules/rescheduling.yaml crowded_rest_days, never fewer."""
+    return tuple(sorted({REST_DAYS, world.defs.rescheduling.crowded_rest_days}, reverse=True))
 
 
 def blocked_dates(world: World, calendar: SeasonCalendarDef, league_key: str) -> set[date]:
@@ -375,7 +378,7 @@ def _free_cup_day(conn: Connection, world: World, fx: Row[Any], today: date) -> 
                  if (key, n) != (fx.stage, fx.round)
                  for day in legs for k in range(-REST_DAYS, REST_DAYS + 1)}
                 if calendar is not None else set())
-    for rest in TIERS:  # full rest if any day has it, else the crowded season's one day
+    for rest in _tiers(world):  # full rest if any day has it, else a crowded season's
         fixed: set[date] = set()  # near either club's cup, European or played matches: never
         league: Counter[date] = Counter()  # near its league matches: they can move instead
         for row in rows:
@@ -430,10 +433,12 @@ def clear_way(conn: Connection, world: World, club_id: int, cup_day: date,
 
 
 def _free_day(conn: Connection, world: World, fx: Row[Any], today: date) -> date | None:
-    """The nearest day both clubs are free for a moved league match (a midweek if possible,
-    and later rather than earlier), after today, within the league's season, outside its
-    country's international windows and winter break, and clear of its country's cup dates.
-    Those are all on the league's own calendar."""
+    """A day both clubs are free for a moved league match, after today, within the league's
+    season, outside its country's international windows and winter break, and clear of its
+    country's cup dates (all on the league's own calendar): one within nearby_days of its date
+    if there is one (rules/rescheduling.yaml: a Saturday match after a Thursday European tie
+    goes to the Sunday), else the nearest midweek, else the nearest day; later rather than
+    earlier."""
     key: str = conn.execute(select(competition.c.key).where(
         competition.c.id == fx.competition_id)).scalar_one()
     league = world.defs.leagues[key]
@@ -453,7 +458,8 @@ def _free_day(conn: Connection, world: World, fx: Row[Any], today: date) -> date
     cup_days = {day + timedelta(days=k) for rounds in calendar.cups.values() for legs in rounds
                 for day in legs for k in range(-REST_DAYS, REST_DAYS + 1)}
     original = date.fromisoformat(fx.date)
-    for rest in TIERS:  # full rest if any day has it, else the crowded season's one day
+    nearby = world.defs.rescheduling.nearby_days
+    for rest in _tiers(world):  # full rest if any day has it, else a crowded season's
         busy = {played + timedelta(days=k) for played in others for k in range(-rest, rest + 1)}
         free = []
         day = max(today + timedelta(days=1), dates.start)
@@ -465,6 +471,9 @@ def _free_day(conn: Connection, world: World, fx: Row[Any], today: date) -> date
                 free.append(day)
             day += timedelta(days=1)
         clear = [d for d in free if d not in cup_days] or free
+        near = [d for d in clear if abs((d - original).days) <= nearby]
+        if near:
+            return min(near, key=lambda d: (abs((d - original).days), d < original))
         if clear:
             return min(clear, key=lambda d: (d.weekday() not in MIDWEEK,
                                              abs((d - original).days), d < original))

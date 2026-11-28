@@ -52,6 +52,7 @@ from footsim.defs.nations import NationDef, NationsFile
 from footsim.defs.overall import OverallDef
 from footsim.defs.positions import AdjacencyDef, PositionDef, PositionGroup, PositionsFile
 from footsim.defs.reputation import ReputationDriftDef
+from footsim.defs.rescheduling import ReschedulingDef
 from footsim.defs.roles import RoleDef
 from footsim.defs.server import ServerDef
 from footsim.defs.valuation import ValuationDef
@@ -96,6 +97,7 @@ class GameDefinitions:
     development: DevelopmentDef
     lifecycle: LifecycleDef
     reputation_drift: ReputationDriftDef
+    rescheduling: ReschedulingDef  # rearranged league matches (world/cups.py)
     overall: OverallDef
     continental: dict[str, ContinentalDef]  # the European competitions, by key (UCL...)
     europe_access: AccessListFile  # UEFA's access list by ranking position
@@ -214,6 +216,7 @@ def load_definitions(root: Path | None = None) -> GameDefinitions:
         development=_parse(DevelopmentDef, root / "rules" / "development.yaml"),
         lifecycle=_parse(LifecycleDef, root / "rules" / "lifecycle.yaml"),
         reputation_drift=_parse(ReputationDriftDef, root / "rules" / "reputation.yaml"),
+        rescheduling=_parse(ReschedulingDef, root / "rules" / "rescheduling.yaml"),
         overall=_parse(OverallDef, root / "overall.yaml"),
         continental=_load_dir(ContinentalDef, root / "europe" / "competitions"),
         europe_access=_parse(AccessListFile, root / "europe" / "access_list.yaml"),

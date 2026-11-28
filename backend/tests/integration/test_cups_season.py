@@ -113,12 +113,13 @@ def test_a_season_of_leagues_and_cups(tmp_path: Path) -> None:
         assert not [g for g in gaps if (g[2][0] - g[1][0]).days < 2], "back to back"
         tight = [g for g in gaps if (g[2][0] - g[1][0]).days < 3]
         domestic = [g for g in tight if not (g[1][1] or g[2][1])]  # a league match squeezed in
-        # One clear day only now and then: mostly postponed league matches caught up in a
-        # season's last weeks (seed 5 on the W7 world: 47 in all and 24 domestic, of about
-        # 34,000 gaps between a club's matches; 18 domestic before Step 2.1 moved the results).
-        # Bounded as a share of the gaps, so a bigger world or other results don't trip it.
-        # A follow-up in progress.md: that end-of-season crunch is the rescheduler's, not a rule.
-        assert len(tight) <= 0.002 * len(gaps) and len(domestic) <= 0.001 * len(gaps), (
+        # One clear day only now and then. Until 28 Nov a moved league match always went to the
+        # nearest free midweek, often months away, and the postponements piled up in a season's
+        # last weeks (seed 5: 55 in all and 29 domestic, of about 43,000 gaps between a club's
+        # matches). Now it first takes a day next to its own (rules/rescheduling.yaml): seed 5
+        # has 6 and 2, seed 7 2 and 2. Bounded as a share of the gaps, so a bigger world or other
+        # results don't trip it.
+        assert len(tight) <= 0.0005 * len(gaps) and len(domestic) <= 0.0002 * len(gaps), (
             len(tight), len(domestic), len(gaps), domestic[:5])
         # Every league played its season and starts the next one at its size, and clubs went
         # up and down in every country with more than one league.

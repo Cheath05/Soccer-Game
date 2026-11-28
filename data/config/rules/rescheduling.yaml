@@ -1,0 +1,15 @@
+# A league match too close to a cup tie or a European match is rearranged (world/cups.py
+# _free_day): to a day both clubs are free with REST_DAYS (2) clear days either side of their
+# other matches, within its league's dates, outside international windows and winter breaks and
+# away from its country's cup dates.
+#
+# Which day: first one within nearby_days of its date, as real fixture lists shift a Saturday
+# match after a Thursday European tie to the Sunday or Monday; failing that, the nearest free
+# midweek (Tuesday or Wednesday), earlier or later. Before 28 Nov the nearest midweek always came
+# first, wherever it was: a Europa League club's Saturday matches went weeks or months away, and
+# the last free midweeks ran out, so a season's postponements piled up in its last weeks.
+nearby_days: 2
+
+# When a crowded season has no day left with the usual rest for a rearranged match, it takes one
+# with this many clear days (a Thursday match, then Saturday), never fewer.
+crowded_rest_days: 1

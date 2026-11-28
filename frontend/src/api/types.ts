@@ -1093,6 +1093,15 @@ export interface CallUp {
   club: ClubRef | null // null: a made-up home-based player
   injured: boolean
   selected: boolean
+  banned?: number // competitive internationals left to serve
+  yellows?: number // his yellows in the competition he was last booked in
+}
+// A club wanting a manager who has only a country.
+export interface ClubOffer {
+  club: ClubRef
+  league: string | null
+  reputation: number
+  until: string // the last day it can be taken (ISO)
 }
 export interface MyNation {
   team: ClubRef | null // null: no national team job
@@ -1102,6 +1111,9 @@ export interface MyNation {
   fixtures: Fixture[] // the team's next matches
   recent?: Fixture[] // its latest results, the latest first
   world_cup?: string | null // where it stands for the next World Cup, in words
+  next_competitive?: boolean // its next match is a competitive one: its bans count for it
+  yellows_for_ban?: number
+  club_offers?: ClubOffer[] // clubs wanting him, while he has only a country
 }
 
 // GET /api/international/history: every World Cup and Club World Cup final played, latest first.

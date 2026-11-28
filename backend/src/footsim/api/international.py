@@ -13,8 +13,8 @@ from footsim.api import queries
 from footsim.api.routes import Session, _not_simulating
 from footsim.api.schemas import ClubRef, FixtureOut
 from footsim.world.context import get_world
+from footsim.world.international import club_offers, discipline, editions, manager
 from footsim.world.international import club_world_cup as cwc
-from footsim.world.international import editions, manager
 from footsim.world.international import finals as wcf
 from footsim.world.international import qualifiers as q
 from footsim.world.international.common import TYPE
@@ -282,6 +282,15 @@ class CallUpOut(BaseModel):
     club: ClubRef | None  # None: a made-up home-based player
     injured: bool
     selected: bool
+    banned: int = 0  # competitive internationals left to serve (world/international/discipline)
+    yellows: int = 0  # his yellows in the competition he was last booked in
+
+
+class ClubOfferOut(BaseModel):
+    club: ClubRef
+    league: str | None  # its league's name
+    reputation: int
+    until: str  # the last day it can be taken (ISO)
 
 
 class MyNationOut(BaseModel):
@@ -292,6 +301,12 @@ class MyNationOut(BaseModel):
     fixtures: list[FixtureOut]  # the team's next matches
     recent: list[FixtureOut] = []  # its latest results, the latest first (22 Nov)
     world_cup: str | None = None  # where it stands for the next World Cup, in words
+    # Discipline (world/international/discipline.py): whether the team's next match is a
+    # competitive one (its bans count for it), and how many yellows make a ban.
+    next_competitive: bool = False
+    yellows_for_ban: int = 2
+    # Clubs wanting a manager who has only a country (world/international/club_offers.py).
+    club_offers: list[ClubOfferOut] = []
 
 
 class JobIn(BaseModel):
@@ -323,6 +338,8 @@ def _my_nation(conn: Any) -> MyNationOut:
     for r in conn.execute(text("SELECT player_id, club_id FROM guest_player")):
         clubs.setdefault(int(r.player_id), int(r.club_id))
     today = meta.current_date
+    team = meta.user_nation_id
+    book = discipline.standings(conn, team)
     injured = {int(r[0]) for r in conn.execute(text(
         "SELECT player_id FROM player_state WHERE injured_until > :d"), {"d": today.isoformat()})}
 
@@ -334,9 +351,10 @@ def _my_nation(conn: Any) -> MyNationOut:
                          age=age(people[c.player_id].birth_date), overall=round(c.overall),
                          club=(ClubRef(id=clubs[c.player_id], name=names[clubs[c.player_id]])
                                if c.player_id in clubs else None),
-                         injured=c.player_id in injured, selected=c.selected)
+                         injured=c.player_id in injured, selected=c.selected,
+                         banned=book[c.player_id].banned if c.player_id in book else 0,
+                         yellows=book[c.player_id].yellows if c.player_id in book else 0)
                for c in found if c.player_id in people]
-    team = meta.user_nation_id
     comps = queries._competitions(conn)
     upcoming = conn.execute(text(
         "SELECT * FROM fixture WHERE status = 'scheduled' AND (home_club_id = :t OR "
@@ -349,7 +367,26 @@ def _my_nation(conn: Any) -> MyNationOut:
                        code=code, squad_size=size, players=players,
                        fixtures=queries.fixtures_out(conn, upcoming, names, comps),
                        recent=queries.fixtures_out(conn, recent, names, comps),
-                       world_cup=_world_cup_status(conn, world, today, team, code))
+                       world_cup=_world_cup_status(conn, world, today, team, code),
+                       next_competitive=discipline.next_is_competitive(conn, team, today),
+                       yellows_for_ban=world.defs.international.rules.discipline.yellows_for_ban,
+                       club_offers=_club_offers(conn, meta, names))
+
+
+def _club_offers(conn: Any, meta: Any, names: dict[int, str]) -> list[ClubOfferOut]:
+    if meta.user_club_id is not None:
+        return []
+    found = club_offers.offers(conn)
+    leagues = {int(r.club_id): str(r.name) for r in conn.execute(text(
+        "SELECT m.club_id, c.name FROM club_league_membership m JOIN competition c "
+        "ON c.id = m.competition_id WHERE m.season_id = :s"), {"s": meta.season_id})}
+    reputations = {int(r.id): int(r.reputation) for r in conn.execute(text(
+        "SELECT id, reputation FROM club WHERE id IN (SELECT value FROM json_each(:i))"),
+        {"i": json.dumps([o.club_id for o in found])})}
+    return [ClubOfferOut(club=ClubRef(id=o.club_id, name=names[o.club_id]),
+                         league=leagues.get(o.club_id), reputation=reputations[o.club_id],
+                         until=o.until.isoformat())
+            for o in found if o.until >= meta.current_date]
 
 
 def _world_cup_status(conn: Any, world: Any, today: date, team: int, code: str | None
@@ -416,6 +453,36 @@ def leave_job(session: Session) -> MyNationOut:
             raise HTTPException(409, "your country is your only team: take another country's "
                                      "job instead of leaving")
         manager.leave_job(conn, meta)
+    session.autosave()
+    with session.read() as conn:
+        return _my_nation(conn)
+
+
+@router.post("/club-offers/{club_id}")
+def accept_club_offer(club_id: int, session: Session) -> MyNationOut:
+    """Take a club's offer: it becomes the user's club, alongside his country."""
+    _not_simulating(session)
+    with session.write() as conn:
+        meta = read_meta(conn)
+        if session.live_matches:
+            raise HTTPException(409, "finish the match being watched first")
+        try:
+            club_offers.accept(conn, get_world(), meta, club_id, meta.current_date)
+        except club_offers.OfferRefused as exc:
+            raise HTTPException(409, str(exc)) from exc
+    session.autosave()
+    with session.read() as conn:
+        return _my_nation(conn)
+
+
+@router.delete("/club-offers/{club_id}")
+def decline_club_offer(club_id: int, session: Session) -> MyNationOut:
+    _not_simulating(session)
+    with session.write() as conn:
+        try:
+            club_offers.decline(conn, club_id)
+        except club_offers.OfferRefused as exc:
+            raise HTTPException(404, str(exc)) from exc
     session.autosave()
     with session.read() as conn:
         return _my_nation(conn)

@@ -15,6 +15,7 @@ TYPE = "international"  # competition.type of every national-team competition
 # Competition types whose fixtures don't hold up a season's rollover (they run into July).
 SUMMER_TYPES = (TYPE, "club_world_cup")
 AWAY_KEY = "intl_away"  # game_meta: the window the called-up players are away for
+FRIENDLY = "INTL_FRIENDLY"  # the friendlies' competition key, and their fixtures' stage
 
 
 def away_players(conn: Connection, day: date) -> set[int]:

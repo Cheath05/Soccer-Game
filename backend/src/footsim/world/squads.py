@@ -68,8 +68,11 @@ def load_squad(conn: Connection, club_id: int, day: date) -> list[SquadPlayer]:
     # Imported here: world.international's package imports the lifecycle, which imports this
     # module, so a top-level import is a cycle when this module loads first.
     from footsim.world.international.common import away_players
+    from footsim.world.international.discipline import banned
 
     away = set() if national else away_players(conn, day)
+    # A national team's players: its own bans (none for a friendly), not their clubs'.
+    bans = banned(conn, club_id, day) if national else set()
     ids = [r.id for r in rows]
     if not ids:
         return []
@@ -92,7 +95,8 @@ def load_squad(conn: Connection, club_id: int, day: date) -> list[SquadPlayer]:
             positions=fams,
             attrs=attrs[r.id],
             condition=float(r.condition if r.condition is not None else 100.0),
-            available=not injured and not (r.suspended_matches or 0) and r.id not in away,
+            available=(not injured and r.id not in away
+                       and (r.id not in bans if national else not (r.suspended_matches or 0))),
             height_cm=r.height_cm or 180,
             preferred_foot=r.preferred_foot,
             weak_foot=r.weak_foot,

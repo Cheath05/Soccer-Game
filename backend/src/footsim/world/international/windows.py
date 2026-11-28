@@ -18,7 +18,9 @@ from footsim.core.rng import derive_rng
 from footsim.defs.calendar import DateRange
 from footsim.persistence.schema import competition, fixture
 from footsim.world.context import World
+from footsim.world.international.club_offers import club_offers_day
 from footsim.world.international.common import AWAY_KEY, TYPE
+from footsim.world.international.common import FRIENDLY as FRIENDLY  # re-exported
 from footsim.world.international.finals import finals_day
 from footsim.world.international.manager import ensure_squad
 from footsim.world.international.pools import top_up_pools
@@ -26,7 +28,6 @@ from footsim.world.international.qualifiers import qualifiers_day
 from footsim.world.international.teams import ensure_international, pick_squads
 from footsim.world.meta import CareerMeta
 
-FRIENDLY = "INTL_FRIENDLY"  # the friendlies' competition key, and their fixtures' stage
 FINALS = "WCF:"  # the World Cup finals' fixtures' stages (I4)
 ELO_KEY = "intl_elo_day"  # game_meta: the last day whose results moved Elo
 
@@ -82,6 +83,7 @@ def international_day(conn: Connection, world: World, meta: CareerMeta, day: dat
     for w in windows(world, meta):
         if w.start == tomorrow:
             news += start_window(conn, world, meta, w)
+    news += club_offers_day(conn, world, meta, day)  # a manager with only a country
     return news
 
 

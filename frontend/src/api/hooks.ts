@@ -353,6 +353,16 @@ export function useNationJob() {
   })
 }
 
+/** Take (``accept``) or turn down a club's offer to a manager who has only a country. */
+export function useClubOffer() {
+  const invalidate = useInvalidateAll()
+  return useMutation({
+    mutationFn: ({ clubId, accept }: { clubId: number; accept: boolean }) =>
+      accept ? api.post<MyNation>(`/international/club-offers/${clubId}`, {}) : api.delete<MyNation>(`/international/club-offers/${clubId}`),
+    onSuccess: invalidate,
+  })
+}
+
 export function useSaveNationSquad() {
   const invalidate = useInvalidateAll()
   return useMutation({

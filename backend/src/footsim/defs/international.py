@@ -81,6 +81,33 @@ class EloDef(DefModel):
     k: dict[str, float]  # by match: friendly, qualifier, finals
 
 
+class DisciplineDef(DefModel):
+    """Bookings and sendings-off in competitive internationals (world/international/
+    discipline.py), apart from club bans."""
+    yellows_for_ban: int = Field(ge=1)  # every this many yellows in a competition: a ban
+    second_yellow_ban: int = Field(ge=0)
+    dogso_ban: int = Field(ge=0)
+    straight_red_ban: int = Field(ge=0)
+    wipe_yellows_after: list[str] = []  # finals rounds after which yellows are cancelled
+
+
+class ClubOffersDef(DefModel):
+    """Clubs approaching a manager who has only a country (world/international/club_offers.py)."""
+    check_day: int = Field(ge=1, le=28)  # the day of the month clubs may approach
+    form_matches: int = Field(ge=1)  # the nation's latest matches its results are read from
+    neutral_ppg: float = Field(ge=0, le=3)
+    base_chance: float = Field(ge=0, le=1)  # a month's chance at neutral_ppg
+    chance_per_point: float = Field(ge=0)  # more per point a game above it, less below
+    min_chance: float = Field(ge=0, le=1)
+    max_chance: float = Field(ge=0, le=1)
+    reputation_per_point: float = Field(ge=0)  # the manager's reputation from his results
+    qualified_bonus: float = Field(ge=0)  # and when his country is through to the World Cup
+    club_noise: float = Field(ge=0)  # the approaching club's reputation about his
+    club_spread: float = Field(ge=0)  # clubs within this of it may approach
+    open_days: int = Field(ge=1)  # how long an offer stands
+    max_open: int = Field(ge=1)
+
+
 class InternationalRulesDef(DefModel):
     level: LevelDef
     reputation: ReputationDef
@@ -93,6 +120,8 @@ class InternationalRulesDef(DefModel):
     windows: WindowsDef
     friendlies: FriendliesDef
     elo: EloDef
+    discipline: DisciplineDef
+    club_offers: ClubOffersDef
 
     @property
     def squad_size(self) -> int:

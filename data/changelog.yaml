@@ -27,6 +27,16 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.159"
+  date: "2026-11-28"
+  title: Bans in internationals, and club offers for a country's manager
+  changes:
+    - "Bookings and sendings-off in the World Cup's qualifiers and finals now lead to bans, for every country: two yellows in a competition are a one-match ban, a red card a ban by its reason. A ban is served in the country's next competitive matches (one from the qualifiers carries into the finals); yellows start again at the finals and are wiped after the quarter-finals. Friendlies don't count."
+    - "International bans are apart from club bans: a player banned by his club can now play for his country, and the other way round."
+    - "My country: the squad list marks banned players (with the matches left) and players one yellow from a ban."
+    - "Managing only a country, clubs now approach you now and then: more often when your country is doing well, and bigger clubs for a bigger country with better results. Take the job from My country's Club offers to manage the club alongside your country, or turn it down."
+    - "A watched international no longer counted its cards towards club bans by mistake."
+
 - version: "1.158"
   date: "2026-11-28"
   title: Potential stays on the 1-99 scale

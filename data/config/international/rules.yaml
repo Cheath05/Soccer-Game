@@ -69,3 +69,43 @@ elo:
     friendly: 20
     qualifier: 40
     finals: 60
+
+# Discipline in competitive internationals (world/international/discipline.py), apart from club
+# bans: a player's club bans don't keep him out of his country's matches, nor its bans out of his
+# club's. As FIFA's disciplinary code: every `yellows_for_ban` yellows in a competition (a World
+# Cup's qualifiers, or its finals) is a one-match ban; a sending-off is a ban by its reason (a
+# second yellow, denying an obvious goal-scoring chance, or a straight red for serious foul play
+# or violent conduct, FIFA's usual three). A ban is served in the country's next competitive
+# matches: one from the qualifiers that isn't served by their end carries into the finals (or the
+# next qualifiers). Yellows start again with each competition and, at the finals, after the rounds
+# in `wipe_yellows_after` (FIFA's: after the quarter-finals). Friendlies neither book nor serve.
+discipline:
+  yellows_for_ban: 2
+  second_yellow_ban: 1
+  dogso_ban: 1
+  straight_red_ban: 3
+  wipe_yellows_after: [QF]
+
+# Clubs approaching a manager who has only a country (world/international/club_offers.py). On
+# `check_day` of each month, with fewer than `max_open` offers standing, a club approaches with
+# a month's chance of base_chance + chance_per_point x (his country's points a game over its
+# last `form_matches` matches - neutral_ppg), within [min_chance, max_chance]. Its reputation is
+# about his: his country's reputation (from its Elo, `reputation` above), plus
+# reputation_per_point x the same points a game difference, plus `qualified_bonus` when his
+# country is through to the next World Cup; the club's is drawn about that with `club_noise`,
+# and one of the league clubs within `club_spread` of it approaches (the nearest if none is).
+# An offer stands `open_days`. Taking it keeps the country job.
+club_offers:
+  check_day: 1
+  form_matches: 10
+  neutral_ppg: 1.4
+  base_chance: 0.12
+  chance_per_point: 0.15
+  min_chance: 0.03
+  max_chance: 0.4
+  reputation_per_point: 6.0
+  qualified_bonus: 4.0
+  club_noise: 6.0
+  club_spread: 4.0
+  open_days: 21
+  max_open: 2

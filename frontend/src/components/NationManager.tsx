@@ -11,18 +11,20 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
 } from "@mantine/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
 import {
   useCareer,
+  useClubOffer,
   useInternational,
   useMyNation,
   useNationJob,
   useSaveNationSquad,
 } from "../api/hooks";
-import type { MyNation } from "../api/types";
+import type { ClubOffer, MyNation } from "../api/types";
 import { foldText, longDate, positionColor } from "../lib/format";
 import AutoTrainingSwitch from "./AutoTrainingSwitch";
 import ClubLink from "./ClubLink";
@@ -50,7 +52,9 @@ function TakeJob({ move = false }: { move?: boolean }) {
   const [code, setCode] = useState<string | null>(null);
   return (
     <Card withBorder padding="md" maw={560}>
-      <Title order={4}>{move ? "Move to another country" : "Manage a country"}</Title>
+      <Title order={4}>
+        {move ? "Move to another country" : "Manage a country"}
+      </Title>
       <Text size="sm" c="dimmed" mt={4}>
         {move
           ? "Take another national team’s job in place of this one: its squad is picked for you to start with, and its matches become yours."
@@ -189,6 +193,9 @@ function Job({ data }: { data: MyNation }) {
         </Title>
         <AutoTrainingSwitch team="nation" />
       </Card>
+      {only && (data.club_offers?.length ?? 0) > 0 && (
+        <ClubOffers offers={data.club_offers!} />
+      )}
       <Card withBorder padding="sm" aria-label="Squad">
         <Group justify="space-between" mb="xs">
           <Title order={4}>
@@ -271,6 +278,12 @@ function Job({ data }: { data: MyNation }) {
                         Injured
                       </Badge>
                     )}
+                    <Discipline
+                      banned={p.banned ?? 0}
+                      yellows={p.yellows ?? 0}
+                      perBan={data.yellows_for_ban ?? 2}
+                      next={!!data.next_competitive}
+                    />
                   </Table.Td>
                   <Table.Td>
                     <Badge size="sm" color={positionColor(p.position)}>
@@ -306,5 +319,107 @@ function Job({ data }: { data: MyNation }) {
       </Card>
       {only && <TakeJob move />}
     </Stack>
+  );
+}
+
+/** A player's international bans and bookings: bans keep him out of his country's competitive
+ * matches (qualifiers and finals), not its friendlies. */
+function Discipline({
+  banned,
+  yellows,
+  perBan,
+  next,
+}: {
+  banned: number;
+  yellows: number;
+  perBan: number;
+  next: boolean;
+}) {
+  if (banned > 0)
+    return (
+      <Tooltip
+        label={`Suspended for his country’s next ${banned === 1 ? "competitive match" : `${banned} competitive matches`}${next ? ", the next one included" : " (friendlies don’t count)"}`}
+      >
+        <Badge size="xs" color="red" variant="filled" ml={6}>
+          Banned{banned > 1 ? ` ${banned}` : ""}
+        </Badge>
+      </Tooltip>
+    );
+  const towards = yellows % perBan;
+  if (towards === 0) return null;
+  const left = perBan - towards;
+  return (
+    <Tooltip
+      label={`${towards} yellow card${towards === 1 ? "" : "s"} in this competition: ${left === 1 ? "one more is" : `${left} more are`} a one-match ban`}
+    >
+      <Badge size="xs" color="yellow" ml={6}>
+        {towards === 1 ? "1 yellow" : `${towards} yellows`}
+      </Badge>
+    </Tooltip>
+  );
+}
+
+/** Clubs wanting a manager who has only a country: taking one keeps the country job. */
+function ClubOffers({ offers }: { offers: ClubOffer[] }) {
+  const answer = useClubOffer();
+  const navigate = useNavigate();
+  return (
+    <Card withBorder padding="sm" aria-label="Club offers">
+      <Title order={4}>Club offers</Title>
+      <Text size="sm" c="dimmed" mb="xs">
+        Clubs approach now and then, more often when your country is doing well;
+        the bigger your country and its results, the bigger the club. Take one
+        and you manage it alongside your country.
+      </Text>
+      <Stack gap="xs">
+        {offers.map((o) => (
+          <Group key={o.club.id} justify="space-between" wrap="nowrap">
+            <div>
+              <Text fw={600}>
+                <ClubLink club={o.club} />
+              </Text>
+              <Text size="xs" c="dimmed">
+                {o.league ?? "No league"} · reputation {o.reputation} · open
+                until {longDate(o.until)}
+              </Text>
+            </div>
+            <Group gap="xs" wrap="nowrap">
+              <Button
+                size="xs"
+                loading={
+                  answer.isPending && answer.variables?.clubId === o.club.id
+                }
+                onClick={
+                  () =>
+                    // The card goes once the club is his, so not mutate's onSuccess.
+                    void answer
+                      .mutateAsync({ clubId: o.club.id, accept: true })
+                      .then(() => navigate({ to: "/" }))
+                      .catch(() => undefined) // shown from answer.error
+                }
+              >
+                Take the job
+              </Button>
+              <Button
+                size="xs"
+                variant="subtle"
+                color="gray"
+                disabled={answer.isPending}
+                onClick={() =>
+                  answer.mutate({ clubId: o.club.id, accept: false })
+                }
+              >
+                Turn down
+              </Button>
+            </Group>
+          </Group>
+        ))}
+      </Stack>
+      {answer.error && (
+        <Alert color="red" mt="sm">
+          {answer.error.message}
+        </Alert>
+      )}
+    </Card>
   );
 }

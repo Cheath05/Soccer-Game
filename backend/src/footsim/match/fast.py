@@ -5,8 +5,17 @@ Each side's goals are Poisson from the fast engine's own expected goals (QuickEn
 .expected_goals: the same starters' strengths, home advantage and instructions), so the leagues
 keep their balance of strength. Then the goals get scorers and assists (the fast engine's
 weights), a few starters are rested and a few substitutes come on, and every player who took part
-gets his minutes and a rating, so tables, player pages and development carry on as before. There
-are no cards, injuries or fatigue. Parameters in data/config/match/fast_results.yaml.
+gets his minutes and a rating, so tables, player pages and development carry on as before.
+
+Fitness and injuries follow the fast engine's, as a statistic rather than minute by minute, so a
+fast league's clubs come into their other matches (Europe's, say) as tired and as short of
+players as a fully simulated club: each side's injuries are Poisson at the fast engine's rate
+(injuries_per_team over the minutes it plays, added time included), each at a random minute, to
+an outfielder then on the pitch picked by how tired he is, who goes off if a substitute is left;
+and every player who took part loses the condition the fast engine's drain takes over his minutes
+(his stamina, a keeper's fraction, the side's pressing). Injuries come from a stream of their
+own (``body``), so a result's goals are drawn as before. There are no cards. Parameters in
+data/config/match/fast_results.yaml.
 """
 
 import numpy as np
@@ -14,8 +23,8 @@ import numpy as np
 from footsim.defs.loader import GameDefinitions
 from footsim.defs.positions import PositionGroup
 from footsim.match.penalties import shootout
-from footsim.match.quick import QuickEngine
-from footsim.match.report import Decider, MatchEvent, MatchReport, PlayerLine, TeamStats
+from footsim.match.quick import QuickEngine, injury_days, injury_weight, minute_drain
+from footsim.match.report import Decider, Injury, MatchEvent, MatchReport, PlayerLine, TeamStats
 from footsim.match.teams import SheetPlayer, SquadPlayer, TeamSheet
 
 DEFENSIVE = (PositionGroup.GK, PositionGroup.CB, PositionGroup.FB)
@@ -28,7 +37,9 @@ class FastResults:
         self.quick = quick
 
     def play(self, home: TeamSheet, away: TeamSheet, rng: np.random.Generator,
-             neutral: bool = False, decider: Decider | None = None) -> MatchReport:
+             neutral: bool = False, decider: Decider | None = None,
+             body: np.random.Generator | None = None) -> MatchReport:
+        """``body``: the stream for injuries (fitness needs none); without it, none."""
         p = self.p
         lam_h, lam_a = self.quick.expected_goals(home, away, neutral)
         lam_h, lam_a = lam_h * p.goals_scale, lam_a * p.goals_scale
@@ -38,6 +49,9 @@ class FastResults:
         low, high = p.sub_minutes
         for side in sides:
             side.substitute(rng, p.subs_per_team, low, high)
+        if body is not None:
+            for side in sides:
+                self._injuries(report, side, body)
         lam = (lam_h, lam_a)
         goals = [0, 0]
         prior = decider.first_leg if decider and decider.first_leg else (0, 0)
@@ -62,7 +76,50 @@ class FastResults:
             self._lines(report, side, goals[i], goals[1 - i], end, rng)
         report.home_stats = TeamStats(goals=goals[0], xg=round(lam_h, 2))
         report.away_stats = TeamStats(goals=goals[1], xg=round(lam_a, 2))
+        for side in sides:
+            self._fitness(report, side)
         return report
+
+    def _drain(self, side: "_Side", sp: SheetPlayer) -> float:
+        """The condition ``sp`` loses a minute he's on (the fast engine's minute_drain), over
+        the minutes the fast engine plays for each of a match's 90 (added time)."""
+        return (minute_drain(sp, self.quick.fatigue_factor(side.sheet))
+                * (1 + self.p.added_minutes / 90))
+
+    def _injuries(self, report: MatchReport, side: "_Side", rng: np.random.Generator) -> None:
+        """The side's injuries: Poisson at the fast engine's rate over its minutes, each at a
+        random minute to an outfielder then on the pitch (the more tired, the likelier: the fast
+        engine's injury_weight), who is replaced if a substitute is left (as the fast engine's
+        ``_replace``: its subs_per_team), else plays on."""
+        rate = self.q.injuries_per_team * (90 + self.p.added_minutes) / 90
+        minutes = sorted(int(m) for m in rng.integers(1, 91, size=int(rng.poisson(rate))))
+        hurt: set[int] = set()
+        for minute in minutes:
+            on = [sp for sp in side.on_pitch(minute)  # not a substitute in his first minute
+                  if sp.group is not PositionGroup.GK and sp.player_id not in hurt
+                  and side.entered.get(sp.player_id, 0) < minute]
+            weights = [injury_weight(sp.player.condition - self._drain(side, sp)
+                                     * (minute - side.entered.get(sp.player_id, 0)))
+                       for sp in on]
+            player = _pick(on, weights, rng)
+            if player is None:
+                continue
+            name, days = injury_days(rng)
+            hurt.add(player.player_id)
+            club = side.sheet.club_id
+            report.injuries.append(Injury(player.player_id, club, days, name))
+            report.events.append(MatchEvent(minute, "injury", club, player.player_id,
+                                            detail=name))
+            side.replace(player, minute, self.q.subs_per_team)
+
+    def _fitness(self, report: MatchReport, side: "_Side") -> None:
+        """Each player's condition at full time: his condition before it, less the drain of his
+        minutes on the pitch."""
+        by_id = {sp.player_id: sp for sp in side.played()}
+        for pid, line in side.lines.items():
+            sp = by_id[pid]
+            report.fitness[pid] = round(max(0.0, sp.player.condition
+                                            - self._drain(side, sp) * line.minutes), 1)
 
     def _goal_times(self, lam: tuple[float, float], score: tuple[int, int], start: float,
                     end: float, rng: np.random.Generator) -> list[tuple[int, int]]:
@@ -217,9 +274,30 @@ class _Side:
             self.entered[entering.player_id] = minute
             self.subs.append((out, entering, minute))
 
+    def replace(self, out: SheetPlayer, minute: int, most: int) -> None:
+        """``out`` goes off at ``minute`` (injured): a substitute already due to replace him
+        later comes on now instead; else, with fewer than ``most`` substitutions made, the best
+        of the bench in his position group (else an outfielder, else anyone) takes his place."""
+        for k, (sp_out, sp_in, later) in enumerate(self.subs):
+            if sp_out.player_id == out.player_id and later > minute:
+                self.subs[k] = (sp_out, sp_in, minute)
+                self.left[out.player_id] = self.entered[sp_in.player_id] = minute
+                return
+        if len(self.subs) >= most or not self.bench:
+            return
+        same = [b for b in self.bench if b.group is out.group]
+        pool = same or [b for b in self.bench if b.group is not PositionGroup.GK] or self.bench
+        incoming = max(pool, key=lambda b: b.rating)
+        self.bench.remove(incoming)
+        entering = _in_place_of(incoming, out)
+        self.left[out.player_id] = minute
+        self.entered[entering.player_id] = minute
+        self.subs.append((out, entering, minute))
+
     def on_pitch(self, minute: int) -> list[SheetPlayer]:
         here = [sp for sp in self.starters if self.left.get(sp.player_id, 999) > minute]
-        here += [sp_in for _, sp_in, m in self.subs if m <= minute]
+        here += [sp_in for _, sp_in, m in self.subs
+                 if m <= minute and self.left.get(sp_in.player_id, 999) > minute]
         return here
 
     def keeper(self) -> SquadPlayer | None:

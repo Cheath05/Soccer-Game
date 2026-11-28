@@ -1,7 +1,8 @@
 """Fast results (match/fast.py): one draw per match for the leagues not fully simulated. Their
 scores follow the fast engine's on the same sheets, every goal has its scorer, every side plays
 its 90 minutes with its substitutes, knockouts always find a winner, and a seed gives the same
-match every time."""
+match every time. Its injuries and its players' condition at full time follow the fast engine's
+too."""
 
 import numpy as np
 import pytest
@@ -50,7 +51,8 @@ def test_a_fast_match_adds_up(world: World) -> None:
     for k in range(200):
         report = world.fast.play(home, away, derive_rng(5, "m", k))
         assert _goals(report, 1) == report.home_goals and _goals(report, 2) == report.away_goals
-        assert not report.injuries and not report.fitness
+        assert not report.injuries  # without a stream for them
+        assert set(report.fitness) == set(report.players)
         assert all(e.type in ("goal", "penalty_goal", "own_goal", "sub") for e in report.events)
         for sheet in (home, away):
             lines = [ln for ln in report.players.values() if ln.club_id == sheet.club_id]
@@ -86,3 +88,41 @@ def test_a_seed_gives_the_same_match(world: World) -> None:
     first = world.fast.play(home, away, derive_rng(9, "same"))
     again = world.fast.play(home, away, derive_rng(9, "same"))
     assert first == again
+
+
+def test_injuries_and_fitness_follow_the_fast_engine(world: World) -> None:
+    """On the same sheets, as many injuries a side as the fast engine's (about 0.13 a match),
+    and its players about as tired at full time; an injured player goes off for a substitute
+    (or plays on, his side's substitutes used), and his side still plays its 90 minutes."""
+    home, away = _sheet(world, 1, 72.0), _sheet(world, 2, 68.0)
+    n = 4000
+    quick = [world.quick.play(home, away, derive_rng(3, "q", k)) for k in range(n)]
+    fast = [world.fast.play(home, away, derive_rng(3, "f", k), body=derive_rng(3, "b", k))
+            for k in range(n)]
+
+    def injuries(reports: list[MatchReport]) -> float:  # a side's, a match
+        return float(np.mean([len(r.injuries) / 2 for r in reports]))
+
+    def starters(reports: list[MatchReport]) -> float:  # a starter's condition at full time
+        return float(np.mean([r.fitness[pid] for r in reports
+                              for pid, ln in r.players.items() if ln.started]))
+
+    # About 1,000 injuries each: a rate's standard error about 0.004.
+    assert injuries(fast) == pytest.approx(injuries(quick), abs=0.02)
+    assert starters(fast) == pytest.approx(starters(quick), abs=2.0)  # 77.2 and 78.2
+    for report in fast:
+        for injury in report.injuries:
+            minute = next(e.minute for e in report.events
+                          if e.type == "injury" and e.player_id == injury.player_id)
+            line = report.players[injury.player_id]
+            assert injury.days >= 1 and line.minutes <= 90
+            subs = [e for e in report.events if e.type == "sub" and e.club_id == injury.club_id]
+            off = [e for e in subs if e.player_id == injury.player_id]
+            assert [e.minute for e in off] == [minute] or len(subs) == world.defs.quick_engine.\
+                subs_per_team
+        for club in (1, 2):  # a substitute on in the 90th minute is credited one
+            late = sum(1 for e in report.events
+                       if e.type == "sub" and e.club_id == club and e.minute == 90)
+            assert sum(ln.minutes for ln in report.players.values() if ln.club_id == club) \
+                == 11 * 90 + late
+        assert all(report.fitness[pid] <= 100.0 for pid in report.players)

@@ -57,6 +57,27 @@ class _Side:
     xg: float = 0.0
 
 
+def minute_drain(sp: SheetPlayer, factor: float) -> float:
+    """The condition a player on the pitch loses in a minute: more with less stamina, a keeper
+    a fraction of an outfielder's; ``factor`` is his side's instructions' (fatigue_factor)."""
+    drain = FATIGUE_PER_MINUTE * factor * (1.25 - sp.player.attr("stamina") / 200)
+    if sp.group is PositionGroup.GK:
+        drain *= GOALKEEPER_FATIGUE
+    return drain
+
+
+def injury_weight(stamina: float) -> float:
+    """How likely a player on the pitch is to be the one injured, by his stamina left."""
+    return 1.0 + (100 - stamina) / 50
+
+
+def injury_days(rng: np.random.Generator) -> tuple[str, int]:
+    """An injury's name and days out, from INJURIES."""
+    kind = int(rng.choice(len(INJURIES), p=np.array(INJURY_WEIGHTS) / sum(INJURY_WEIGHTS)))
+    name, median, spread = INJURIES[kind]
+    return name, max(1, int(round(median * math.exp(rng.normal(0, spread)))))
+
+
 def _weighted_average(players: list[SheetPlayer], weights: dict[PositionGroup, float]) -> float:
     total = sum(weights[p.group] for p in players)
     if total <= 0:
@@ -73,6 +94,10 @@ class QuickEngine:
         return (_weighted_average(players, p.attack_weights),
                 _weighted_average(players, p.defence_weights),
                 _weighted_average(players, p.midfield_weights))
+
+    def fatigue_factor(self, sheet: TeamSheet) -> float:
+        """The side's instructions' multiplier on stamina drain (pressing, tempo)."""
+        return self._effects(sheet)[2]
 
     def _effects(self, sheet: TeamSheet) -> tuple[float, float, float]:
         own = opp = fatigue = 1.0
@@ -178,10 +203,7 @@ class QuickEngine:
     def _tire(self, sides: list[_Side], fatigue: list[float]) -> None:
         for side, factor in zip(sides, fatigue, strict=True):
             for sp in side.on_pitch:
-                stamina = sp.player.attr("stamina")
-                drain = FATIGUE_PER_MINUTE * factor * (1.25 - stamina / 200)
-                if sp.group is PositionGroup.GK:
-                    drain *= GOALKEEPER_FATIGUE
+                drain = minute_drain(sp, factor)
                 side.stamina[sp.player_id] = max(0.0, side.stamina[sp.player_id] - drain)
 
     def _pick(self, players: list[SheetPlayer], weights: list[float],
@@ -265,13 +287,11 @@ class QuickEngine:
     def _injury(self, report: MatchReport, side: _Side, minute: int,
                 rng: np.random.Generator) -> None:
         outfield = [sp for sp in side.on_pitch if sp.group is not PositionGroup.GK]
-        weights = [1.0 + (100 - side.stamina[sp.player_id]) / 50 for sp in outfield]
+        weights = [injury_weight(side.stamina[sp.player_id]) for sp in outfield]
         player = self._pick(outfield, weights, rng)
         if player is None:
             return
-        kind = int(rng.choice(len(INJURIES), p=np.array(INJURY_WEIGHTS) / sum(INJURY_WEIGHTS)))
-        name, median, spread = INJURIES[kind]
-        days = max(1, int(round(median * math.exp(rng.normal(0, spread)))))
+        name, days = injury_days(rng)
         report.injuries.append(Injury(player.player_id, side.sheet.club_id, days, name))
         report.events.append(MatchEvent(minute, "injury", side.sheet.club_id, player.player_id,
                                         detail=name))

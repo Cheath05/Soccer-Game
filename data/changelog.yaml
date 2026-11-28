@@ -27,6 +27,12 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.160"
+  date: "2026-11-28"
+  title: Fast-results leagues have injuries
+  changes:
+    - "Leagues on fast results (Settings → Simulation) now have injuries and tired players, like fully simulated ones: a side picks up an injury about one match in eight, and the player is out for days or weeks. Their clubs no longer turn up to European ties with a fully fit squad every time."
+
 - version: "1.159"
   date: "2026-11-28"
   title: Bans in internationals, and club offers for a country's manager

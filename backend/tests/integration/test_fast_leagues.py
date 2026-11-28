@@ -1,8 +1,9 @@
 """Leagues switched off full simulation (world/fast_sim.py; Settings → Simulation). A career
 with every league but the Premier League on fast results: their league and cup matches get fast
 results with scorers and line-ups, while the Premier League, continental matches and cup ties
-with a Premier League club are fully simulated. The user's own league is always fully simulated,
-and a career that switches nothing off plays exactly as before. Needs the built world."""
+with a Premier League club are fully simulated; fast matches have injuries and tire players too.
+The user's own league is always fully simulated, and a career that switches nothing off plays
+exactly as before. Needs the built world."""
 
 import shutil
 from pathlib import Path
@@ -84,16 +85,28 @@ def test_fast_matches_have_scorers_and_line_ups(career: tuple[Engine, World]) ->
                 (SELECT COALESCE(SUM(minutes), 0) FROM player_match pm
                  WHERE pm.fixture_id = f.id) AS minutes,
                 (SELECT COUNT(*) FROM match_event e WHERE e.fixture_id = f.id
-                 AND e.type IN ('goal', 'penalty_goal', 'own_goal')) AS goal_events
+                 AND e.type IN ('goal', 'penalty_goal', 'own_goal')) AS goal_events,
+                (SELECT COUNT(*) FROM match_event e WHERE e.fixture_id = f.id
+                 AND e.type = 'sub' AND e.minute = 90) AS late_subs
             FROM fixture f WHERE f.sim = 'fast' AND f.extra_time = 0""")).all()
         assert len(rows) > 1000
-        for r in rows:
-            assert r.starters == 22 and r.minutes == 22 * 90
+        for r in rows:  # a substitute on for a 90th-minute injury is credited a minute
+            assert r.starters == 22 and r.minutes == 22 * 90 + r.late_subs
             assert r.goal_events == r.goals and r.stats is None
-        # Nobody in a fast match is booked or injured.
+        # Nobody in a fast match is booked; players are injured about as often as in a fully
+        # simulated one (about 0.13 a side a match), and are out for it.
         assert conn.execute(text("""
             SELECT COUNT(*) FROM match_event e JOIN fixture f ON f.id = e.fixture_id
-            WHERE f.sim = 'fast' AND e.type IN ('yellow', 'red', 'injury')""")).scalar_one() == 0
+            WHERE f.sim = 'fast' AND e.type IN ('yellow', 'red')""")).scalar_one() == 0
+        injuries = conn.execute(text("""
+            SELECT COUNT(*) FROM match_event e JOIN fixture f ON f.id = e.fixture_id
+            WHERE f.sim = 'fast' AND e.type = 'injury'""")).scalar_one()
+        assert 0.08 < injuries / (2 * len(rows)) < 0.2
+        assert conn.execute(text("""
+            SELECT COUNT(*) FROM match_event e JOIN fixture f ON f.id = e.fixture_id
+            JOIN player_state s ON s.player_id = e.player_id
+            WHERE f.sim = 'fast' AND e.type = 'injury' AND s.injury IS NOT NULL""")
+            ).scalar_one() > 0
         # The players' season lines count the fast matches: development sees their minutes.
         apps = conn.execute(text("""
             SELECT COUNT(DISTINCT pm.player_id) FROM player_match pm

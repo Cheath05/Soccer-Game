@@ -18,7 +18,7 @@ Fast days are cheap in two ways besides the one draw per match:
 """
 
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from weakref import WeakKeyDictionary
 
@@ -169,18 +169,20 @@ def play_fast(conn: Connection, world: World, meta: CareerMeta, games: list[Row[
     reports = []
     for fx in games:
         rng = derive_rng(meta.seed, "fast-match", fx.id)
+        body = derive_rng(meta.seed, "fast-injuries", fx.id)
         reports.append(world.fast.play(sheets[fx.home_club_id], sheets[fx.away_club_id], rng,
                                        neutral=bool(fx.neutral),
-                                       decider=decider_for(conn, world, fx)))
-    _record(conn, world, [fx.id for fx in games], reports)
+                                       decider=decider_for(conn, world, fx), body=body))
+    _record(conn, world, [fx.id for fx in games], reports, day)
     return reports
 
 
 def _record(conn: Connection, world: World, fixture_ids: list[int],
-            reports: list[MatchReport]) -> None:
-    """Every fast result of the day: the fixtures (no match statistics), goals and substitutions,
-    the players' lines (minutes, goals, assists and ratings),
-    bans served, and the unused substitutes' development credit (as results.record_result)."""
+            reports: list[MatchReport], day: date) -> None:
+    """Every fast result of the day: the fixtures (no match statistics), goals, injuries and
+    substitutions, the players' lines (minutes, goals, assists and ratings), their condition
+    and injuries, bans served, and the unused substitutes' development credit (as
+    results.record_result)."""
     conn.execute(text("""
         UPDATE fixture SET status = 'played', home_goals = :hg, away_goals = :ag,
             extra_time = :et, home_pens = :hp, away_pens = :ap, sim = :sim, stats = NULL
@@ -203,6 +205,17 @@ def _record(conn: Connection, world: World, fixture_ids: list[int],
             "assists, shots, shots_on_target, passes, passes_completed, tackles, "
             "interceptions, saves, yellow, red, rating) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, ?)", lines)
+    # Condition at full time (never above what it was: as results.record_result), injuries.
+    fitness = [(cond, pid) for r in reports for pid, cond in r.fitness.items()]
+    if fitness:
+        conn.exec_driver_sql(
+            "UPDATE player_state SET condition = MIN(condition, ?) WHERE player_id = ?", fitness)
+    injuries = [((day + timedelta(days=i.days)).isoformat(), i.name, i.player_id)
+                for r in reports for i in r.injuries]
+    if injuries:
+        conn.exec_driver_sql(
+            "UPDATE player_state SET injured_until = ?, injury = ? WHERE player_id = ?",
+            injuries)
     # A ban is served by any match the club plays (as results.record_result).
     clubs = [c for r in reports for c in (r.home_club_id, r.away_club_id)]
     marks = ", ".join("?" for _ in clubs)

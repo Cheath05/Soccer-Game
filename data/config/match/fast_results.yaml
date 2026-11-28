@@ -2,7 +2,8 @@
 # Simulation; world/fast_sim.py). One draw per match instead of the fast engine's minute by
 # minute: each side's goals are Poisson from the fast engine's expected goals (the same team
 # strengths, home advantage and instructions: quick_engine.yaml), then scorers, assists,
-# substitutes, minutes and ratings are handed out. No cards, injuries or fatigue.
+# substitutes, minutes and ratings are handed out, and fitness and injuries as the fast engine's
+# (below). No cards.
 # Continental matches, and cup ties with a fully simulated club, still use the fast engine.
 
 # Goals come as a Poisson process with the fast engine's game state (a side well ahead easing off,
@@ -24,3 +25,8 @@ rest_chance: 0.08
 # Ratings: as the fast engine's (6.3 base, +-0.3 for the result, goals and assists, defenders'
 # clean sheets), with this much noise.
 rating_noise: 0.35
+
+# Fitness and injuries: as the fast engine's (quick_engine.yaml injuries_per_team, and its stamina
+# drain a minute), over the minutes it plays: its halves run 46-48 and 47-51 minutes, about 96 in
+# all, so 90 plus these.
+added_minutes: 6

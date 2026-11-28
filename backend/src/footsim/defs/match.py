@@ -462,6 +462,9 @@ class FastResultsParams(DefModel):
     sub_minutes: tuple[int, int]
     rest_chance: float = Field(ge=0, le=1)  # an outfield starter rested for a substitute
     rating_noise: float = Field(ge=0)
+    # The minutes the fast engine plays beyond a match's 90 (its added time): fitness and
+    # injuries are over 90 plus these.
+    added_minutes: float = Field(ge=0, le=15)
 
     @model_validator(mode="after")
     def _minutes(self) -> Self:

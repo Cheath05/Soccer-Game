@@ -4,14 +4,16 @@ A club's reputation (1-99) is its stature. It's the market its players are price
 (transfers/valuation.py), it decides which players will come (transfers/decisions.py), and it
 sets the youth intake and cup seeding. It began at the world build, from its best 18 players. At
 each season's turn it now drifts ``drift`` of the way towards a target:
-- what its squad is worth now, by the build's own formula (the best 18 players' mean overall);
+- what its squad is worth now, by the build's own formula (the best 18 players' mean overall,
+  bending towards 1 at the bottom of the scale: ``club_reputation_value``);
 - blended with its league's standing (the mean reputation of the league it plays in next season),
   ``league_weight`` of it;
 - plus a little for a title or a cup won in the season just ended.
 
 So a club that builds a better side and climbs gains stature over a few seasons, and one that
 sells its best players and drops loses it, without one good season making a giant. Nothing here
-is random.
+is random. Reputations are whole numbers, so a club at least ``min_step`` from its target moves
+at least that far (a quarter of a small gap would round to nothing).
 """
 
 from collections import defaultdict
@@ -19,6 +21,7 @@ from collections import defaultdict
 import numpy as np
 from sqlalchemy import Connection, text
 
+from footsim.defs.world_build import club_reputation_value
 from footsim.world.college.common import COLLEGE_CLUBS_SQL
 from footsim.world.context import World
 from footsim.world.meta import CareerMeta
@@ -40,9 +43,7 @@ def _squad_targets(conn: Connection, world: World) -> dict[int, float]:
     targets = {}
     for club_id, values in by_club.items():
         best = sorted(values, reverse=True)[:rules.club_top_players or TOP_PLAYERS]
-        mean = float(np.mean(best))
-        targets[club_id] = rules.club_base + rules.club_per_point * (
-            mean - rules.club_reference_overall)
+        targets[club_id] = club_reputation_value(float(np.mean(best)), rules)
     return targets
 
 
@@ -91,7 +92,10 @@ def drift_reputations(conn: Connection, world: World, meta: CareerMeta, old_seas
         if club_id in league_of:
             target = ((1 - rules.league_weight) * squad
                       + rules.league_weight * standing[league_of[club_id]])
-        new = rep + rules.drift * (target - rep) + honours.get(club_id, 0.0)
+        step = rules.drift * (target - rep)
+        if abs(target - rep) >= rules.min_step and abs(step) < rules.min_step:
+            step = rules.min_step if target > rep else -rules.min_step  # whole numbers: move
+        new = rep + step + honours.get(club_id, 0.0)
         new_int = int(round(min(99.0, max(1.0, new))))
         if new_int != int(rep):
             updates.append({"c": club_id, "r": new_int})

@@ -2,6 +2,8 @@
 (data/config/world_build.yaml): hidden potential, physique, personality, contracts,
 reputation."""
 
+import math
+
 from pydantic import Field, model_validator
 
 from footsim.defs.common import AttributeDeltas, DefModel
@@ -64,9 +66,21 @@ class ReputationRules(DefModel):
     club_reference_overall: float
     club_base: float
     club_per_point: float
+    club_soft_floor_from: float = Field(gt=1)  # below this the scale bends towards 1
     player_reference_overall: float
     player_per_point: float
     player_club_weight: float
+
+
+def club_reputation_value(mean_overall: float, rules: ReputationRules) -> float:
+    """A club's reputation (1-99) from its best players' mean overall: linear down to
+    ``club_soft_floor_from``, then bending smoothly towards 1 (the same slope where they meet),
+    so the weakest leagues keep their order instead of all sitting at 1."""
+    value = rules.club_base + rules.club_per_point * (mean_overall - rules.club_reference_overall)
+    knee = rules.club_soft_floor_from
+    if value < knee:
+        value = 1 + (knee - 1) * math.exp((value - knee) / (knee - 1))
+    return min(99.0, max(1.0, value))
 
 
 class EloRules(DefModel):

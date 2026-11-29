@@ -49,13 +49,17 @@ def _reputations(conn: Connection) -> dict[int, int]:
 def test_reputation_drifts_towards_what_the_squad_is_worth(conn: Connection) -> None:
     world = get_world()
     drift = world.defs.reputation_drift.drift
+    min_step = world.defs.reputation_drift.min_step
     before = _reputations(conn)
     targets = _squad_targets(conn, world)
     drift_reputations(conn, world, read_meta(conn), 1, 1)  # no honours in a season not played
     after = _reputations(conn)
     for club_id, target in targets.items():
         old, new = before[club_id], after[club_id]
-        expected = min(99.0, max(1.0, old + drift * (target - old)))  # the scale's ends hold
+        step = drift * (target - old)
+        if abs(target - old) >= min_step and abs(step) < min_step:  # at least a point
+            step = min_step if target > old else -min_step
+        expected = min(99.0, max(1.0, old + step))  # the scale's ends hold
         assert abs(new - expected) <= 0.5 + 1e-9, club_id  # rounded to a whole number
         assert abs(new - target) <= abs(old - target) + 0.5, club_id  # never overshoots
 

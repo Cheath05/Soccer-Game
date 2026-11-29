@@ -55,6 +55,15 @@ reputation:
   club_reference_overall: 55
   club_base: 10
   club_per_point: 2.8
+  # Below this the scale bends smoothly towards 1 instead of stopping at it (same slope where
+  # they meet: rep = 1 + (k - 1) e^((linear - k) / (k - 1))). With a hard floor, every club whose
+  # best players average under about 52 sat at 1: 56 in the base world (San Marino's 16, most of
+  # Wales and Georgia, some of Belarus, Luxembourg, Andorra), so a Welsh champion and a San Marino
+  # side looked the same. On this scale Wales and Georgia rate 2-4 and only San Marino's league
+  # (best 18 about 44-46, far below everyone else) 1. Nothing at this value or above changes. A
+  # world built before this keeps its build reputations until the drift (rules/reputation.yaml)
+  # moves them.
+  club_soft_floor_from: 8
   # Player reputation (1-99) from overall, nudged by club reputation.
   player_reference_overall: 45
   player_per_point: 1.6

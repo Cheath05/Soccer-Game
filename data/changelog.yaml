@@ -27,6 +27,13 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.165"
+  date: "2026-11-28"
+  title: The smallest leagues' clubs keep their order
+  changes:
+    - "Club reputation no longer stops dead at 1: below the scale's lower end it bends towards 1, so the clubs of Wales, Georgia, Luxembourg or Belarus rate a few points above San Marino's instead of all sitting at 1 together. Nothing changes for clubs above the bottom of the scale."
+    - "A club's reputation now always reaches where its squad puts it: one a point or two away used to stay put for ever, because a season's move rounded to nothing. It now moves at least a point a season until it gets there."
+
 - version: "1.164"
   date: "2026-11-28"
   title: Free agents retire if nobody signs them

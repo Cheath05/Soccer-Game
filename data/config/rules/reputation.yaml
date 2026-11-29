@@ -7,6 +7,9 @@
 #            now) + league_weight x its league's standing (the mean reputation of its league),
 # plus a little for silverware. A good season doesn't make a giant; a few do.
 drift: 0.25            # of the gap to the target closed each season
+min_step: 1            # ...but at least a point while it's a point or more away: reputations are
+                       # whole numbers, so a quarter of a gap under 2 rounded to no move and a
+                       # club up to 1.9 points from where its squad puts it never got there
 league_weight: 0.0     # the league's pull. Kept at 0: the value model was fitted on squad-based
                        # reputations, and a pull towards the league's mean would deflate the top
                        # clubs (and their players' values) season after season

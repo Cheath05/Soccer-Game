@@ -13,6 +13,7 @@ from footsim.defs.world_build import (
     PhysiqueRules,
     PotentialRules,
     ReputationRules,
+    club_reputation_value,
 )
 from footsim.domain.personality import PERSONALITY_TRAITS, TRAIT_MAX, TRAIT_MIN
 
@@ -98,9 +99,7 @@ def club_reputation(top_overalls: list[float], rules: ReputationRules) -> int:
     if not top_overalls:
         return 1
     best = sorted(top_overalls, reverse=True)[: rules.club_top_players]
-    mean = sum(best) / len(best)
-    value = rules.club_base + rules.club_per_point * (mean - rules.club_reference_overall)
-    return int(min(99, max(1, round(value))))
+    return int(round(club_reputation_value(sum(best) / len(best), rules)))
 
 
 def player_reputation(overall: float, club_rep: int, rules: ReputationRules) -> int:

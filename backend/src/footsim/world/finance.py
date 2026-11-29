@@ -8,7 +8,8 @@ in each season.
 Two kinds of money move a balance. Recurring money (TV money, commercial and matchday, wages,
 running costs) is settled each month (``settle_month``) and shown as the month's profit
 (``monthly_parts``). One-off money (the opening balance, transfers, prizes, parachutes, the
-owner's investment) is a transaction.
+owner's investment, and a computer-run club's spending on its ground: world/investment.py) is a
+transaction.
 
 A club has one budget: what it may commit in a season to transfer fees and new wages (a signing
 costs its fee and its weekly wage for the weeks left in the season: ``signing_cost_cents``). It
@@ -36,7 +37,8 @@ from footsim.world.overall_history import player_overalls
 
 SQUAD_STRENGTH_PLAYERS = 16  # a squad's strength: the mean overall of its best this many
 KINDS = frozenset({"opening", "broadcast", "club_income", "wages", "operating", "month", "prize",
-                   "parachute", "transfer", "sell_on", "adjustment"})
+                   "parachute", "transfer", "sell_on", "adjustment",
+                   "investment"})  # a computer-run club's ground and facilities (world/investment)
 RECURRING = ("broadcast", "club_income", "wages", "operating")  # a month's parts, in this order
 ONE_OFF = ("opening", "transfer", "sell_on", "prize", "parachute", "adjustment")  # the transactions
 

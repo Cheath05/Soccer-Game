@@ -227,6 +227,22 @@ reinvest: 0.7             # share of a sale's fee added to the seller's budget (
                           # no longer pays this season)
 parachute: 0.5            # a relegated club gets this share of the league income it lost, once
 
+# What a computer-run club does with cash it doesn't need (world/investment.py). Transfer fees
+# only move money between clubs, so without a sink the season-end money (league merit, cup and
+# European prizes: about €4.4bn a season across the world, against a monthly surplus of €0.8bn)
+# piled up: all clubs' cash went €5.2bn -> €10.5bn -> €16.0bn -> €21.7bn over three seasons
+# (the multi-season market report, seed 5, 27 Nov), about a quarter of a season's revenue more
+# each year. Now, as each season begins (before the budgets), a club keeps `reserve` x its
+# season's revenue and puts `share` of the cash above that into its ground and facilities;
+# that money leaves the game, and its own income (commercial and matchday) rises by
+# `income_return` of it a year from then on. With a yearly surplus of about a quarter of revenue,
+# cash settles near reserve + 0.25 / share, about 0.8 of a season's revenue. The user's club
+# never invests on its own.
+investment:
+  reserve: 0.4
+  share: 0.6
+  income_return: 0.05
+
 # The board. It expects the club to finish where its squad ranks in its league, and its
 # confidence moves each month with the club's position against that: `per_place` points a place
 # better or worse, at most `max_step` a month, once the club has played `min_played` league

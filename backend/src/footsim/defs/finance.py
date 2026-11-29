@@ -63,6 +63,16 @@ class DisplayRules(DefModel):
     transactions_shown: int = Field(ge=1)  # one-off transactions listed, the latest first
 
 
+class InvestmentRules(DefModel):
+    """What a computer-run club does with cash it doesn't need (world/investment.py): each
+    summer it keeps a reserve and puts part of the rest into its ground and facilities, which
+    earn it a little more own income from then on."""
+
+    reserve: float = Field(ge=0)  # cash kept back, as a share of a season's revenue...
+    share: float = Field(ge=0, le=1)  # ...and this share of the cash above it is invested
+    income_return: float = Field(ge=0, le=1)  # its own income rises by this share of it a year
+
+
 class Currency(DefModel):
     """A currency the user can see money in (world/money.py)."""
 
@@ -88,6 +98,7 @@ class FinanceDef(DefModel):
     cash_share: float = Field(ge=0, le=1)
     reinvest: float = Field(ge=0, le=1)
     parachute: float = Field(ge=0, le=1)
+    investment: InvestmentRules
     board: BoardRules
     display: DisplayRules
     # Money is kept in euros; the user sees it, and is quoted prices, in one of these (fixed

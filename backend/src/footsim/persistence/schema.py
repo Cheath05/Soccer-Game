@@ -478,7 +478,8 @@ club_finance = Table(
 )
 
 # Every change to a club's balance, with what it was for: opening | broadcast | club_income |
-# wages | operating | prize | parachute | transfer | sell_on | adjustment. Append-only.
+# wages | operating | prize | parachute | transfer | sell_on | adjustment | investment.
+# Append-only.
 finance_ledger = Table(
     "finance_ledger",
     metadata,

@@ -619,20 +619,21 @@ def test_changes_in_the_month_are_listed_once_when_a_part_moves_notably(career: 
 
 
 def test_no_balance_explodes_or_collapses_in_a_season(season: Engine) -> None:
-    """The recurring money (income, wages, costs, domestic prizes) keeps every balance in
-    bounds. Fees are left out: a club that sells well can bank several years' revenue (the
-    market's own tests cover transfers). So is European prize money: a Champions League season
-    can pay a club from a smaller league (a Swiss or Austrian champion) or from a country without
-    a league in the game more than its year's income, as it can in real life. (Flagged, 15 Oct:
-    the prizes are UEFA's real amounts while league income is at the game's scale, about half the
-    real top-flight TV money; a question for the finance model, not changed by eye.)"""
+    """The recurring money (income, wages, costs, domestic prizes) keeps every balance in bounds.
+    Fees are left out: a club that sells well can bank several years' revenue (the market's own
+    tests cover transfers). So is what a club invested at the rollover, which spends cash those fees
+    may have brought (world/investment.py). So is European prize money: a Champions League
+    season can pay a club from a smaller league (a Swiss or Austrian champion) or from a country
+    without a league in the game more than its year's income, as it can in real life. (Flagged,
+    15 Oct: the prizes are UEFA's real amounts while league income is at the game's scale, about
+    half the real top-flight TV money; a question for the finance model, not changed by eye.)"""
     world = get_world()
     with season.connect() as conn:
         leagues = club_leagues(conn, 1)
         rows = conn.execute(select(club_finance)).all()
         fees = dict(conn.execute(text(
-            "SELECT club_id, SUM(amount_cents) FROM finance_ledger WHERE kind = 'transfer' "
-            "GROUP BY club_id")).all())
+            "SELECT club_id, SUM(amount_cents) FROM finance_ledger WHERE kind IN "
+            "('transfer', 'sell_on', 'investment') GROUP BY club_id")).all())
         europe = dict(conn.execute(text(
             "SELECT l.club_id, SUM(l.amount_cents) FROM finance_ledger l "
             "JOIN competition c ON c.id = l.ref_id "
@@ -720,3 +721,50 @@ def test_the_board_warms_to_a_club_above_its_target_and_cools_below_it(career: E
     assert got[b] == 60 - round(rules.per_place)
     assert got[c] == 100 and got[d] == 0  # capped by max_step, clamped to the scale
     assert got[e] == 60
+
+
+def test_computer_run_clubs_invest_the_cash_above_their_reserve(career: Engine) -> None:
+    """At a season's start a computer-run club keeps a reserve of its revenue and puts a share
+    of the cash above it into its ground: the money leaves the game, and its own income rises a
+    little (world/investment.py). A club at or under its reserve invests nothing, and the user's
+    club never invests on its own."""
+    from footsim.world.investment import invest_surplus
+
+    world = get_world()
+    rules = world.defs.finance.investment
+    rich, poor, user = (_a_club_in(career, "ENG1", i) for i in range(3))
+    with career.begin() as conn:
+        meta = replace(read_meta(conn), user_club_id=user)
+        revenue = {c: r for c, (_, r) in _revenue(conn).items()}
+        conn.execute(text("UPDATE club_finance SET balance_cents = :b WHERE club_id = :c"), [
+            {"c": rich, "b": 2 * revenue[rich]},
+            {"c": user, "b": 2 * revenue[user]},
+            {"c": poor, "b": round(rules.reserve * revenue[poor]) - 1}])
+        conn.execute(text("UPDATE club_finance SET balance_cents = 0 WHERE club_id NOT IN "
+                          "(:a, :b, :c)"), {"a": rich, "b": poor, "c": user})
+        before = {r.club_id: r for r in conn.execute(select(club_finance))}
+        invested = invest_surplus(conn, world, meta, date(2027, 7, 1))
+        after = {r.club_id: r for r in conn.execute(select(club_finance))}
+        rows = conn.execute(text(
+            "SELECT club_id, amount_cents FROM finance_ledger WHERE kind = 'investment'")).all()
+        conn.rollback()
+    amount = round(rules.share * (2 * revenue[rich] - rules.reserve * revenue[rich]))
+    assert [(r.club_id, r.amount_cents) for r in rows] == [(rich, -amount)]
+    assert invested == amount
+    assert after[rich].balance_cents == before[rich].balance_cents - amount
+    assert after[rich].club_income_cents == before[rich].club_income_cents + round(
+        rules.income_return * amount)
+    for club_id in (poor, user):  # under its reserve; the user's club
+        assert after[club_id].balance_cents == before[club_id].balance_cents
+        assert after[club_id].club_income_cents == before[club_id].club_income_cents
+
+
+def test_the_rollover_invests_before_it_sets_the_budgets(season: Engine) -> None:
+    """The first rollover: clubs with cash to spare invested, and each new budget is the board's
+    plan from the cash left after it (test_the_new_seasons_budgets_follow_the_boards_plan)."""
+    with season.connect() as conn:
+        rows = conn.execute(text(
+            "SELECT l.club_id, l.amount_cents, l.date, s.start_date FROM finance_ledger l "
+            "JOIN season s ON s.id = l.season_id WHERE l.kind = 'investment'")).all()
+    assert rows, "nobody invested"
+    assert all(r.amount_cents < 0 and r.date == r.start_date for r in rows)

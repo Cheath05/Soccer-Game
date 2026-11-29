@@ -27,6 +27,12 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.166"
+  date: "2026-11-28"
+  title: Other clubs invest their spare cash
+  changes:
+    - "Computer-run clubs no longer sit on ever-growing piles of cash: each summer a club keeps a reserve and puts part of the rest into its ground and facilities, which earns it a little more matchday and commercial income from then on. Your own club's money is still yours to spend."
+
 - version: "1.165"
   date: "2026-11-28"
   title: The smallest leagues' clubs keep their order

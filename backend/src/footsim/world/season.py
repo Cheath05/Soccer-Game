@@ -84,6 +84,7 @@ from footsim.world.international.finals import is_finals
 from footsim.world.international.qualifiers import decider as qualifier_decider
 from footsim.world.international.qualifiers import is_qualifier
 from footsim.world.international.windows import FRIENDLY, international_day
+from footsim.world.investment import invest_surplus
 from footsim.world.lifecycle import free_agents_leave, season_turnover
 from footsim.world.loans import end_loans
 from footsim.world.market import run_market
@@ -725,6 +726,8 @@ def rollover(conn: Connection, world: World, meta: CareerMeta) -> list[str]:
     # MLS's allocations and roster rules for the new season, before the budgets are set (the
     # first season the save has MLS sets its squads' wages: world/mls.py).
     messages += new_mls_season(conn, world, meta, old, calendar.season_start)
+    # Computer-run clubs invest the cash they don't need before the new budgets are set.
+    invest_surplus(conn, world, meta, calendar.season_start)
     start_season_finances(conn, world, meta, old, calendar.season_start)
     messages.insert(0, f"The {calendar.season} season begins.")
     return messages

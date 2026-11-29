@@ -17,7 +17,7 @@ import statistics
 import tempfile
 import time
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -78,7 +78,8 @@ def market_report(base_world: Path, world: World, seed: int, until: date) -> str
             start = read_meta(conn)
             free_before: int = conn.execute(text(
                 "SELECT COUNT(*) FROM player p WHERE retired_on IS NULL AND NOT EXISTS ("
-                "SELECT 1 FROM contract k WHERE k.person_id = p.person_id AND k.is_active = 1)"
+                "SELECT 1 FROM contract k WHERE k.person_id = p.person_id AND k.is_active = 1) "
+                "AND NOT EXISTS (SELECT 1 FROM national_pool n WHERE n.player_id = p.person_id)"
             )).scalar_one()
             value_before = sum(player_values(conn, world, start.current_date).values())
             money_before = _money(conn, start.season_id)
@@ -194,7 +195,8 @@ def _report(conn: Connection, world: World, first: date, last: date, season: int
                          f"budget {_eur(t0 * 100):>8s} -> {_eur(t1 * 100):>8s}")
     free_after: int = conn.execute(text(
         "SELECT COUNT(*) FROM player p WHERE retired_on IS NULL AND NOT EXISTS ("
-        "SELECT 1 FROM contract k WHERE k.person_id = p.person_id AND k.is_active = 1)"
+        "SELECT 1 FROM contract k WHERE k.person_id = p.person_id AND k.is_active = 1) "
+        "AND NOT EXISTS (SELECT 1 FROM national_pool n WHERE n.player_id = p.person_id)"
     )).scalar_one()
     value_after = sum(player_values(conn, world, last).values())
     lines.append(f"\nFree agents {free_before} -> {free_after}; the market's total value "
@@ -226,6 +228,8 @@ class Snapshot:
     free: list[date]  # the free agents' birth dates
     short: dict[str, int]  # clubs under 16 seniors or 2 keepers, by league
     balances: dict[str, float]  # each league's mean balance (euros)
+    cash: float = 0.0  # every club's balance together (euros)
+    bottom: dict[str, int] = field(default_factory=dict)  # clubs at reputation 1, by league
 
 
 def _window(day: str) -> str:
@@ -240,12 +244,23 @@ def _snapshot(conn: Connection, season: int) -> Snapshot:
     births: list[str] = list(conn.execute(text(
         "SELECT pe.birth_date FROM player p JOIN person pe ON pe.id = p.person_id "
         "WHERE p.retired_on IS NULL AND NOT EXISTS (SELECT 1 FROM contract k "
-        "WHERE k.person_id = p.person_id AND k.is_active = 1)")).scalars())
+        "WHERE k.person_id = p.person_id AND k.is_active = 1) "
+        # A made-up home-based player (world/international) plays outside the game: no free agent.
+        "AND NOT EXISTS (SELECT 1 FROM national_pool n WHERE n.player_id = p.person_id)"
+        )).scalars())
     free = [date.fromisoformat(born) for born in births]
     short = {key: n for key, rows in _squads(conn, season).items()
              if (n := sum(1 for _, seniors, keepers in rows if seniors < 16 or keepers < 2))}
     balances = {k: b for k, (b, _) in _money(conn, season).items()}
-    return Snapshot(read_meta(conn).current_date, wages, free, short, balances)
+    cash = float(conn.execute(text(
+        "SELECT COALESCE(SUM(balance_cents), 0) FROM club_finance")).scalar_one()) / 100
+    leagues = club_leagues(conn, season)
+    bottom: dict[str, int] = defaultdict(int)
+    for r in conn.execute(text(  # clubs with players (not a national team's empty shell)
+            "SELECT id FROM club WHERE reputation <= 1 AND id IN (SELECT club_id FROM playing)")):
+        bottom[leagues[r.id][0] if r.id in leagues else "(outside)"] += 1
+    return Snapshot(read_meta(conn).current_date, wages, free, short, balances, cash,
+                    dict(bottom))
 
 
 def market_seasons(base_world: Path, world: World, seed: int, seasons: int,
@@ -343,6 +358,12 @@ def _season_lines(conn: Connection, world: World, season: int,
 
     lines.append("- free agents: " + " -> ".join(
         f"{k} {pool(v)}" for k, v in shots.items()))
+    end_ages = [(shots["end"].day - b).days / 365.25 for b in shots["end"].free]
+    if end_ages:
+        bands = [(0, 24), (24, 28), (28, 32), (32, 99)]
+        lines.append("  at the end by age: " + ", ".join(
+            f"{lo}-{hi - 1 if hi < 99 else ''} {sum(lo <= a < hi for a in end_ages)}"
+            for lo, hi in bands))
     # Relegated clubs' wage bills from the season's start (just after they went down) to after
     # its summer window, against clubs that stayed up.
     relegated = {int(r.club_id) for r in conn.execute(text(
@@ -372,4 +393,18 @@ def _season_lines(conn: Connection, world: World, season: int,
     lines.append("- mean balance at the end: " + ", ".join(
         f"{k} {_eur(shots['end'].balances[k] * 100)}" for k in BALANCE_LEAGUES
         if k in shots["end"].balances))
+    # Where every club's money came from and went in the season (the ledger by kind; a
+    # computer-run club's month is one net row), and the cash it left.
+    kinds = {str(r.kind): int(r.total) for r in conn.execute(text(
+        "SELECT kind, SUM(amount_cents) AS total FROM finance_ledger WHERE season_id = :s "
+        "GROUP BY kind ORDER BY kind"), {"s": season})}
+    bill = sum(shots["end"].wages.values()) * 52
+    lines.append(f"- all clubs' cash: {_eur(shots['start'].cash * 100)} -> "
+                 f"{_eur(shots['end'].cash * 100)}; the season's ledger: " + ", ".join(
+                     f"{k} {_eur(v)}" for k, v in kinds.items() if v)
+                 + f"; wage bill at the end {_eur(bill)} a year")
+    bottom = shots["end"].bottom
+    lines.append(f"- clubs at reputation 1: start {sum(shots['start'].bottom.values())}, end "
+                 f"{sum(bottom.values())} (" + ", ".join(
+        f"{k} {n}" for k, n in sorted(bottom.items(), key=lambda kv: -kv[1])[:6]) + ")")
     return lines

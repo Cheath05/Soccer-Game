@@ -27,6 +27,12 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.164"
+  date: "2026-11-28"
+  title: Free agents retire if nobody signs them
+  changes:
+    - "Free agents no longer wait a whole season for a club: each month some give up and retire, the older sooner (most over-33s within a few months of their release; the young keep looking). The pool of unsigned veterans stopped growing by hundreds a season."
+
 - version: "1.163"
   date: "2026-11-28"
   title: No more end-of-season fixture pile-up

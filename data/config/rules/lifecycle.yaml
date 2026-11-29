@@ -28,6 +28,23 @@ retirement:
                           # any age: until transfers (W4) can sign him, nobody will
   news_from: 80           # other clubs' players this good make the news when they retire
 
+# Free agents nobody signs don't wait for the season's end: on the first of each month an
+# unsigned free agent leaves the professional game (retires, or drops out of the leagues the game
+# has) with a chance by his age (keepers keeper_years younger). Without it, the players released
+# each summer sat in the pool all season and only half of them left at its end, so the pool grew
+# by about 650 a season, mostly over-32s (the multi-season market report, 17 Oct). A young player
+# keeps looking; a veteran released in June who has no club by the autumn mostly retires.
+free_agents:
+  monthly_by_age:         # (from age, chance a month)
+    - [0, 0.02]           # about a fifth of the under-27s give up within a year...
+    - [27, 0.04]
+    - [30, 0.07]
+    - [32, 0.10]          # ...two thirds of 32-year-olds...
+    - [34, 0.16]          # ...nearly nine in ten of 34-year-olds
+    - [36, 0.30]
+  good_from: 75           # one still this good keeps looking longer...
+  good_factor: 0.5        # ...at half the chance
+
 youth:
   intake:                 # (club reputation from, youngsters a year)
     - [0, 2]

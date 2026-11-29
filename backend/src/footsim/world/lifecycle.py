@@ -1,7 +1,8 @@
 """Careers ending and starting, at each season's end (data/config/rules/lifecycle.yaml).
 
 Players retire, mostly from their mid-thirties: keepers, the ageless and the still good later,
-the poor sooner, and free agents nobody has signed leave the professional game. Every club
+the poor sooner, and free agents nobody has signed leave the professional game: at the season's
+end, and month by month during it (the older, the sooner). Every club
 takes in a few youngsters from its academy, more and better at bigger clubs (its reputation
 stands in for its academy until academies are built), named from the save's own players of
 their country. Computer-run clubs whose squads have grown too big release their weakest."""
@@ -76,8 +77,8 @@ def retirement_chance(world: World, age: float, keeper: bool, overall: float, ag
     return min(1.0, chance)
 
 
-def _players(conn: Connection) -> list[Any]:
-    return list(conn.execute(text("""
+def _players(conn: Connection, where: str = "") -> list[Any]:
+    return list(conn.execute(text(f"""
         SELECT p.id, p.first_name, p.last_name, p.known_as, p.birth_date, k.club_id,
                k.kind AS contract_kind, a.*,
                (SELECT position FROM player_position pp WHERE pp.player_id = p.id
@@ -88,9 +89,48 @@ def _players(conn: Connection) -> list[Any]:
         JOIN player_attr a ON a.player_id = p.id
         LEFT JOIN playing k ON k.person_id = p.id
         LEFT JOIN player_development d ON d.player_id = p.id
-        WHERE pl.retired_on IS NULL
+        WHERE pl.retired_on IS NULL {where}
         ORDER BY p.id
     """)).all())
+
+
+def monthly_leave_chance(world: World, age: float, keeper: bool, overall: float) -> float:
+    """The chance an unsigned free agent leaves the game this month (lifecycle.yaml
+    ``free_agents``)."""
+    rules = world.defs.lifecycle.free_agents
+    later = world.defs.lifecycle.retirement.keeper_years if keeper else 0
+    chance = 0.0
+    for from_age, at_age in rules.monthly_by_age:
+        if age >= from_age + later:
+            chance = at_age
+    if overall >= rules.good_from:
+        chance *= rules.good_factor
+    return min(1.0, chance)
+
+
+def free_agents_leave(conn: Connection, world: World, meta: CareerMeta, day: date) -> int:
+    """The first of each month: free agents nobody has signed may give up and leave the
+    professional game (they retire, as at a season's end). A made-up home-based player
+    (world/international) plays for a club outside the game, so he is no free agent. Returns how
+    many left."""
+    rows = _players(conn, "AND k.club_id IS NULL AND NOT EXISTS (SELECT 1 FROM national_pool n "
+                          "WHERE n.player_id = p.id)")
+    if not rows:
+        return 0
+    positions = [r.primary_position or "CM" for r in rows]
+    attrs = np.array([[getattr(r, a) for a in ATTRIBUTES] for r in rows], dtype=float)
+    overalls = _own_overalls(world, attrs, positions)
+    rng = derive_rng(meta.seed, "free-agents-leave", day.isoformat())
+    leaving = [{"pid": r.id, "day": day.isoformat()}
+               for r, position, overall, draw in zip(rows, positions, overalls,
+                                                     rng.random(len(rows)), strict=True)
+               if draw < monthly_leave_chance(
+                   world, (day - date.fromisoformat(r.birth_date)).days / 365.25,
+                   position == "GK", float(overall))]
+    if leaving:
+        conn.execute(text("UPDATE player SET retired_on = :day WHERE person_id = :pid"), leaving)
+        bump_players_epoch(conn)
+    return len(leaving)
 
 
 def retire_players(conn: Connection, world: World, meta: CareerMeta, day: date) -> list[str]:

@@ -93,3 +93,40 @@ def test_the_user_can_release_their_own_players_only(tmp_path: Path) -> None:
     other = client.get("/api/clubs/1/players").json()[0]["id"]
     assert client.post(f"/api/players/{other}/release").status_code == 400
     assert client.post(f"/api/players/{leaving}/release").status_code == 400  # already gone
+
+
+def test_free_agents_nobody_signs_leave_month_by_month_the_old_sooner(tmp_path: Path) -> None:
+    """The pool of unsigned free agents doesn't wait for the season's end to shrink (it used to
+    grow by about 650 a season, mostly over-32s)."""
+    from footsim.world.lifecycle import free_agents_leave
+
+    world = get_world()
+    session = CareerSession(tmp_path / "saves", BASE_WORLD)
+    session.new_career(1, WREXHAM, "Free agents")
+    with session.write() as conn:
+        meta = read_meta(conn)
+        day = meta.current_date
+        groups = {}
+        for name, born in (("young", "birth_date > '2005-01-01'"),
+                           ("old", "birth_date < '1992-06-01'")):
+            groups[name] = list(conn.execute(text(
+                f"SELECT k.person_id FROM contract k JOIN person p ON p.id = k.person_id "
+                f"WHERE k.is_active = 1 AND k.kind = 'player' AND k.club_id != :user AND {born} "
+                f"ORDER BY k.person_id LIMIT 300"), {"user": WREXHAM}).scalars())
+        released = groups["young"] + groups["old"]
+        conn.execute(text(f"UPDATE contract SET is_active = 0 WHERE is_active = 1 AND person_id "
+                          f"IN ({', '.join(map(str, released))})"))
+        signed = conn.execute(text("SELECT COUNT(*) FROM playing")).scalar_one()
+        for i in range(1, 7):  # the first of each of the next six months
+            month = day.month - 1 + i
+            free_agents_leave(conn, world, meta, date(day.year + month // 12, month % 12 + 1, 1))
+        gone = {name: conn.execute(text(
+            f"SELECT COUNT(*) FROM player WHERE retired_on IS NOT NULL AND person_id IN "
+            f"({', '.join(map(str, ids))})")).scalar_one() / len(ids)
+            for name, ids in groups.items()}
+        still = conn.execute(text(
+            "SELECT COUNT(*) FROM playing k JOIN player p ON p.person_id = k.person_id "
+            "WHERE p.retired_on IS NULL")).scalar_one()
+    assert len(groups["young"]) == len(groups["old"]) == 300
+    assert gone["young"] < 0.25 < 0.5 < gone["old"]  # half a season: most veterans have gone
+    assert still == signed  # nobody with a club retired

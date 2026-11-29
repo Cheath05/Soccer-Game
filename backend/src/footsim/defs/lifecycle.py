@@ -25,6 +25,24 @@ class RetirementDef(DefModel):
         return self
 
 
+class FreeAgentsDef(DefModel):
+    """Free agents nobody signs give up during the season, not only at its end
+    (world/lifecycle.py ``free_agents_leave``)."""
+
+    monthly_by_age: list[tuple[int, float]]  # (from age, chance a month he leaves the game)
+    good_from: float  # a free agent at least this good keeps looking longer...
+    good_factor: float = Field(ge=0)  # ...his chance scaled by this
+
+    @model_validator(mode="after")
+    def _ascending(self) -> "FreeAgentsDef":
+        ages = [a for a, _ in self.monthly_by_age]
+        if ages != sorted(ages):
+            raise ValueError("monthly_by_age must run from the youngest age up")
+        if any(not 0 <= c <= 1 for _, c in self.monthly_by_age):
+            raise ValueError("monthly_by_age chances must be between 0 and 1")
+        return self
+
+
 class YouthDef(DefModel):
     intake: list[tuple[int, int]]  # (club reputation from, players a year)
     intake_sd: float = Field(ge=0)  # spread of a club's intake from one year to the next
@@ -72,6 +90,7 @@ class HallOfFameDef(DefModel):
 
 class LifecycleDef(DefModel):
     retirement: RetirementDef
+    free_agents: FreeAgentsDef
     youth: YouthDef
     squads: SquadsDef
     hall_of_fame: HallOfFameDef = Field(default_factory=HallOfFameDef)

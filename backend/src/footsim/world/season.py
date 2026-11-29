@@ -84,7 +84,7 @@ from footsim.world.international.finals import is_finals
 from footsim.world.international.qualifiers import decider as qualifier_decider
 from footsim.world.international.qualifiers import is_qualifier
 from footsim.world.international.windows import FRIENDLY, international_day
-from footsim.world.lifecycle import season_turnover
+from footsim.world.lifecycle import free_agents_leave, season_turnover
 from footsim.world.loans import end_loans
 from footsim.world.market import run_market
 from footsim.world.meta import CareerMeta, bump_players_epoch
@@ -308,6 +308,7 @@ def after_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> li
     if day.day == 1:
         messages += ensure_international(conn, world, meta, day)  # a save from before W8
         messages += develop_players(conn, world, meta, day, DEVELOPMENT_SHARE)
+        free_agents_leave(conn, world, meta, day)  # unsigned free agents give up as months pass
         settle_month(conn, world, meta, day, _league_positions(conn, world, meta))
         messages += train_positions(conn, world, meta, day)
         messages += contract_reminders(conn, world, meta, day,

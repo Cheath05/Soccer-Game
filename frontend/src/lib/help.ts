@@ -243,6 +243,19 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Every January the MLS clubs draft the college players of the NCAA season just finished: three rounds, in reverse order of last season’s table, with the play-off clubs after the rest and the MLS Cup winners last (in your first season, the table so far). Managing an MLS club, you get a reminder two weeks before.',
         'Open Draft (in the menu for an MLS club, or from the MLS table) to see the prospects: each one’s college, class, position and overall, and your scouts’ view of his potential as a range. Add the ones you want to your board and put them in order. When your club is on the clock it takes the best one still on your board; if none is left, your scouts choose.',
         'Picks join your squad at the league minimum if MLS’s rules allow (roster places, the salary budget, international slots). Generation adidas picks (underclassmen who declared) go on the supplemental roster and cost nothing against the budget. A pick who can’t be signed yet stays yours: sign him from the Draft page once you’ve made room, while you hold his rights. No other MLS club can sign him meanwhile.',
+        'Trade picks (a tab on the Draft page): trade this season’s picks (until the draft is made) and next season’s with another MLS club, for GAM, one of its players or its picks. Tick the picks each side gives, add GAM or a player, ask whether they would take it, then propose it. A club takes a trade worth more to it than what it gives (each pick shows roughly what it’s worth in GAM: early first-round picks most), and won’t trade its best players. A player moves on his contract, only in a transfer window, within the roster rules. A traded pick is made by its new club (“via” the club whose place it was). AI clubs trade picks among themselves too; the season’s pick trades are listed there.',
+      ],
+    ],
+  },
+  {
+    id: 're-entry',
+    title: 'MLS’s Re-Entry Draft',
+    summary: 'Out-of-contract MLS players, selected by the MLS clubs before free agency.',
+    blocks: [
+      [
+        'When the season ends, MLS players whose contracts run out, aged 22 or older with 3 or more seasons on MLS rosters, go into the Re-Entry Draft first (players 24 or older with 5 seasons are free agents straight away). Clubs outside MLS may sign them at any time; MLS clubs only through the draft until Stage 2. Seasons before your career are estimated (a domestic player one a year from 20, an international one).',
+        'Open Draft → Re-Entry Draft to see who is in it, with each player’s last wage. Tick S1 or S2 beside the players you want, in order: when your club is on the clock it takes the first still there. The clubs pick in the SuperDraft’s order; a club that passes is done for that stage.',
+        'Stage 1 (early July) signs him at once on his last wage, for the season, if MLS’s rules allow. Stage 2 (a week later) gives you his MLS rights for the season, with an offer of a bit less than his last wage: sign him from the Re-Entry Draft page, or as a free agent (no other MLS club can). Those nobody selects are free agents after Stage 2.',
       ],
     ],
   },

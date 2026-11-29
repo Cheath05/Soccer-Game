@@ -27,6 +27,14 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.168"
+  date: "2026-11-28"
+  title: MLS clubs trade draft picks, and the Re-Entry Draft
+  changes:
+    - "Trade SuperDraft picks: on the Draft page, Trade picks lets an MLS club trade this season's picks (until the draft) and next season's with another MLS club, for GAM, one of its players or its picks. Ask whether they'd take it first, then propose. Each pick shows roughly what it's worth in GAM; clubs won't trade their best players. A traded pick is made by its new club, shown \"via\" the club whose place it was."
+    - "The other MLS clubs trade picks among themselves a few times a season (GAM for picks, picks for players they're short of); the season's pick trades are listed on the same page."
+    - "MLS's Re-Entry Draft: out-of-contract MLS players aged 22 or older with three or more MLS seasons go into it before free agency (24-year-olds with five seasons are free agents at once). Stage 1 in early July signs a player on his last wage; Stage 2 a week later gives the club his rights for the season. Tick whom to select for each stage on the Draft page's Re-Entry Draft tab; MLS clubs can't sign them any other way until Stage 2."
+
 - version: "1.166"
   date: "2026-11-28"
   title: Other clubs invest their spare cash

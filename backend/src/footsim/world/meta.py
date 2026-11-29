@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Any
 
 from sqlalchemy import Connection, select, text
 
@@ -158,3 +159,17 @@ def bump_players_epoch(conn: Connection) -> None:
     conn.execute(text("INSERT INTO game_meta (key, value) VALUES (:k, '1') "
                       "ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1"),
                  {"k": PLAYERS_EPOCH})
+
+
+def read_key(conn: Connection, key: str, default: Any) -> Any:
+    """A JSON value of a career kept under its own game_meta key (not one of CareerMeta's): the
+    draft's pick trades and the Re-Entry Draft (world/draft_trades.py, world/re_entry.py)."""
+    value = conn.execute(select(game_meta.c.value).where(game_meta.c.key == key)
+                         ).scalar_one_or_none()
+    return json.loads(value) if value is not None else default
+
+
+def write_key(conn: Connection, key: str, value: Any) -> None:
+    conn.execute(text("INSERT INTO game_meta (key, value) VALUES (:k, :v) "
+                      "ON CONFLICT(key) DO UPDATE SET value = :v"),
+                 {"k": key, "v": json.dumps(value)})

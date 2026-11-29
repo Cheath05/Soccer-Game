@@ -16,7 +16,7 @@ The model and the market of MLS's roster rules (docs/plans/w9a-americas.md, "MLS
 - `mls_roster` (season, player): `club_id`, `designation` (senior, supplemental, dp, u22, homegrown, generation_adidas), `slot` (senior or supplemental).
 - `mls_player` (player): `homegrown_club_id`, `green_card`, `ga_until_season` (Generation adidas through that season), `since_season` (his first MLS season).
 - `mls_rights` (player, kind): a club's rights to an unsigned player (`draft`, `homegrown`, `discovery`), won in a season, held until one. Empty until B5.
-- `mls_gam`: every GAM change (allocation, model, trade, sale, slot, spent, expired), with the transfer or the other club as `ref_id`.
+- `mls_gam`: every GAM change (allocation, model, trade, pick_trade, sale, slot, spent, expired), with the transfer or the other club as `ref_id`.
 
 The NCAA agent uses v24; the main session renumbers on merge.
 
@@ -65,7 +65,7 @@ Effect: MLS's non-DP wages fall a lot (FC 27's MLS wages are flat: Columbus paid
 ## What's simplified
 - Buy-down amounts are the game's choice (the least needed, TAM before GAM), not the user's; the user's choice is a player's designation.
 - GAM can't buy a DP's charge down (to free a DP slot), and allocation money can't pay transfer fees.
-- A trade's cash part is the buyer's choice in real life; here it's the rest beyond its GAM. Trades of players for players, and of draft picks, aren't modelled.
+- A trade's cash part is the buyer's choice in real life; here it's the rest beyond its GAM. Trades of players for players aren't modelled (draft picks are: below).
 - International slots are traded for the season only, and only the AI sells them.
 - Loans: a lent player keeps his slot at his club, charged what it still pays; a borrowed player is charged the borrower's share. MLS NEXT Pro loans aren't modelled.
 - Green cards come after 4 seasons on MLS rosters, and at the start for internationals beyond the slots (oldest first).
@@ -76,8 +76,28 @@ Effect: MLS's non-DP wages fall a lot (FC 27's MLS wages are flat: Columbus paid
 - The AI's GAM reserve (25%), slot price ($175,000), DP wage curve, and start headroom are the game's numbers, in the YAML.
 - `end_loans` doesn't re-sync the clubs at once; the next 1st of the month does.
 
+## Trading SuperDraft picks (28 Nov; `world/draft_trades.py`, rules `pick_trades`)
+- **Ownership:** a pick is (draft season, round, the club whose place it is). Traded picks are kept under game_meta key `draft_pick_owners` (no schema change: the transfer-clauses session held v31 uncommitted then), each with its new owner and, once the draft is made, its number (for "via"). `draft.picks` gives a traded pick to its owner (`Pick.club_id`, `Pick.via`); the draft's needs, board and signing follow the owner.
+- **Tradeable:** this season's picks until the draft is made, and `seasons_ahead` (1) more.
+- **Worth (GAM dollars, YAML):** by round, straight from the round's first pick to its last by this season's order as it stands (round 1 $400k to $100k, round 2 $75k-$25k, round 3 $25k-$10k); a later draft's pick is its round's middle times `future_share` (0.85). Game numbers.
+- **A trade:** each side's picks, GAM (at most what it holds less this season's buy-downs) and at most one player in the whole trade, who moves on his contract through `complete_move` (fee 0: a window, the roster rules, the squad limit). At least one pick. GAM moves through `_gam` kind `pick_trade` with the other club as `ref_id` (not `trade`, whose `ref_id` is a transfer). Logged under game_meta `draft_trades`.
+- **The user proposes** (Draft page → Trade picks: ask first, then propose). The AI club takes it when what it gets (a player at `receive_share` 0.75 of his market value, `need_share` 1.0 where it's short in his line) is at least what it gives times 1 + `ai_margin` (0.10); it never gives one of its `protected_players` (11) best by overall.
+- **AI clubs** trade on `ai_dates` (20 Aug, 15 Nov, 6 Jan), up to `ai_per_day` (2) a day: with chance `ai_gam_share` (0.6) a club among the third shortest of spare GAM (beyond the AI's GAM reserve) sells one of its first- or second-round picks to a club that can pay its worth; else a club short in a line (the draft's `group_targets`) gives a pick for a spare player (beyond the target, not protected) of another club, within `fair_band` (25%) of each other's worth. News when the user follows MLS.
+- **Simplified:** AI clubs don't propose trades to the user; one player a trade (no player-for-player-plus-pick); picks only `seasons_ahead` ahead; no conditional picks.
+
+## The Re-Entry Draft (28 Nov; `world/re_entry.py`, rules `re_entry`)
+- **The pool:** at the rollover `settle_expiring` lets contracts go (`transfer` kind expired). From the season's first day, the players whose contracts ran out at MLS clubs, still clubless, at least `min_age` (22) on Stage 1's day with `min_mls_seasons` (3), and not meeting free agency (`free_agency_min_age` 24 and `free_agency_min_seasons` 5: those are free agents at once). Kept under game_meta key `re_entry` by season (pool, the user's lists, picks, stages made).
+- **MLS service:** seasons with an `mls_roster` row, plus a credit for seasons before the save (the world's data has none: every contract starts in 2026): a player on a roster in the save's first MLS season gets one a year from `start_service.domestic_from_age` (20) if he was domestic there, else `international_seasons` (1), at most `max_seasons` (8). So after the first season the pool is mostly young domestic players; internationals join from the third season.
+- **Until Stage 2** `mls_market.addition_problem` refuses any MLS club ("He's in MLS's Re-Entry Draft…"), the AI market included; clubs outside MLS may sign them.
+- **The stages:** `stage1` 5 July, `stage2` 12 July (the game's off-season is 1 July; MLS holds them in December). Clubs pick in `draft_order` for the new season (last season's table adjusted for the play-offs); a club that passes is out of that stage. Stage 1: signed at once on `stage1_wage_share` (1.0) of his last wage for `contract_years` (1), if the rules allow (else the club tries its next choice). Stage 2: `mls_rights` kind `re_entry` for the season; the offer is `stage2_wage_share` (0.85) of his last wage (at least the senior minimum: a first run had an AI selection refused for a wage below it); an AI club selects only a player it can sign at once (a first run had one refused for want of an international slot), the user from the page (`POST /api/draft/re-entry/sign/{id}`) or as a free agent. A selection is recorded before the signing so the draft's own block lifts for it.
+- **Choices:** the user lists players for each stage (`PUT /api/draft/re-entry/list`); an AI club selects the best player left who'd be above its `ai_squad_rank` (16th) best overall and fits its roster.
+- **Simplified:** no option years (every expiring contract is out of contract); Stage 2 offers aren't negotiated or refused; players short of Re-Entry age or service are plain free agents (MLS puts some on waivers).
+
+## The draft order after a whole season (28 Nov)
+`tests/integration/test_mls_offseason.py` plays a watch-only career's first season (every other league on fast results) to the rollover and checks `draft_order` for season 2 against an order worked out from `league_final` and `playoff_tie` (missed the play-offs, out in each round, runners-up, champions; worst table first in each), then plays on past the Re-Entry Draft's stages.
+
 ## Follow-ups
 - **B5:** the SuperDraft (3 rounds in January, reverse standings adjusted for the play-offs) into `mls_rights` (draft) and Generation adidas (`mls_player.ga_until_season`, the Supplemental Roster for up to three years; `GA` is already a designation, charged nothing, always supplemental). Homegrown rights for academy players (`mls_rights` kind homegrown).
-- Discovery and allocation rankings, the Re-Entry Draft, MLS free agency (the player's percentage), off-roster Homegrown call-ups, loans to MLS NEXT Pro, Special Discovery amortisation, the mid-season roster-model switch, player-for-player trades, the user selling international slots.
+- Discovery and allocation rankings, MLS free agency (the player's percentage), AI clubs offering the user pick trades, option years in the Re-Entry Draft, off-roster Homegrown call-ups, loans to MLS NEXT Pro, Special Discovery amortisation, the mid-season roster-model switch, player-for-player trades, the user selling international slots.
 - B6: the roster page in the client.
 - Canada: once club nations are fixed (the other agent), drop `canadian_clubs` from the YAML.

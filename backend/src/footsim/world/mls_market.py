@@ -95,6 +95,13 @@ def addition_problem(conn: Connection, world: World, meta: CareerMeta, club_id: 
     holder = draft_rights_holder(conn, player_id, meta.season_id)
     if holder is not None and holder != club_id:
         return "Another MLS club holds his draft rights."
+    from footsim.world.re_entry import blocked, rights_holder
+
+    holder = rights_holder(conn, player_id, meta.season_id)
+    if holder is not None and holder != club_id:
+        return "Another MLS club holds his rights from the Re-Entry Draft."
+    if holder is None and (block := blocked(conn, world, meta, player_id)) is not None:
+        return block
     fig = figures(world)
     money = money_for(world, meta)
     ai = _is_ai(meta, club_id)

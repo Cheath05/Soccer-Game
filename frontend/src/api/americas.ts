@@ -340,3 +340,154 @@ export interface DraftHistoryPick {
 
 export const useDraftHistory = (enabled = true) =>
   useQuery({ queryKey: ['draft-history'], queryFn: () => api.get<DraftHistoryPick[]>('/draft/history'), enabled, retry: noRetryOn404 })
+
+// --- trading SuperDraft picks (GET/POST /api/draft/trades) ---------------------------------
+
+export type PickKey = [number, number, number] // [season_id, round, original club id]
+
+export interface PickAsset {
+  season_id: number
+  round: number
+  original_club: ClubRef // whose place in the order it is
+  label: string
+  value_eur: number // its worth in GAM
+}
+
+export interface TradePlayer {
+  id: number
+  name: string
+  position: string
+  age: number
+  overall: number
+  value_eur: number
+  wage_eur: number // a year
+  tradeable: boolean // an AI club won't trade its best players
+}
+
+export interface TradeClub {
+  club: ClubRef
+  picks: PickAsset[]
+  gam_eur: number // GAM it may trade
+  players: TradePlayer[]
+}
+
+export interface TradeLogEntry {
+  date: string
+  a: ClubRef
+  b: ClubRef
+  a_gives: string
+  b_gives: string
+  yours: boolean
+}
+
+export interface Trades {
+  in_mls: boolean
+  seasons: number[]
+  mine: TradeClub | null
+  partner: TradeClub | null
+  clubs: ClubRef[]
+  log: TradeLogEntry[]
+}
+
+export interface TradeSide {
+  picks: PickKey[]
+  gam_eur: number
+  player_id: number | null
+}
+
+export interface TradeProposal {
+  club_id: number
+  give: TradeSide
+  get: TradeSide
+}
+
+export interface TradeVerdict {
+  accepted: boolean
+  message: string
+}
+
+export const pickKey = (p: PickAsset): PickKey => [p.season_id, p.round, p.original_club.id]
+
+export const useTrades = (clubId: number | null, enabled = true) =>
+  useQuery({
+    queryKey: ['draft-trades', clubId],
+    queryFn: () => api.get<Trades>(`/draft/trades${clubId ? `?club_id=${clubId}` : ''}`),
+    enabled,
+    retry: noRetryOn404,
+  })
+
+/** Would the other club take it? (Nothing is made.) */
+export function useEvaluateTrade() {
+  return useMutation({ mutationFn: (body: TradeProposal) => api.post<TradeVerdict>('/draft/trades/evaluate', body) })
+}
+
+/** Propose the trade: made if the other club takes it (409 with why not). */
+export function useMakeTrade() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: TradeProposal) => api.post<TradeVerdict>('/draft/trades', body),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['draft-trades'] })
+      void client.invalidateQueries({ queryKey: ['draft'] })
+      void client.invalidateQueries({ queryKey: ['mls-roster'] })
+      void client.invalidateQueries({ queryKey: ['squad'] })
+    },
+  })
+}
+
+// --- MLS's Re-Entry Draft (GET /api/draft/re-entry) ------------------------------------------
+
+export interface ReEntryPlayer {
+  player_id: number
+  name: string
+  age: number
+  position: string
+  overall: number
+  last_club: ClubRef
+  mls_seasons: number
+  last_wage_eur: number // a year
+  stage1_wage_eur: number
+  stage2_wage_eur: number
+  selected_by: ClubRef | null
+  mine: boolean // selected by your club
+  stage: number | null
+  signed: boolean
+  now: ClubRef | null
+  list1: number | null
+  list2: number | null
+}
+
+export interface ReEntry {
+  season: string
+  drawn_up: boolean
+  stage1: string
+  stage2: string
+  stages_done: number[]
+  in_mls: boolean
+  rules: string
+  players: ReEntryPlayer[]
+  lists: Record<string, number[]>
+}
+
+export const useReEntry = (enabled = true) =>
+  useQuery({ queryKey: ['re-entry'], queryFn: () => api.get<ReEntry>('/draft/re-entry'), enabled, retry: noRetryOn404 })
+
+export function useReEntryList() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { stage: number; player_ids: number[] }) => api.put<ReEntry>('/draft/re-entry/list', body),
+    onSuccess: (data) => client.setQueryData(['re-entry'], data),
+  })
+}
+
+export function useSignReEntry() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (playerId: number) => api.post<ReEntry>(`/draft/re-entry/sign/${playerId}`, {}),
+    onSuccess: (data) => {
+      client.setQueryData(['re-entry'], data)
+      void client.invalidateQueries({ queryKey: ['squad'] })
+      void client.invalidateQueries({ queryKey: ['mls-roster'] })
+    },
+  })
+}

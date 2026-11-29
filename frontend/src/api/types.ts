@@ -947,6 +947,7 @@ export interface DraftPick {
   college: string | null
   signed: boolean
   mine: boolean
+  via?: ClubRef | null // a traded pick: the club whose place in the order it is
 }
 
 export interface Draft {

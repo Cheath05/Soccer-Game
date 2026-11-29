@@ -19,6 +19,8 @@ import { ApiError } from "../api/client";
 import { useDraft, useDraftBoard, useSignPick } from "../api/hooks";
 import type { Draft, DraftPick, DraftProspect } from "../api/types";
 import ClubLink from "../components/ClubLink";
+import DraftTrades from "../components/DraftTrades";
+import ReEntryDraft from "../components/ReEntryDraft";
 import PlayerLink from "../components/PlayerLink";
 import { longDate } from "../lib/format";
 import { useDevice } from "../lib/device";
@@ -35,6 +37,7 @@ const LINES: Record<string, string[]> = {
  * best still there when the club is on the clock); after it, every pick, and signing the user's
  * unsigned ones. */
 export default function DraftPage() {
+  const [view, setView] = useState("superdraft");
   const draft = useDraft();
   if (draft.isError) {
     return (
@@ -69,7 +72,25 @@ export default function DraftPage() {
         </div>
         {data.made && <Badge variant="light">Made</Badge>}
       </Group>
-      {data.made ? <Picks data={data} /> : <Board data={data} />}
+      <SegmentedControl
+        aria-label="Draft"
+        value={view}
+        onChange={setView}
+        data={[
+          { value: "superdraft", label: "SuperDraft" },
+          { value: "trades", label: "Trade picks" },
+          { value: "re-entry", label: "Re-Entry Draft" },
+        ]}
+      />
+      {view === "trades" ? (
+        <DraftTrades />
+      ) : view === "re-entry" ? (
+        <ReEntryDraft />
+      ) : data.made ? (
+        <Picks data={data} />
+      ) : (
+        <Board data={data} />
+      )}
     </Stack>
   );
 }
@@ -290,6 +311,7 @@ function Order({ picks }: { picks: DraftPick[] }) {
             tt="none"
           >
             {p.pick}. {p.club.name}
+            {p.via ? ` (via ${p.via.name})` : ""}
           </Badge>
         ))}
       </Group>
@@ -372,6 +394,11 @@ function Picks({ data }: { data: Draft }) {
                   {p.pick}
                 </Text>
                 <ClubLink club={p.club} />
+                {p.via && (
+                  <Text span size="xs" c="dimmed">
+                    via {p.via.name}
+                  </Text>
+                )}
               </Group>
               <PickLine p={p} right />
             </Group>

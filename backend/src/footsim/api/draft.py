@@ -11,11 +11,12 @@ from sqlalchemy import Connection, text
 from footsim.api.routes import Session, _not_simulating
 from footsim.api.schemas import ClubRef
 from footsim.scouting.estimates import RATING_MAX
-from footsim.world import draft
+from footsim.world import draft, draft_trades, re_entry
 from footsim.world.college import draft_pool
 from footsim.world.context import World, get_world
 from footsim.world.meta import CareerMeta, read_meta
 from footsim.world.mls import mls_club_ids
+from footsim.world.mls import money_for as mls_money
 from footsim.world.squads import display_name
 from footsim.world.transfers import MoveRefused
 
@@ -54,6 +55,7 @@ class PickOut(BaseModel):
     college: str | None
     signed: bool
     mine: bool
+    via: ClubRef | None = None  # a traded pick: the club whose place in the order it is
 
 
 class DraftOut(BaseModel):
@@ -100,7 +102,8 @@ def _draft(conn: Connection, world: World, meta: CareerMeta) -> DraftOut:
             player_id=p.player_id,
             name=display_name(r.first_name, r.last_name, r.known_as) if r else None,
             position=r.position if r else None, college=r.college if r else None,
-            signed=bool(r.signed) if r else False, mine=p.club_id == user))
+            signed=bool(r.signed) if r else False, mine=p.club_id == user,
+            via=ClubRef(id=p.via, name=names[p.via]) if p.via is not None else None))
     ranked = draft.board(conn, season_id, user) if user is not None else []
     rank_of = {pid: k for k, pid in enumerate(ranked, start=1)}
     sd = draft.rules(world).scouting_sd
@@ -272,3 +275,326 @@ def draft_history(session: Session) -> list[HistoryPickOut]:
                 pro_apps=int(st.apps) if st else 0, pro_goals=int(st.goals or 0) if st else 0,
                 pro_assists=int(st.assists or 0) if st else 0))
         return out
+
+
+# --- trading picks (world/draft_trades.py) ---------------------------------------------------
+
+
+class PickAssetOut(BaseModel):
+    season_id: int
+    round: int
+    original_club: ClubRef  # whose place in the order it is
+    label: str  # "2026-27 round 1 (Atlanta United's)"
+    value_eur: int  # its worth in GAM, as the clubs see it
+
+
+class TradePlayerOut(BaseModel):
+    id: int
+    name: str
+    position: str
+    age: int
+    overall: int
+    value_eur: int
+    wage_eur: int  # a year
+    tradeable: bool  # an AI club won't trade its best players
+
+
+class TradeClubOut(BaseModel):
+    club: ClubRef
+    picks: list[PickAssetOut]
+    gam_eur: int  # GAM it may trade
+    players: list[TradePlayerOut]
+
+
+class TradeLogOut(BaseModel):
+    date: str
+    a: ClubRef
+    b: ClubRef
+    a_gives: str
+    b_gives: str
+    yours: bool
+
+
+class TradesOut(BaseModel):
+    in_mls: bool
+    seasons: list[int]  # the drafts whose picks can be traded now
+    mine: TradeClubOut | None
+    partner: TradeClubOut | None  # the club asked for (?club_id=)
+    clubs: list[ClubRef]  # the other MLS clubs
+    log: list[TradeLogOut]  # this season's pick trades, the latest first
+
+
+class SideIn(BaseModel):
+    picks: list[tuple[int, int, int]] = []  # (season_id, round, original club id)
+    gam_eur: int = 0
+    player_id: int | None = None
+
+
+class TradeIn(BaseModel):
+    club_id: int
+    give: SideIn
+    get: SideIn
+
+
+class VerdictOut(BaseModel):
+    accepted: bool
+    message: str  # why not, or the trade's news
+
+
+def _side(raw: SideIn) -> draft_trades.Side:
+    return draft_trades.Side([draft_trades.PickRef(s, r, c) for s, r, c in raw.picks],
+                             raw.gam_eur * 100, raw.player_id)
+
+
+def _assets(conn: Connection, world: World, meta: CareerMeta, value: draft_trades.Valuer,
+            club_id: int, names: dict[int, str]) -> TradeClubOut:
+    from footsim.importers.generate import age_on
+    from footsim.world.overall_history import player_overalls
+    from footsim.world.transfers import senior_squad
+
+    picks = []
+    for ref in draft_trades.owned_picks(conn, world, meta, club_id):
+        label = draft_trades.pick_label(conn, ref, club_id)
+        picks.append(PickAssetOut(
+            season_id=ref.season_id, round=ref.round,
+            original_club=ClubRef(id=ref.original_club_id, name=names[ref.original_club_id]),
+            label=label[0].upper() + label[1:], value_eur=value.pick(ref) // 100))
+    day = meta.current_date
+    ids = senior_squad(conn, world, club_id, day)
+    overall = player_overalls(conn, world, ids)
+    value.prime(ids)
+    keep = (set() if club_id == meta.user_club_id
+            else draft_trades.protected(conn, world, club_id, day))
+    players = []
+    for r in conn.execute(text(
+            "SELECT p.id, p.first_name, p.last_name, p.known_as, p.birth_date, "
+            "k.wage_weekly_cents, (SELECT position FROM player_position pp "
+            "WHERE pp.player_id = p.id ORDER BY familiarity DESC LIMIT 1) AS position "
+            "FROM person p JOIN contract k ON k.person_id = p.id AND k.club_id = :c "
+            "AND k.is_active = 1 AND k.kind = 'player' ORDER BY p.id"), {"c": club_id}):
+        pid = int(r.id)
+        if pid not in overall:
+            continue
+        players.append(TradePlayerOut(
+            id=pid, name=display_name(r.first_name, r.last_name, r.known_as),
+            position=str(r.position or "CM"), age=age_on(date.fromisoformat(r.birth_date), day),
+            overall=overall[pid], value_eur=value.player(pid) // 100,
+            wage_eur=int(r.wage_weekly_cents) * draft.WEEKS // 100, tradeable=pid not in keep))
+    players.sort(key=lambda p: (-p.overall, p.id))
+    return TradeClubOut(club=ClubRef(id=club_id, name=names[club_id]), picks=picks,
+                        gam_eur=draft_trades.gam_available(conn, club_id, meta.season_id) // 100,
+                        players=players)
+
+
+def _trades(conn: Connection, world: World, meta: CareerMeta, club_id: int | None) -> TradesOut:
+    names = _names(conn)
+    user = meta.user_club_id
+    clubs = mls_club_ids(conn, world, meta.season_id)
+    in_mls = user is not None and user in clubs
+    value = draft_trades.Valuer(conn, world, meta, meta.current_date)
+    log = []
+    for e in draft_trades.trade_log(conn, meta.season_id):
+        a, b = int(e["a"]), int(e["b"])
+        log.append(TradeLogOut(
+            date=str(e["date"]), a=ClubRef(id=a, name=names[a]), b=ClubRef(id=b, name=names[b]),
+            a_gives=draft_trades.describe(conn, world, meta,
+                                          draft_trades.side_from_json(e["a_gives"]), a),
+            b_gives=draft_trades.describe(conn, world, meta,
+                                          draft_trades.side_from_json(e["b_gives"]), b),
+            yours=user in (a, b)))
+    partner = None
+    if club_id is not None and club_id in clubs and club_id != user:
+        partner = _assets(conn, world, meta, value, club_id, names)
+    return TradesOut(
+        in_mls=in_mls, seasons=draft_trades.tradeable_seasons(conn, world, meta),
+        mine=_assets(conn, world, meta, value, user, names) if in_mls and user else None,
+        partner=partner,
+        clubs=sorted((ClubRef(id=c, name=names[c]) for c in clubs if c != user),
+                     key=lambda c: c.name),
+        log=log)
+
+
+@router.get("/trades")
+def get_trades(session: Session, club_id: int | None = None) -> TradesOut:
+    """The picks the user's club can trade, another MLS club's picks, GAM and players
+    (``club_id``), and this season's pick trades."""
+    world = get_world()
+    with session.read() as conn:
+        return _trades(conn, world, read_meta(conn), club_id)
+
+
+@router.post("/trades/evaluate")
+def evaluate_trade(body: TradeIn, session: Session) -> VerdictOut:
+    """Whether the other club would take the trade (nothing is made)."""
+    world = get_world()
+    with session.read() as conn:
+        meta = read_meta(conn)
+        if meta.user_club_id is None:
+            raise HTTPException(404, "Watching only: there's no club of your own.")
+        give, get = _side(body.give), _side(body.get)
+        day = meta.current_date
+        try:
+            draft_trades.check(conn, world, meta, meta.user_club_id, body.club_id, give, get,
+                               day, by_user=True)
+            takes, short = draft_trades.verdict(conn, world, meta, body.club_id, give, get, day)
+        except draft_trades.TradeRefused as exc:
+            return VerdictOut(accepted=False, message=str(exc))
+        if takes:
+            return VerdictOut(accepted=True, message="They would take it.")
+        money = mls_money(world, meta)
+        return VerdictOut(accepted=False, message=f"They'd want about {money(short)} more.")
+
+
+@router.post("/trades")
+def make_trade(body: TradeIn, session: Session) -> VerdictOut:
+    """Propose the trade: made if the other club takes it."""
+    _not_simulating(session)
+    world = get_world()
+    with session.write() as conn:
+        meta = read_meta(conn)
+        try:
+            news = draft_trades.propose(conn, world, meta, body.club_id, _side(body.give),
+                                        _side(body.get), meta.current_date)
+        except draft_trades.TradeRefused as exc:
+            raise HTTPException(409, str(exc)) from exc
+    session.autosave()
+    return VerdictOut(accepted=True, message=news)
+
+
+# --- the Re-Entry Draft (world/re_entry.py) ----------------------------------------------------
+
+
+class ReEntryPlayerOut(BaseModel):
+    player_id: int
+    name: str
+    age: int
+    position: str
+    overall: int
+    last_club: ClubRef
+    mls_seasons: int
+    last_wage_eur: int  # a year
+    stage1_wage_eur: int  # what a Stage 1 selection pays (a year)
+    stage2_wage_eur: int  # what a Stage 2 club offers (a year)
+    selected_by: ClubRef | None
+    mine: bool  # selected by the user's club
+    stage: int | None  # the stage he was selected in
+    signed: bool
+    now: ClubRef | None  # where he plays now (gone elsewhere, or signed)
+    list1: int | None  # his place on the user's Stage 1 list
+    list2: int | None
+
+
+class ReEntryOut(BaseModel):
+    season: str
+    drawn_up: bool  # this season's Re-Entry Draft has its pool (from the rollover on)
+    stage1: str
+    stage2: str
+    stages_done: list[int]
+    in_mls: bool
+    rules: str  # who goes into it
+    players: list[ReEntryPlayerOut]
+    lists: dict[str, list[int]]
+
+
+class ListIn(BaseModel):
+    stage: int
+    player_ids: list[int]
+
+
+def _re_entry(conn: Connection, world: World, meta: CareerMeta) -> ReEntryOut:
+    from footsim.importers.generate import age_on
+    from footsim.world.overall_history import player_overalls
+    from footsim.world.transfers import owner_contract
+
+    r = world.defs.mls.re_entry
+    names = _names(conn)
+    stage1, stage2 = re_entry.stage_dates(conn, world, meta.season_id)
+    found = re_entry.season_state(conn, meta.season_id)
+    label = str(conn.execute(text("SELECT label FROM season WHERE id = :s"),
+                             {"s": meta.season_id}).scalar_one())
+    user = meta.user_club_id
+    rules_text = (f"Out-of-contract MLS players at least {r.min_age} with {r.min_mls_seasons} "
+                  f"seasons on MLS rosters; those {r.free_agency_min_age} or older with "
+                  f"{r.free_agency_min_seasons} seasons are free agents instead.")
+    out = ReEntryOut(season=label, drawn_up=found is not None, stage1=stage1.isoformat(),
+                     stage2=stage2.isoformat(), stages_done=list(found["stages"]) if found else [],
+                     in_mls=user is not None and user in mls_club_ids(conn, world,
+                                                                       meta.season_id),
+                     rules=rules_text, players=[],
+                     lists=dict(found["lists"]) if found else {"1": [], "2": []})
+    if found is None:
+        return out
+    pool = found["pool"]
+    ids = [int(e["player_id"]) for e in pool]
+    overall = player_overalls(conn, world, ids)
+    picked = {int(p["player_id"]): p for p in found["picks"]}
+    rank = {s: {pid: k for k, pid in enumerate(found["lists"][s], start=1)} for s in ("1", "2")}
+    for e in pool:
+        pid = int(e["player_id"])
+        who = conn.execute(text(
+            "SELECT p.first_name, p.last_name, p.known_as, p.birth_date, (SELECT position "
+            "FROM player_position pp WHERE pp.player_id = p.id ORDER BY familiarity DESC "
+            "LIMIT 1) AS position FROM person p WHERE p.id = :p"), {"p": pid}).one()
+        pick = picked.get(pid)
+        contract = owner_contract(conn, pid)
+        now = int(contract.club_id) if contract is not None else None
+        by = int(pick["club_id"]) if pick else None
+        weekly = int(e["wage"])
+        out.players.append(ReEntryPlayerOut(
+            player_id=pid, name=display_name(who.first_name, who.last_name, who.known_as),
+            age=age_on(date.fromisoformat(who.birth_date), stage1),
+            position=str(who.position or "CM"), overall=overall.get(pid, 0),
+            last_club=ClubRef(id=int(e["club_id"]), name=names[int(e["club_id"])]),
+            mls_seasons=int(e["mls_seasons"]), last_wage_eur=weekly * draft.WEEKS // 100,
+            stage1_wage_eur=re_entry.stage_wage(world, 1, weekly) * draft.WEEKS // 100,
+            stage2_wage_eur=re_entry.stage_wage(world, 2, weekly) * draft.WEEKS // 100,
+            selected_by=ClubRef(id=by, name=names[by]) if by is not None else None,
+            mine=by is not None and by == user, stage=int(pick["stage"]) if pick else None,
+            signed=pick is not None and (bool(pick["signed"]) or now == by),
+            now=ClubRef(id=now, name=names[now]) if now is not None else None,
+            list1=rank["1"].get(pid), list2=rank["2"].get(pid)))
+    out.players.sort(key=lambda p: (-p.overall, p.player_id))
+    return out
+
+
+@router.get("/re-entry")
+def get_re_entry(session: Session) -> ReEntryOut:
+    """This season's Re-Entry Draft: its days, the players in it, the selections, the user's
+    lists."""
+    world = get_world()
+    if world.defs.mls.league not in world.defs.leagues:
+        raise HTTPException(404, "The game has no MLS.")
+    with session.read() as conn:
+        return _re_entry(conn, world, read_meta(conn))
+
+
+@router.put("/re-entry/list")
+def put_re_entry_list(body: ListIn, session: Session) -> ReEntryOut:
+    """The user's selections for a stage, best first."""
+    _not_simulating(session)
+    world = get_world()
+    with session.write() as conn:
+        meta = read_meta(conn)
+        try:
+            re_entry.set_list(conn, meta, body.stage, body.player_ids)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        result = _re_entry(conn, world, meta)
+    session.autosave()
+    return result
+
+
+@router.post("/re-entry/sign/{player_id}")
+def sign_re_entry(player_id: int, session: Session) -> ReEntryOut:
+    """Sign one of the user's Stage 2 selections on the Stage 2 offer."""
+    _not_simulating(session)
+    world = get_world()
+    with session.write() as conn:
+        meta = read_meta(conn)
+        try:
+            re_entry.sign_selection(conn, world, meta, player_id, meta.current_date)
+        except MoveRefused as exc:
+            raise HTTPException(409, str(exc)) from exc
+        result = _re_entry(conn, world, meta)
+    session.autosave()
+    return result

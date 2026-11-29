@@ -110,3 +110,60 @@ superdraft:
   ga_seasons: 3
   ai_sign_rounds: 2
   rights_seasons: 1
+
+# --- trading SuperDraft picks (world/draft_trades.py) ------------------------------------------
+# MLS clubs trade their SuperDraft picks, this season's (until the draft is made) and the next
+# seasons', for GAM, players and other picks. A trade's players move with their contracts, in a
+# transfer window, under the roster rules; its GAM moves between the clubs' allocations.
+pick_trades:
+  seasons_ahead: 1          # picks of the next season's draft too (MLS trades years ahead)
+  # What a pick is worth, in GAM dollars: [first pick of the round, last pick of the round],
+  # straight between by its place in the order. (Game numbers: first-round picks have gone for
+  # $50,000-$250,000 of GAM, the top picks for more.)
+  value_by_round:
+    1: [400000, 100000]
+    2: [75000, 25000]
+    3: [25000, 10000]
+  future_share: 0.85        # a pick of a later draft: the middle of its round, times this
+  # An AI club takes a trade worth this much more to it than it gives (a margin for its trouble).
+  ai_margin: 0.10
+  # A player an AI club takes is worth this share of his market value to it (his wage, the roster
+  # place), more where it's short of players in his line.
+  receive_share: 0.75
+  need_share: 1.0
+  protected_players: 11     # an AI club won't trade away its best players by overall
+  # AI clubs trade among themselves on these days (MM-DD), up to this many trades a day: GAM for
+  # a pick between a club short of GAM and one with GAM to spare, or a pick for a player a club
+  # is short of from one with players to spare in that line (in a transfer window), within
+  # fair_band of each other's value.
+  ai_dates: ["08-20", "11-15", "01-06"]
+  ai_per_day: 2
+  ai_gam_share: 0.6         # the chance a day's trade is GAM for a pick (else a pick for a player)
+  fair_band: 0.25
+
+# --- the Re-Entry Draft (world/re_entry.py) -------------------------------------------------------
+# Out-of-contract MLS players aged at least min_age with min_mls_seasons on MLS rosters (seasons
+# on an MLS roster) go into the Re-Entry Draft before they're free agents; those who also meet
+# MLS's free-agency rules are free agents at once. The game's off-season is the rollover (1 July),
+# so the stages come in early July (MLS holds them in December). The order is the SuperDraft's
+# (last season's table, adjusted for the play-offs).
+re_entry:
+  min_age: 22
+  min_mls_seasons: 3
+  free_agency_min_age: 24
+  free_agency_min_seasons: 5
+  # MLS service from before the career (the world's data has none): a player on an MLS roster in
+  # the save's first MLS season is credited seasons before it, a domestic player one a year from
+  # domestic_from_age, an international international_seasons, at most max_seasons.
+  start_service: {domestic_from_age: 20, international_seasons: 1, max_seasons: 8}
+  stage1: "07-05"           # MM-DD in the year the season starts
+  stage2: "07-12"
+  # Stage 1: a club that selects a player signs him at once on at least his last wage (MLS: his
+  # option salary or his last). Stage 2: the club holds his MLS rights for the season and offers
+  # this share of his last wage (at least the minimum); an AI club signs him if the rules allow.
+  stage1_wage_share: 1.0
+  stage2_wage_share: 0.85
+  contract_years: 1
+  # An AI club selects the best player still there who would be among its best squad_rank players
+  # by overall and fits its roster on that wage.
+  ai_squad_rank: 16

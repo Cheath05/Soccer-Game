@@ -75,9 +75,13 @@ def test_the_draft_is_made_in_order(drafted: tuple[Engine, World, int, list[int]
         clubs = mls_club_ids(conn, world, 1)
         assert len(rows) == 30 * draft.rules(world).rounds
         assert len({r.player_id for r in rows}) == len(rows)
-        first = [r.club_id for r in rows if r.round == 1]
+        # Every round's places in the same order: the club whose place each pick is (a pick
+        # traded beforehand, world/draft_trades.py, is made by its new owner).
+        made = draft.picks(conn, world, read_meta(conn), 1)
+        assert [p.club_id for p in made] == [r.club_id for r in rows]
+        first = [p.original_club_id for p in made if p.round == 1]
         assert set(first) == clubs and len(first) == 30
-        assert all([r.club_id for r in rows if r.round == k] == first
+        assert all([p.original_club_id for p in made if p.round == k] == first
                    for k in range(2, draft.rules(world).rounds + 1))
         # The first season's order: the table so far (MLS's winter break: as on draft day),
         # worst first.

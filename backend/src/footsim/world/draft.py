@@ -29,7 +29,7 @@ from footsim.importers.generate import age_on
 from footsim.persistence.schema import draft_board, draft_pick, mls_rights
 from footsim.world.college import DraftProspect, draft_pool, turn_pro
 from footsim.world.context import World
-from footsim.world.meta import CareerMeta
+from footsim.world.meta import CareerMeta, read_key, write_key
 from footsim.world.mls import figures, mls_club_ids
 from footsim.world.squads import club_name
 from footsim.world.transfers import Move, MoveRefused, complete_move, senior_squad
@@ -44,8 +44,53 @@ WEEKS = 52
 class Pick:
     pick: int
     round: int
-    club_id: int
+    club_id: int  # the club making it (its owner: traded picks are made by their new club)
     player_id: int | None  # None: still to be made
+    original_club_id: int = 0  # the club whose place in the order it is (0: the same club)
+
+    @property
+    def via(self) -> int | None:
+        """The club it was traded from (whose place in the order it is), if it was traded."""
+        return self.original_club_id if self.original_club_id not in (0, self.club_id) else None
+
+
+# Traded picks (world/draft_trades.py), under their own game_meta key: each a pick by its draft
+# (season), round and the club whose place it is, with the club that now owns it and, once the
+# draft is made, its number.
+OWNERS_KEY = "draft_pick_owners"
+
+
+def pick_owners(conn: Connection) -> dict[tuple[int, int, int], int]:
+    """(season, round, original club) -> the club that owns that pick, for traded picks."""
+    return {(int(e["season"]), int(e["round"]), int(e["original"])): int(e["owner"])
+            for e in read_key(conn, OWNERS_KEY, [])}
+
+
+def set_pick_owner(conn: Connection, season_id: int, round_: int, original: int,
+                   owner: int) -> None:
+    entries = [e for e in read_key(conn, OWNERS_KEY, [])
+               if (int(e["season"]), int(e["round"]), int(e["original"]))
+               != (season_id, round_, original)]
+    if owner != original:
+        entries.append({"season": season_id, "round": round_, "original": original,
+                        "owner": owner})
+    write_key(conn, OWNERS_KEY, entries)
+
+
+def _traded_via(conn: Connection, season_id: int) -> dict[int, int]:
+    """A made draft's traded picks: pick number -> the club whose place it was."""
+    return {int(e["pick"]): int(e["original"]) for e in read_key(conn, OWNERS_KEY, [])
+            if int(e["season"]) == season_id and e.get("pick") is not None}
+
+
+def _number_traded(conn: Connection, season_id: int, made: list[Pick]) -> None:
+    """At the draft, note each traded pick's number (for "via" once the order is history)."""
+    number = {(p.round, p.original_club_id): p.pick for p in made}
+    entries = read_key(conn, OWNERS_KEY, [])
+    for e in entries:
+        if int(e["season"]) == season_id:
+            e["pick"] = number.get((int(e["round"]), int(e["original"])))
+    write_key(conn, OWNERS_KEY, entries)
 
 
 def rules(world: World) -> SuperDraftDef:
@@ -103,10 +148,13 @@ def picks(conn: Connection, world: World, meta: CareerMeta, season_id: int) -> l
     made = {int(r.pick): r for r in conn.execute(select(draft_pick).where(
         draft_pick.c.season_id == season_id))}
     if made:
-        return [Pick(int(r.pick), int(r.round), int(r.club_id), int(r.player_id))
-                for _, r in sorted(made.items())]
+        via = _traded_via(conn, season_id)
+        return [Pick(int(r.pick), int(r.round), int(r.club_id), int(r.player_id),
+                     via.get(n, int(r.club_id))) for n, r in sorted(made.items())]
     order = draft_order(conn, world, meta, season_id)
-    return [Pick(n * len(order) + k + 1, n + 1, club, None)
+    owners = pick_owners(conn)
+    return [Pick(n * len(order) + k + 1, n + 1, owners.get((season_id, n + 1, club), club), None,
+                 club)
             for n in range(rules(world).rounds) for k, club in enumerate(order)]
 
 
@@ -217,6 +265,7 @@ def run_draft(conn: Connection, world: World, meta: CareerMeta, day: date) -> li
     order = picks(conn, world, meta, meta.season_id)
     if not pool or not order:
         return []
+    _number_traded(conn, meta.season_id, order)
     needs = {c: _needs(conn, world, c, day) for c in {p.club_id for p in order}}
     user = meta.user_club_id
     mine: list[str] = []
@@ -273,9 +322,18 @@ def sign_pick(conn: Connection, world: World, meta: CareerMeta, player_id: int,
 
 
 def draft_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> list[str]:
-    """The day's draft business: the reminder to the user's MLS club, and the draft itself."""
+    """The day's draft business: the Re-Entry Draft's stages (world/re_entry.py), the AI clubs'
+    pick trades (world/draft_trades.py), the reminder to the user's MLS club, and the draft."""
     if world.defs.mls.league not in world.defs.leagues:
         return []
+    from footsim.world.draft_trades import ai_trade_day
+    from footsim.world.re_entry import re_entry_day
+
+    news = re_entry_day(conn, world, meta, day) + ai_trade_day(conn, world, meta, day)
+    return news + _superdraft_day(conn, world, meta, day)
+
+
+def _superdraft_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> list[str]:
     when = draft_date(world, conn, meta.season_id)
     user = meta.user_club_id
     if day == when:

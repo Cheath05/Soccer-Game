@@ -73,6 +73,55 @@ class SuperDraftDef(DefModel):
         return month, day
 
 
+class PickTradesDef(DefModel):
+    """Trading SuperDraft picks (world/draft_trades.py): what a pick is worth in GAM dollars, and
+    how AI clubs weigh a trade and trade among themselves."""
+
+    seasons_ahead: int = Field(ge=0)
+    value_by_round: dict[int, tuple[float, float]]  # round -> (first pick's, last pick's)
+    future_share: float = Field(ge=0, le=1)
+    ai_margin: float = Field(ge=0)
+    receive_share: float = Field(ge=0)
+    need_share: float = Field(ge=0)
+    protected_players: int = Field(ge=0)
+    ai_dates: list[str]  # "MM-DD"
+    ai_per_day: int = Field(ge=0)
+    ai_gam_share: float = Field(ge=0, le=1)
+    fair_band: float = Field(ge=0, le=1)
+
+    def ai_days(self) -> set[tuple[int, int]]:
+        return {(int(d[:2]), int(d[3:])) for d in self.ai_dates}
+
+
+class StartServiceDef(DefModel):
+    domestic_from_age: int = Field(ge=0)
+    international_seasons: int = Field(ge=0)
+    max_seasons: int = Field(ge=0)
+
+
+class ReEntryDef(DefModel):
+    """MLS's Re-Entry Draft (world/re_entry.py): who goes into it, its two stages' days, and what
+    a selection costs."""
+
+    min_age: int = Field(ge=0)
+    min_mls_seasons: int = Field(ge=0)
+    free_agency_min_age: int = Field(ge=0)
+    free_agency_min_seasons: int = Field(ge=0)
+    start_service: StartServiceDef
+    stage1: str  # "MM-DD" in the year the season starts
+    stage2: str
+    stage1_wage_share: float = Field(gt=0)
+    stage2_wage_share: float = Field(gt=0)
+    contract_years: int = Field(ge=1)
+    ai_squad_rank: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.stage2 <= self.stage1:
+            raise ValueError("Stage 2 comes after Stage 1")
+        return self
+
+
 class MlsStartDef(DefModel):
     model1_min_third_overall: float
     dp_reference_overall: float
@@ -124,6 +173,8 @@ class MlsRulesDef(DefModel):
     ai: MlsAiDef
     start: MlsStartDef
     superdraft: SuperDraftDef
+    pick_trades: PickTradesDef
+    re_entry: ReEntryDef
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

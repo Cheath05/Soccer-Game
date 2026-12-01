@@ -16,6 +16,7 @@ the same way. The user's club and players are left out here: W4-6 brings them in
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any
@@ -50,7 +51,7 @@ from footsim.transfers.decisions import (
     squad_roles,
     wage_demand,
 )
-from footsim.transfers.valuation import values_eur, years_old
+from footsim.transfers.valuation import values_eur
 from footsim.world.clauses import (
     NO_CLAUSES,
     Clauses,
@@ -71,7 +72,7 @@ from footsim.world.mls import WEEKS, figures
 from footsim.world.mls_market import addition_problem, fee_split
 from footsim.world.money import money_text, quote, quote_wage
 from footsim.world.squads import display_name
-from footsim.world.transfers import Move, MoveRefused, complete_move
+from footsim.world.transfers import Move, MoveRefused, complete_move, seller_refusal
 from footsim.world.windows import club_window_nation, open_window
 
 META_KEY = "market_day"  # the last day the market ran (after_day may run a day twice)
@@ -96,6 +97,23 @@ class _Players:
     birth: list[str]
     premium: npt.NDArray[np.float64]
     reputation: npt.NDArray[np.float64]
+    born: npt.NDArray[np.int64]  # his birth date's ordinal (ages are worked out from it)
+    # The same as plain lists, for squads' Python loops (``_Market.view``).
+    id_list: list[int] = field(default_factory=list)
+    rating_list: dict[str, list[float]] = field(default_factory=dict)
+    able_list: dict[str, list[bool]] = field(default_factory=dict)
+    primary_list: list[str] = field(default_factory=list)
+    # Each group's players who can play in it (rows, ascending), and their overalls there.
+    able_rows: dict[str, npt.NDArray[np.intp]] = field(default_factory=dict)
+    able_rating: dict[str, npt.NDArray[np.float64]] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.able_rows = {g: np.nonzero(a)[0] for g, a in self.can_play.items()}
+        self.able_rating = {g: self.in_group[g][rows] for g, rows in self.able_rows.items()}
+        self.id_list = self.ids.tolist()
+        self.rating_list = {g: a.tolist() for g, a in self.in_group.items()}
+        self.able_list = {g: a.tolist() for g, a in self.can_play.items()}
+        self.primary_list = [str(g) for g in self.primary]
 
 
 # The latest _Players for each open database, by players_epoch (world/meta.py): every writer of
@@ -110,6 +128,15 @@ _CACHE: WeakKeyDictionary[Engine, tuple[tuple[Any, ...], _Players]] = WeakKeyDic
 def forget_players(engine: Engine) -> None:
     """Drop the players cached for ``engine``: a write to it rolled back."""
     _CACHE.pop(engine, None)
+
+
+def _matched(players: _Players, rows: Sequence[Sequence[Any]]
+             ) -> tuple[npt.NDArray[np.int64], list[Sequence[Any]]]:
+    """The market's players among ``rows`` (a player's id first): their rows in the market,
+    and those rows, in order. Others (college and pool players, the retired) are left out."""
+    index = players.index
+    kept = [r for r in rows if int(r[0]) in index]
+    return np.array([index[int(r[0])] for r in kept], dtype=np.int64), kept
 
 
 def _players(conn: Connection, world: World, meta: CareerMeta, day: date) -> _Players:
@@ -150,9 +177,12 @@ def _players(conn: Connection, world: World, meta: CareerMeta, day: date) -> _Pl
     for n, g in enumerate(primary):
         can_play[str(g)][n] = True
     overall = np.array([in_group[str(g)][n] for n, g in enumerate(primary)], dtype=float)
+    births = [r.birth for r in rows]
     players = _Players(ids, index, in_group, can_play, primary, np.round(overall),
-                       [r.birth for r in rows], np.array([r.premium for r in rows], dtype=float),
-                       np.array([r.reputation for r in rows], dtype=float))
+                       births, np.array([r.premium for r in rows], dtype=float),
+                       np.array([r.reputation for r in rows], dtype=float),
+                       np.array([date.fromisoformat(b).toordinal() for b in births],
+                                dtype=np.int64))
     _CACHE[conn.engine] = (key, players)
     return players
 
@@ -222,49 +252,56 @@ class _Market:
         self.moved = np.zeros(n, dtype=bool)
         self.plays_for = np.full(n, FREE, dtype=np.int64)  # where he plays (on loan: there)
         self.on_loan = np.zeros(n, dtype=bool)
-        for r in conn.execute(text(
-                "SELECT person_id, club_id, wage_weekly_cents, end_date, listed, loan_listed "
-                "FROM contract "
-                "WHERE is_active = 1 AND kind != 'loan'")):
-            k = p.index.get(int(r.person_id))
-            if k is None:
-                continue
-            self.owner[k] = r.club_id
-            self.wage[k] = r.wage_weekly_cents // 100
-            self.years_left[k] = max(0.0, (date.fromisoformat(r.end_date) - day).days / 365.25)
-            self.listed[k] = bool(r.listed)
-            self.loan_listed[k] = bool(r.loan_listed)
-        for r in conn.execute(text(
+        # Read in bulk: the market looks at every player on every day of a window.
+        ks, rows = _matched(p, conn.execute(text(
+            "SELECT person_id, club_id, wage_weekly_cents, end_date, listed, loan_listed "
+            "FROM contract "
+            "WHERE is_active = 1 AND kind != 'loan'")).all())
+        if rows:
+            self.owner[ks] = [r[1] for r in rows]
+            self.wage[ks] = np.array([r[2] for r in rows], dtype=np.int64) // 100
+            days = (np.array([r[3] for r in rows], dtype="datetime64[D]")
+                    - np.datetime64(day.isoformat(), "D")).astype(np.int64)
+            self.years_left[ks] = np.maximum(0.0, days / 365.25)
+            self.listed[ks] = [bool(r[4]) for r in rows]
+            self.loan_listed[ks] = [bool(r[5]) for r in rows]
+        last_wage: dict[int, int] = {}
+        for pid, cents in conn.execute(text(
                 "SELECT person_id, wage_weekly_cents FROM contract k WHERE is_active = 0 "
                 "AND NOT EXISTS (SELECT 1 FROM contract a WHERE a.person_id = k.person_id "
                 "AND a.is_active = 1) ORDER BY end_date, id")):
-            k = p.index.get(int(r.person_id))
-            if k is not None:
-                self.wage[k] = r.wage_weekly_cents // 100  # the last one wins
+            last_wage[int(pid)] = cents // 100  # the last one wins
+        ks, rows = _matched(p, list(last_wage.items()))
+        if rows:
+            self.wage[ks] = [r[1] for r in rows]
         since = (day - timedelta(days=self.rules.moved_rest_days)).isoformat()
-        for (pid,) in conn.execute(text("SELECT player_id FROM transfer WHERE date > :d"),
-                                   {"d": since}):
-            k = p.index.get(int(pid))
-            if k is not None:
-                self.moved[k] = True
-        self.age = np.array([years_old(b, day) for b in p.birth], dtype=float)
+        ks, _ = _matched(p, conn.execute(text("SELECT player_id FROM transfer WHERE date > :d"),
+                                         {"d": since}).all())
+        self.moved[ks] = True
+        self.age = (day.toordinal() - p.born) / 365.25
         self.clubs = self._load_clubs()
         # His market's reputation: his club's, or a free agent's own.
-        self.market_rep = np.array([self.clubs[int(o)].reputation if int(o) in self.clubs
-                                    else p.reputation[k] for k, o in enumerate(self.owner)])
+        rep = np.array([self.clubs[int(o)].reputation if int(o) in self.clubs else np.nan
+                        for o in np.unique(self.owner)], dtype=float)
+        rep = rep[np.searchsorted(np.unique(self.owner), self.owner)]
+        self.market_rep = np.where(np.isnan(rep), p.reputation, rep)
         self.value = values_eur(world.defs.valuation, p.overall, self.age, p.primary == "GK",
                                 self.market_rep, p.premium).astype(np.int64)
-        for r in conn.execute(text("SELECT person_id, club_id, kind FROM playing")):
-            k = p.index.get(int(r.person_id))
-            if k is not None:
-                self.plays_for[k] = r.club_id
-                self.on_loan[k] = r.kind == "loan"
+        ks, rows = _matched(p, conn.execute(text(
+            "SELECT person_id, club_id, kind FROM playing")).all())
+        if rows:
+            self.plays_for[ks] = [r[1] for r in rows]
+            self.on_loan[ks] = [r[2] == "loan" for r in rows]
         # A squad, as needs and roles see it, is who plays there (W4-8).
         self.by_club: dict[int, set[int]] = {}
-        for k, o in enumerate(self.plays_for):
-            if o != FREE:
-                self.by_club.setdefault(int(o), set()).add(k)
+        playing = np.nonzero(self.plays_for != FREE)[0]
+        for k, o in zip(playing.tolist(), self.plays_for[playing].tolist(), strict=True):
+            self.by_club.setdefault(o, set()).add(k)
         self.views: dict[int, _View] = {}
+        # The transfers before today's first deal, counted once (``counts``).
+        self.last_transfer = int(conn.execute(text(
+            "SELECT COALESCE(MAX(id), 0) FROM transfer")).scalar_one())
+        self.counted: dict[str, tuple[dict[int, int], dict[int, int]]] = {}
 
     # --- loading -----------------------------------------------------------------------
 
@@ -304,11 +341,32 @@ class _Market:
         return clubs
 
     def counts(self, club: _Club, window: DateRange) -> None:
-        signed, sold = self.conn.execute(text(
+        """The club's signings and sales this window. What was done before today is counted
+        once a day for every club (``_window_counts``), and today's deals as they come."""
+        start = window.start.isoformat()
+        signed, sold = self._window_counts(start)
+        today_signed, today_sold = self.conn.execute(text(
             "SELECT SUM(to_club_id = :c), SUM(from_club_id = :c) FROM transfer "
-            "WHERE date >= :d AND kind IN ('transfer', 'free')"),
-            {"c": club.id, "d": window.start.isoformat()}).one()
-        club.signed, club.sold = int(signed or 0), int(sold or 0)
+            "WHERE id > :last AND date >= :d AND kind IN ('transfer', 'free')"),
+            {"c": club.id, "d": start, "last": self.last_transfer}).one()
+        club.signed = signed.get(club.id, 0) + int(today_signed or 0)
+        club.sold = sold.get(club.id, 0) + int(today_sold or 0)
+
+    def _window_counts(self, start: str) -> tuple[dict[int, int], dict[int, int]]:
+        """Each club's signings and sales from ``start`` up to today's first deal."""
+        if start not in self.counted:
+            signed: dict[int, int] = {}
+            sold: dict[int, int] = {}
+            for to_club, from_club in self.conn.execute(text(
+                    "SELECT to_club_id, from_club_id FROM transfer WHERE id <= :last "
+                    "AND date >= :d AND kind IN ('transfer', 'free')"),
+                    {"d": start, "last": self.last_transfer}):
+                if to_club is not None:
+                    signed[int(to_club)] = signed.get(int(to_club), 0) + 1
+                if from_club is not None:
+                    sold[int(from_club)] = sold.get(int(from_club), 0) + 1
+            self.counted[start] = (signed, sold)
+        return self.counted[start]
 
     # --- a squad as the market sees it ---------------------------------------------------
 
@@ -323,24 +381,26 @@ class _Market:
         if club.id in self.views:
             return self.views[club.id]
         p = self.players
-        rows = sorted(self.by_club.get(club.id, set()), key=lambda k: int(p.ids[k]))
+        ids, rating, able = p.id_list, p.rating_list, p.able_list
+        rows = sorted(self.by_club.get(club.id, set()), key=lambda k: ids[k])
         demand = self.demand(club)
         taken: set[int] = set()
         starters: dict[str, list[int]] = {}
         for group in GROUPS:  # keepers first, then back to front
-            able = [k for k in rows if k not in taken and p.can_play[group][k]]
-            able.sort(key=lambda k: (-p.in_group[group][k], int(p.ids[k])))
-            starters[group] = able[:demand.get(group, 0)]
+            in_group, can = rating[group], able[group]
+            fit = [k for k in rows if k not in taken and can[k]]
+            fit.sort(key=lambda k: (-in_group[k], ids[k]))
+            starters[group] = fit[:demand.get(group, 0)]
             taken.update(starters[group])
-        level = club_level([float(p.in_group[g][k]) for g, ks in starters.items() for k in ks])
+        level = club_level([rating[g][k] for g, ks in starters.items() for k in ks])
         lists: dict[str, list[tuple[int, float]]] = {}
         home = {k: g for g, ks in starters.items() for k in ks}
         for k in rows:
-            group = home.get(k, str(p.primary[k]))
-            lists.setdefault(group, []).append((int(p.ids[k]), float(p.in_group[group][k])))
+            group = home.get(k, p.primary_list[k])
+            lists.setdefault(group, []).append((ids[k], rating[group][k]))
         by_id = squad_roles(lists, demand, level, self.rules)
-        roles = {k: by_id[int(p.ids[k])] for k in rows}
-        cover = {g: sum(1 for k in rows if k not in taken and p.can_play[g][k]) for g in GROUPS}
+        roles = {k: by_id[ids[k]] for k in rows}
+        cover = {g: sum(1 for k in rows if k not in taken and able[g][k]) for g in GROUPS}
         result = _View(rows, starters, level, roles, cover)
         self.views[club.id] = result
         return result
@@ -400,11 +460,14 @@ class _Market:
     def candidates(self, club: _Club, need: _Need, user_club: int | None) -> list[int]:
         p, rules = self.players, self.rules
         rating = p.in_group[need.group]
-        mask = (p.can_play[need.group] & (self.owner != club.id) & ~self.moved & ~self.on_loan
-                & (rating >= need.low) & (rating <= need.high) & (self.age <= need.max_age))
+        # Only those who can play in the group are looked at (rows stay in ascending order).
+        able, in_group = p.able_rows[need.group], p.able_rating[need.group]
+        mask = ((self.owner[able] != club.id) & ~self.moved[able] & ~self.on_loan[able]
+                & (in_group >= need.low) & (in_group <= need.high)
+                & (self.age[able] <= need.max_age))
         if need.beat:
-            mask &= rating >= need.beat + rules.min_improvement
-        rows = np.nonzero(mask)[0]
+            mask &= in_group >= need.beat + rules.min_improvement
+        rows = able[mask]
         if not len(rows):
             return []
         reachable = (self.owner[rows] == FREE) | self.listed[rows] | (
@@ -432,7 +495,7 @@ class _Market:
         score = (rating[rows] - (need.beat or need.low) + 0.3 * np.maximum(0.0, 24 - self.age[rows])
                  - 4.0 * cost / max(club.budget, 1) + np.where(free & (need.kind == "depth"), 2.0,
                                                                0.0))
-        order = sorted(range(len(rows)), key=lambda i: (-score[i], int(p.ids[rows[i]])))
+        order = np.lexsort((p.ids[rows], -score))  # the best first; equals by id
         return [int(rows[i]) for i in order[:rules.candidates_per_need]]
 
     def attempt(self, club: _Club, need: _Need, k: int, window: DateRange) -> str | None:
@@ -500,6 +563,10 @@ class _Market:
         years = contract_years(float(self.age[k]), rules)
         move = Move(player_id, club.id, fee * 100, wage * 100,
                     season_year_end(self.season_end, self.day, years), clauses=clauses)
+        # The seller's squad rules are asked first: they turn down most of the moves refused
+        # here, and are cheap to ask (complete_move asks them again, last).
+        if owner != FREE and seller_refusal(self.conn, self.world, owner, player_id, self.day):
+            return None
         try:
             news = complete_move(self.conn, self.world, meta, move, self.day)
         except MoveRefused:
@@ -570,13 +637,15 @@ class _Market:
         whether they're spare), and any the user has put up for loan."""
         p, rules = self.players, self.rules
         rating = p.in_group[need.group]
-        young_at_bigger = ((self.age <= rules.loan_max_age)
-                           & (self.market_rep >= club.reputation + rules.loan_level_gap))
-        mask = (p.can_play[need.group] & (self.owner != club.id) & (self.owner != FREE)
-                & ~self.moved & ~self.on_loan & (young_at_bigger | self.loan_listed)
-                & (rating >= need.low) & (rating <= need.high + 2))
-        rows = np.nonzero(mask)[0]
-        order = sorted(rows, key=lambda k: (-rating[k], int(p.ids[k])))
+        able, in_group = p.able_rows[need.group], p.able_rating[need.group]
+        owner = self.owner[able]
+        young_at_bigger = ((self.age[able] <= rules.loan_max_age)
+                           & (self.market_rep[able] >= club.reputation + rules.loan_level_gap))
+        mask = ((owner != club.id) & (owner != FREE) & ~self.moved[able] & ~self.on_loan[able]
+                & (young_at_bigger | self.loan_listed[able])
+                & (in_group >= need.low) & (in_group <= need.high + 2))
+        rows = able[mask]
+        order = rows[np.lexsort((p.ids[rows], -rating[rows]))]  # the best first; equals by id
         return [int(k) for k in order[:rules.candidates_per_need]]
 
     def attempt_loan(self, club: _Club, k: int, window: DateRange) -> str | None:
@@ -590,6 +659,9 @@ class _Market:
         if owner == meta.user_club_id:
             return self.loan_offer_for_user(club, k, window)
         if self.view(parent).roles.get(k, Role.SURPLUS) is not Role.SURPLUS:
+            return None
+        # As for a sale, the parent's squad rules first (validate_loan asks them last).
+        if seller_refusal(self.conn, self.world, owner, player_id, self.day):
             return None
         try:
             start_loan(self.conn, self.world, meta,

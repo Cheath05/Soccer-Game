@@ -101,11 +101,27 @@ def _check_seller(conn: Connection, world: World, club_id: int, player_id: int,
         return  # a youth player's leaving doesn't thin the senior squad
     if len(seniors) - 1 < rules.user_min_players:
         raise MoveRefused(f"You need at least {rules.user_min_players} senior players.")
-    positions = primary_positions(conn, seniors)
-    if positions.get(player_id) == "GK":
+    # His own position first (it's read from his rows alone): only a keeper's leaving needs
+    # the squad's keepers counted.
+    own = conn.execute(text(  # primary_positions' pick: the most familiar, then by name
+        "SELECT position FROM player_position WHERE player_id = :p "
+        "ORDER BY familiarity DESC, position LIMIT 1"), {"p": player_id}).scalar()
+    if own == "GK":
+        positions = primary_positions(conn, seniors)
         keepers = sum(1 for p in seniors if positions.get(p) == "GK")
         if keepers - 1 < rules.user_min_keepers:
             raise MoveRefused(f"You need at least {rules.user_min_keepers} keepers.")
+
+
+def seller_refusal(conn: Connection, world: World, club_id: int, player_id: int,
+                   day: date) -> str | None:
+    """Why ``club_id`` can't let its player go today (``validate_move`` asks the same, last),
+    or None."""
+    try:
+        _check_seller(conn, world, club_id, player_id, day)
+    except MoveRefused as refused:
+        return str(refused)
+    return None
 
 
 def validate_move(conn: Connection, world: World, meta: CareerMeta, move: Move,

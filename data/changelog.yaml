@@ -27,6 +27,12 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.169"
+  date: "2026-12-01"
+  title: Simulating through a transfer window is faster
+  changes:
+    - "The other clubs' transfer market takes about a fifth less time, so simulating to a date runs faster, most of all in the summer window (a whole season about 14% faster). The clubs make exactly the same deals as before."
+
 - version: "1.168"
   date: "2026-11-28"
   title: MLS clubs trade draft picks, and the Re-Entry Draft

@@ -1,0 +1,454 @@
+// Who does what, and when: the engine's record of what players did (protocol.ts Action), turned into
+// movements for the bodies. The engine says that number 7 crossed at 1804.3; this says that number 7
+// swings his right foot from half a second before that, facing the way the ball will go, and that the
+// man he beat is still getting up. Pictures only: nothing here is a football decision.
+
+import type { Action } from './protocol'
+import { clamp, climb, type KickStyle } from './rig/pose'
+import { contact, type Tape, type Track } from './track'
+
+export type ActKind =
+  | KickStyle
+  | 'throw'
+  | 'bowl'
+  | 'roll'
+  | 'control'
+  | 'gather' // into a keeper's hands, on his feet
+  | 'dive'
+  | 'tip'
+  | 'header'
+  | 'tackle'
+  | 'slide'
+  | 'stumble'
+  | 'fall' // brought down, and up again later
+  | 'block'
+  | 'hop' // the wall, as the kick is struck
+
+/** One thing one man does. ``t`` is the match time it's all about: when he meets the ball. */
+export class Act {
+  readonly kind: ActKind
+  readonly p: number
+  readonly t: number
+  /** What shows of it, in seconds either side of ``t``, at a natural speed. */
+  from: number
+  to: number
+  /** Where he meets the ball. */
+  x: number
+  y: number
+  z = 0
+  /** The way he faces then (null: as he was). */
+  face: number | null = null
+  side = 1 // the foot he uses, or the side he goes to: 1 right, -1 left
+  high = 0 // how far he jumps (metres)
+  far = 1 // how stretched a dive is
+  run = 0 // a run-up of so many metres
+  lie = 0 // how long he stays down (seconds)
+  reach = 0 // the farthest the picture may move him to meet the ball (metres)
+  /** How far it has to move him, once worked out. */
+  ox = 0
+  oy = 0
+  set = false // worked out for good
+  known = false // ...or at least for now
+  /** How far into it he is (seconds from its moment), kept by the bodies: it only ever goes on. */
+  a = -Infinity
+  hands = false // the ball is in his hands after it
+  own = false // a kick from a restart
+
+  constructor(kind: ActKind, p: number, t: number, from: number, to: number, x: number, y: number) {
+    this.kind = kind
+    this.p = p
+    this.t = t
+    this.from = from
+    this.to = to
+    this.x = x
+    this.y = y
+  }
+}
+
+const KICKS: ReadonlySet<ActKind> = new Set<ActKind>(['pass', 'drive', 'shot', 'cross', 'throw', 'bowl', 'roll'])
+export const isKick = (act: Act) => KICKS.has(act.kind)
+
+// How each kind of act starts and ends around its moment (seconds): the lengths of the rig's clips.
+const SPANS: Record<ActKind, [number, number]> = {
+  pass: [-0.36, 0.52],
+  drive: [-0.46, 0.6],
+  shot: [-0.5, 0.64],
+  cross: [-0.46, 0.6],
+  throw: [-1.1, 0.46],
+  bowl: [-0.6, 0.5],
+  roll: [-0.55, 0.5],
+  control: [-0.32, 0.4],
+  gather: [-0.34, 0.6],
+  dive: [-0.5, 1.5],
+  tip: [-0.42, 0.6],
+  header: [-0.42, 0.42],
+  tackle: [-0.32, 0.5],
+  slide: [-0.42, 1.3],
+  stumble: [-0.06, 0.75],
+  fall: [-0.04, 2.05],
+  block: [-0.3, 0.45],
+  hop: [-0.3, 0.3],
+}
+
+/** How a man is known to the script: which side he's on, and whether he's the keeper. */
+export interface Roles {
+  keeper(team: number): number // the index of a side's keeper, or -1
+  lefty(p: number): boolean
+}
+export const sideOf = (p: number) => (p < 11 ? 0 : 1)
+
+/** The ball dead and waiting for a restart. */
+export interface Dead {
+  t: number
+  until: number // when it's taken (Infinity until that's known)
+  kind: string
+  variant: string
+  team: number
+  x: number
+  y: number
+}
+
+/** The ball on its way from one man to another. */
+export interface Flight {
+  from: number
+  to: number // -1: nobody in particular
+  t: number
+  until: number // when somebody meets it (Infinity until that's known)
+  shot: boolean
+  aim: number // y it's going for, for a shot
+}
+
+/** A moment the officials act on. */
+export interface Call {
+  t: number
+  kind: 'foul' | 'yellow' | 'red' | 'offside' | 'goal' | 'half' | 'penalty' | 'miss'
+  p: number
+  team: number // the side it goes to
+  x: number
+  y: number
+}
+
+const RUNS: Record<string, number> = { goal_kick: 2.6, corner: 2.2, free_kick: 2.2, penalty: 3.4, kickoff: 0 }
+
+/** The script of a match so far, read from the tape as it comes in. */
+export class Script {
+  /** Each man's acts, in time order. */
+  readonly acts: Act[][] = Array.from({ length: 22 }, () => [])
+  readonly deads: Dead[] = []
+  readonly flights: Flight[] = []
+  readonly calls: Call[] = []
+  private read = 0
+  private shot: { t: number; p: number; y: number; z: number; act: Act | null; header: boolean } | null = null
+
+  private readonly tape: Tape
+  private readonly track: Track
+  private readonly roles: Roles
+
+  constructor(tape: Tape, track: Track, roles: Roles) {
+    this.tape = tape
+    this.track = track
+    this.roles = roles
+  }
+
+  /** Read what's new on the tape. */
+  catchUp() {
+    const { actions, gone } = this.tape
+    if (this.read < gone) this.read = gone
+    for (let i = this.read - gone; i < actions.length; i++) this.take(actions[i])
+    this.read = gone + actions.length
+  }
+
+  /** Let go of what was over well before ``t``. */
+  forget(t: number) {
+    for (const list of this.acts) while (list.length && list[0].t < t) list.shift()
+    for (const list of [this.deads, this.flights, this.calls]) while (list.length > 1 && list[0].t < t) list.shift()
+  }
+
+  /** The restart being waited for at ``t``. */
+  dead(t: number): Dead | null {
+    for (let i = this.deads.length - 1; i >= 0; i--) if (this.deads[i].t <= t) return t < this.deads[i].until ? this.deads[i] : null
+    return null
+  }
+
+  /** The ball's flight at ``t``. */
+  flight(t: number): Flight | null {
+    for (let i = this.flights.length - 1; i >= 0; i--) if (this.flights[i].t <= t) return t < this.flights[i].until ? this.flights[i] : null
+    return null
+  }
+
+  private add(kind: ActKind, p: number, t: number, x: number, y: number): Act {
+    const [from, to] = SPANS[kind]
+    const act = new Act(kind, p, t, from, to, x, y)
+    const list = this.acts[p]
+    let i = list.length
+    while (i > 0 && list[i - 1].t > t) i--
+    list.splice(i, 0, act)
+    return act
+  }
+
+  /** His last act before ``t`` (or at it). */
+  private last(p: number, t: number): Act | null {
+    const list = this.acts[p]
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].t <= t + 1e-6) return list[i]
+    return null
+  }
+
+  private drop(p: number, act: Act) {
+    const i = this.acts[p].indexOf(act)
+    if (i >= 0) this.acts[p].splice(i, 1)
+  }
+
+  /** The ball has been met: whatever flight it was on is over. */
+  private met(t: number) {
+    const f = this.flights[this.flights.length - 1]
+    if (f && f.until === Infinity) f.until = t
+  }
+
+  /** Calls in time order: a miss is known when the shot's hit, and seen when it has gone by. */
+  private call(c: Call) {
+    let i = this.calls.length
+    while (i > 0 && this.calls[i - 1].t > c.t) i--
+    this.calls.splice(i, 0, c)
+  }
+
+  private foot(act: Act) {
+    act.side = this.roles.lefty(act.p) ? -1 : 1
+  }
+
+  private kick(a: Action & { k: 'pass' }) {
+    const keeper = this.roles.keeper(sideOf(a.p)) === a.p
+    const before = this.last(a.p, a.t)
+    // heading it away, not kicking it
+    if (before && before.kind === 'header' && Math.abs(before.t - a.t) < 0.2) return
+    let long = 34
+    if (a.to >= 0) {
+      this.track.man(a.to, a.t, two)
+      long = Math.hypot(two[0] - a.x, two[1] - a.y)
+    }
+    let kind: ActKind
+    if (a.restart === 'throw_in') kind = 'throw'
+    else if (keeper && !a.restart && before?.hands) kind = a.lofted && long > 28 ? 'drive' : long > 13 ? 'bowl' : 'roll'
+    else if (a.kind === 'cross') kind = 'cross'
+    else kind = a.lofted || long > 25 ? 'drive' : 'pass'
+    // first time: no touch to take it down
+    if (before && before.kind === 'control' && a.t - before.t < 0.25) this.drop(a.p, before)
+    const act = this.add(kind, a.p, a.t, a.x, a.y)
+    this.foot(act)
+    act.own = a.restart !== null
+    if (a.restart && kind !== 'throw') {
+      act.run = RUNS[a.restart] ?? 0
+      if (a.restart === 'free_kick' && kind === 'pass') act.run = 1
+    }
+  }
+
+  private take(a: Action) {
+    const t = contact(a)
+    const { roles } = this
+    switch (a.k) {
+      case 'pass':
+        this.met(a.t)
+        this.kick(a)
+        this.flights.push({ from: a.p, to: a.to, t: a.t, until: Infinity, shot: false, aim: 0 })
+        break
+      case 'receive':
+      case 'touch': {
+        this.met(t)
+        if (a.p < 0) break
+        const keeper = roles.keeper(sideOf(a.p)) === a.p
+        const by = this.flights[this.flights.length - 1]
+        const theirs = by !== undefined && by.from >= 0 && sideOf(by.from) !== sideOf(a.p)
+        const inBox = Math.min(a.x, 105 - a.x) < 16.5 && Math.abs(a.y - 34) < 20.1
+        const act = this.add(keeper && theirs && inBox ? 'gather' : 'control', a.p, t, a.x, a.y)
+        this.foot(act)
+        act.hands = act.kind === 'gather'
+        act.reach = 1.1
+        this.track.ball(a.t, three)
+        act.z = act.hands ? three[2] : Math.min(three[2], 1.45)
+        break
+      }
+      case 'claim': {
+        this.met(t)
+        const act = this.add('gather', a.p, t, a.x, a.y)
+        act.hands = true
+        act.high = 0.45
+        act.reach = 3.4
+        act.from = -0.42 - climb(act.high)
+        break
+      }
+      case 'header': {
+        this.met(t)
+        const act = this.add('header', a.p, t, a.x, a.y)
+        act.high = a.o === null ? 0.22 : 0.42
+        act.reach = 2.2
+        act.from -= climb(act.high)
+        act.to += climb(act.high)
+        if (a.o !== null && a.o >= 0) {
+          // the man he beat to it goes up too, and doesn't get there
+          const other = this.add('header', a.o, t + 0.05, a.x, a.y)
+          other.high = 0.26
+          other.reach = 0.9
+          other.from -= climb(0.26)
+          other.to += climb(0.26)
+        }
+        break
+      }
+      case 'clear': {
+        if (a.headed) break
+        const before = this.last(a.p, a.t + 0.15)
+        if (before && Math.abs(before.t - a.t) < 0.2 && isKick(before)) break
+        this.foot(this.add('drive', a.p, a.t, a.x, a.y))
+        break
+      }
+      case 'duel': {
+        const act = this.add(a.slide ? 'slide' : 'tackle', a.p, a.t, a.x, a.y)
+        this.foot(act)
+        act.reach = a.outcome === 'beaten' ? 0.4 : 1.1
+        if (a.o < 0) break
+        if (a.outcome === 'foul') this.fall(a.o, a.t, 0.9)
+        else if (a.outcome === 'won') this.add('stumble', a.o, a.t + 0.05, a.x, a.y)
+        else if (!a.slide) this.add('stumble', a.p, a.t + 0.25, a.x, a.y)
+        break
+      }
+      case 'foul':
+        if (a.o >= 0) this.fall(a.o, a.t, a.card === 'none' ? 0.9 : 2.6)
+        this.call({ t: a.t, kind: a.penalty ? 'penalty' : 'foul', p: a.p, team: 1 - sideOf(Math.max(0, a.p)), x: a.x, y: a.y })
+        if (a.card !== 'none') this.call({ t: a.t, kind: a.card === 'yellow' ? 'yellow' : 'red', p: a.p, team: 1 - sideOf(Math.max(0, a.p)), x: a.x, y: a.y })
+        break
+      case 'injury':
+        if (a.p >= 0) this.fall(a.p, a.t, 6)
+        break
+      case 'shot': {
+        this.met(a.t)
+        this.flights.push({ from: a.p, to: -1, t: a.t, until: Infinity, shot: true, aim: a.aim[0] })
+        const before = this.last(a.p, t + 0.05)
+        if (a.header) {
+          if (before && before.kind === 'header' && Math.abs(before.t - t) < 0.15) before.face = null
+          else {
+            const act = this.add('header', a.p, t, a.x, a.y)
+            act.high = 0.34
+            act.reach = 2.2
+            act.from -= climb(act.high)
+            act.to += climb(act.high)
+          }
+        } else {
+          if (before && before.kind === 'control' && a.t - before.t < 0.25) this.drop(a.p, before)
+          const act = this.add('shot', a.p, a.t, a.x, a.y)
+          this.foot(act)
+          act.own = a.penalty || a.free_kick
+          act.run = a.penalty ? RUNS.penalty : a.free_kick ? 3 : 0
+        }
+        // the keeper sees it late, and goes the way it's going
+        const line = a.x > 52.5 ? 105 : 0
+        const keeper = roles.keeper(1 - sideOf(a.p))
+        this.shot = { t, p: a.p, y: a.aim[0], z: a.aim[1], act: null, header: a.header }
+        if (keeper < 0 || a.outcome === 'blocked') break
+        const arrives = t + Math.max(0.2, Math.hypot(line - a.x, a.aim[0] - a.y) / 21)
+        const wide = Math.abs(a.aim[0] - 34)
+        if (a.outcome === 'off') this.call({ t: arrives + 0.1, kind: 'miss', p: a.p, team: sideOf(a.p), x: a.x, y: a.y })
+        // well wide or over the top: he watches it
+        if (a.outcome === 'off' && (wide > 4.8 || a.aim[1] > 3.3)) break
+        this.shot.act = this.save(keeper, arrives, line, a.aim[0], a.aim[1], 0.9)
+        break
+      }
+      case 'save': {
+        this.met(t)
+        if (this.shot?.act) this.drop(a.p, this.shot.act)
+        const act = this.save(a.p, t, a.x, a.y, a.z, 2.6)
+        if (act) {
+          act.hands = a.how === 'catch'
+          if (this.shot && a.how !== 'tip') this.call({ t: t + 0.25, kind: 'miss', p: this.shot.p, team: sideOf(this.shot.p), x: a.x, y: a.y })
+          if (a.how === 'tip' && act.kind === 'gather') this.retype(act, 'tip')
+        }
+        this.shot = null
+        break
+      }
+      case 'block': {
+        this.met(t)
+        if (this.shot?.act) {
+          const k = this.shot.act
+          this.drop(k.p, k)
+        }
+        this.shot = null
+        const act = this.add('block', a.p, t, a.x, a.y)
+        act.reach = 1.6
+        break
+      }
+      case 'goal': {
+        this.met(t)
+        // beaten: he gets there a moment late
+        const s = this.shot
+        if (s?.act) {
+          const { p, y, z } = { p: s.act.p, y: s.y, z: s.z }
+          this.drop(p, s.act)
+          this.save(p, a.t + 0.16, a.x > 52.5 ? 105 : 0, y, z, 0.9)
+        }
+        this.shot = null
+        this.call({ t: a.t, kind: 'goal', p: a.p, team: a.team, x: a.x, y: a.y })
+        break
+      }
+      case 'offside':
+        this.call({ t: a.t, kind: 'offside', p: a.p, team: 1 - sideOf(Math.max(0, a.p)), x: a.x, y: a.y })
+        break
+      case 'restart':
+        this.met(a.t)
+        this.shot = null
+        this.deads.push({ t: a.t, until: Infinity, kind: a.kind, variant: a.variant, team: a.team, x: a.x, y: a.y })
+        break
+      case 'taken': {
+        const d = this.deads[this.deads.length - 1]
+        if (d && d.until === Infinity) d.until = a.t
+        break
+      }
+      case 'period':
+        this.call({ t: a.t, kind: 'half', p: -1, team: -1, x: 52.5, y: 34 })
+        break
+      default:
+        break
+    }
+  }
+
+  /** Down he goes, and stays down for ``lie`` seconds. */
+  private fall(p: number, t: number, lie: number) {
+    const before = this.last(p, t + 0.05)
+    const act = before && before.kind === 'fall' && Math.abs(before.t - t) < 0.3 ? before : this.add('fall', p, t, 0, 0)
+    act.lie = Math.max(act.lie, lie)
+    act.to = 1.2 + act.lie + 0.85
+  }
+
+  /** How keeper ``p`` goes for a ball at (``x``, ``y``, ``z``) that gets there at ``t``: into his hands
+   * if it's near him, otherwise a dive. */
+  private save(p: number, t: number, x: number, y: number, z: number, reach: number): Act | null {
+    if (p < 0) return null
+    this.track.man(p, Math.min(t, this.track.newest), two)
+    const off = Math.abs(y - two[1])
+    const act = this.add(off < 0.75 && z < 2.6 ? 'gather' : 'dive', p, t, x, y)
+    act.z = z
+    act.reach = reach
+    if (act.kind === 'dive') {
+      act.far = clamp(off / 1.9, 0.45, 1)
+      act.high = clamp(z * 0.9 - 0.45, 0.03, 1.15)
+    } else act.high = z > 2 ? 0.35 : 0
+    return act
+  }
+
+  private retype(act: Act, kind: ActKind) {
+    const [from, to] = SPANS[kind]
+    const other = this.add(kind, act.p, act.t, act.x, act.y)
+    other.from = from
+    other.to = to
+    other.z = act.z
+    other.high = 0.5
+    other.reach = act.reach
+    this.drop(act.p, act)
+  }
+}
+
+const two = new Float64Array(2)
+const three = new Float64Array(3)
+
+/** How fast a man's movements go against the match's clock at ``rate`` match seconds a real second:
+ * at a natural speed near real time, and never faster than a few times that, however fast the match
+ * is going. */
+export function tempo(rate: number): number {
+  return rate <= 0 ? 1 : Math.min(1, (1.6 + 0.12 * rate) / rate)
+}

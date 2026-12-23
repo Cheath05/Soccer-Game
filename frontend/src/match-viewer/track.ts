@@ -1,0 +1,192 @@
+// What the picture has of the match: the engine's frames and what the players did, and how to read
+// any moment between them. At high speed the server thins the frames out; what players did says where
+// the ball was kicked and where it was met, so it still goes from boot to boot.
+
+import type { Snapshot } from './draw'
+import type { Action } from './protocol'
+
+const TICK = 0.1 // the engine's step (match seconds): the ball reaches a man in the step after the action
+
+/** The frames and actions to hand, oldest first. */
+export class Tape {
+  frames: Snapshot[] = []
+  actions: Action[] = []
+  /** How many actions have been let go of, so a reader can keep its place. */
+  gone = 0
+  /** Goes up when the picture starts again somewhere else. */
+  cut = 0
+
+  add(frames: Snapshot[], actions: Action[]) {
+    for (const f of frames) this.frames.push(f)
+    for (const a of actions) this.actions.push(a)
+  }
+
+  /** Start again from here (a highlight, a jump). */
+  restart(frames: Snapshot[], actions: Action[]) {
+    this.gone += this.actions.length
+    this.cut++
+    this.frames = frames
+    this.actions = actions
+  }
+
+  /** Let go of what's older than ``t``. */
+  forget(t: number) {
+    let n = 0
+    while (n < this.frames.length - 2 && this.frames[n + 1].t < t) n++
+    if (n) this.frames.splice(0, n)
+    n = 0
+    while (n < this.actions.length && this.actions[n].t < t) n++
+    if (n) this.actions.splice(0, n)
+    this.gone += n
+  }
+}
+
+/** When the ball is met or leaves in action ``a``: a kick at its own time, the rest a step later. */
+export function contact(a: Action): number {
+  return a.k === 'pass' || a.k === 'taken' || a.k === 'duel' || (a.k === 'shot' && !a.header) ? a.t : a.t + TICK
+}
+
+/** Whether the ball is where action ``a`` happened, at its ``contact``. */
+function onBall(a: Action): boolean {
+  switch (a.k) {
+    case 'pass':
+    case 'receive':
+    case 'touch':
+    case 'header':
+    case 'claim':
+    case 'shot':
+    case 'save':
+    case 'block':
+      return true
+    default:
+      return false
+  }
+}
+
+const height = (a: Action) => (a.k === 'save' ? a.z : 0)
+
+export class Track {
+  readonly tape: Tape
+  private at = 0 // the frame last found: the next one asked for is nearly always close by
+
+  constructor(tape: Tape) {
+    this.tape = tape
+  }
+
+  /** The last frame at or before ``t`` (the first, if there's none). */
+  index(t: number): number {
+    const f = this.tape.frames
+    let k = this.at
+    if (k >= f.length) k = f.length - 1
+    if (k < 0) k = 0
+    if (f.length > k + 24 && f[k + 24].t < t) {
+      let hi = f.length - 1
+      while (k < hi) {
+        const mid = (k + hi + 1) >> 1
+        if (f[mid].t <= t) k = mid
+        else hi = mid - 1
+      }
+    }
+    while (k > 0 && f[k].t > t) k--
+    while (k < f.length - 1 && f[k + 1].t <= t) k++
+    this.at = k
+    return k
+  }
+
+  /** The newest match time there is. */
+  get newest(): number {
+    const f = this.tape.frames
+    return f.length ? f[f.length - 1].t : 0
+  }
+
+  /** Where the ball is at ``t``, into ``out`` (x, y, z). */
+  ball(t: number, out: Float64Array) {
+    const f = this.tape.frames
+    const k = this.index(t)
+    const a = f[k]
+    const b = f[Math.min(k + 1, f.length - 1)]
+    let t0 = a.t
+    let x0 = a.ball[0]
+    let y0 = a.ball[1]
+    let z0 = a.ball[2]
+    let t1 = b.t
+    let x1 = b.ball[0]
+    let y1 = b.ball[1]
+    let z1 = b.ball[2]
+    if (b.t - a.t > TICK * 1.1) {
+      const list = this.tape.actions
+      for (let i = this.since(a.t - TICK); i < list.length && list[i].t < b.t; i++) {
+        const act = list[i]
+        if (!onBall(act)) continue
+        const when = contact(act)
+        if (when > t0 && when <= t) {
+          t0 = when
+          x0 = act.x
+          y0 = act.y
+          z0 = height(act)
+        } else if (when > t && when < t1) {
+          t1 = when
+          x1 = act.x
+          y1 = act.y
+          z1 = height(act)
+        }
+      }
+    }
+    const s = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 1
+    out[0] = x0 + (x1 - x0) * s
+    out[1] = y0 + (y1 - y0) * s
+    out[2] = z0 + (z1 - z0) * s
+  }
+
+  /** The first action at or after ``t``. */
+  since(t: number): number {
+    const list = this.tape.actions
+    let lo = 0
+    let hi = list.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (list[mid].t < t) lo = mid + 1
+      else hi = mid
+    }
+    return lo
+  }
+
+  /** Who has the ball at ``t`` (-1: nobody, it's on its way). */
+  owner(t: number): number {
+    const f = this.tape.frames
+    const k = this.index(t)
+    const a = f[k]
+    const b = f[Math.min(k + 1, f.length - 1)]
+    if (a.owner === b.owner) return a.owner
+    if (b.t - a.t <= TICK * 1.1) return t <= a.t + 1e-3 ? a.owner : -1
+    let has = a.owner
+    const list = this.tape.actions
+    for (let i = this.since(a.t - TICK); i < list.length && list[i].t < b.t; i++) {
+      const act = list[i]
+      if (!onBall(act) || contact(act) > t) continue
+      if (act.k === 'pass' || act.k === 'shot') has = -1
+      else if (act.k === 'receive' || act.k === 'claim') has = act.p
+    }
+    return has
+  }
+
+  /** Where player ``i`` is at ``t``, into ``out`` (x, y). He's put straight there after a jump (a
+   * restart, a substitution) instead of sliding across the pitch. */
+  man(i: number, t: number, out: Float64Array) {
+    const f = this.tape.frames
+    const k = this.index(t)
+    const a = f[k]
+    const b = f[Math.min(k + 1, f.length - 1)]
+    const span = b.t - a.t
+    const s = span > 0 ? Math.min(1, Math.max(0, (t - a.t) / span)) : 1
+    const x0 = a.players[i * 2]
+    const y0 = a.players[i * 2 + 1]
+    const x1 = b.players[i * 2]
+    const y1 = b.players[i * 2 + 1]
+    // nobody runs faster than about 10 metres a second
+    const far = Math.max(3, span * 11)
+    const jump = Math.abs(x1 - x0) > far || Math.abs(y1 - y0) > far
+    out[0] = jump ? x1 : x0 + (x1 - x0) * s
+    out[1] = jump ? y1 : y0 + (y1 - y0) * s
+  }
+}

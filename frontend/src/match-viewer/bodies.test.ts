@@ -1,0 +1,229 @@
+import { describe, expect, it } from 'vitest'
+
+import { Cast, MEN, PLAYERS, TALL, wrap, type Scene } from './bodies'
+import type { PlayerInfo, Snapshot } from './draw'
+import type { Action, Kit } from './protocol'
+import { J } from './rig/skeleton'
+import { Tape } from './track'
+
+const KIT = (shirt: string): Kit => ({ pattern: 'plain', shirt, second: '#ffffff', shorts: '#ffffff', socks: shirt, number: '#ffffff', keeper: { shirt: '#c8e645', number: '#111111' } })
+const LINEUP: PlayerInfo[] = Array.from({ length: 22 }, (_, i) => ({ index: i, team: i < 11 ? 0 : 1, name: `P${i}`, number: (i % 11) + 1, position: i % 11 === 0 ? 'GK' : 'CM', player_id: 500 + i * 7, active: true, stamina: 1 }))
+const SIZE = 1.3
+
+// Home attack the goal at x = 105. Number 7 passes to 9 at 5.0, who takes it down at 6.1, shoots at 8.0;
+// the keeper (11) gets to it at 8.9. Number 3 runs, number 14 backs off, everyone else stands.
+const BASE = (i: number): [number, number] => {
+  const side = i < 11 ? 0 : 1
+  const n = i % 11
+  if (n === 0) return side ? [102, 34] : [3, 34]
+  const x = 14 + Math.floor((n - 1) / 4) * 18
+  const y = 10 + ((n - 1) % 4) * 16
+  return side ? [105 - x, y] : [x, y]
+}
+const SEVEN: [number, number] = [60, 30]
+const NINE: [number, number] = [84, 36]
+const SAVE: [number, number, number] = [103, 37.2, 1.1]
+
+function match(): Tape {
+  const frames: Snapshot[] = []
+  for (let k = 0; k <= 160; k++) {
+    const t = k / 10
+    const players = new Float32Array(44)
+    for (let i = 0; i < 22; i++) {
+      let [x, y] = BASE(i)
+      if (i === 7) [x, y] = SEVEN
+      if (i === 9) [x, y] = NINE
+      if (i === 3) x = 20 + Math.min(t, 10) * 6
+      if (i === 14) [x, y] = [70 + Math.max(0, t - 9) * 1.6, 33] // away from the ball he's watching
+      players[i * 2] = x
+      players[i * 2 + 1] = y
+    }
+    let ball: [number, number, number]
+    let owner = -1
+    if (t <= 5) {
+      ball = [SEVEN[0] + 0.5, SEVEN[1], 0]
+      owner = 7
+    } else if (t < 6.1) {
+      const u = (t - 5) / 1.1
+      ball = [SEVEN[0] + 0.5 + (NINE[0] - SEVEN[0] - 0.5) * u, SEVEN[1] + (NINE[1] - SEVEN[1]) * u, 0]
+    } else if (t <= 8) {
+      ball = [NINE[0] + 0.5, NINE[1], 0]
+      owner = 9
+    } else if (t < 8.85) {
+      const u = (t - 8) / 0.9
+      ball = [NINE[0] + 0.5 + (SAVE[0] - NINE[0] - 0.5) * u, NINE[1] + (SAVE[1] - NINE[1]) * u, SAVE[2] * u]
+    } else {
+      ball = [SAVE[0], SAVE[1], 0]
+      owner = 11
+    }
+    frames.push({ t, ball, owner, players })
+  }
+  const actions: Action[] = [
+    { t: 5, k: 'pass', p: 7, x: SEVEN[0] + 0.5, y: SEVEN[1], to: 9, kind: 'pass', lofted: false, restart: null },
+    { t: 6, k: 'receive', p: 9, x: NINE[0], y: NINE[1], won: null },
+    { t: 8, k: 'shot', p: 9, x: NINE[0] + 0.5, y: NINE[1], header: false, penalty: false, free_kick: false, outcome: 'saved', aim: [37.4, 1.1], xg: 0.2 },
+    { t: 8.8, k: 'save', p: 11, x: SAVE[0], y: SAVE[1], how: 'catch', z: SAVE[2] },
+  ]
+  const tape = new Tape()
+  tape.add(frames, actions)
+  return tape
+}
+
+/** Play it at ``rate``, calling ``see`` after every picture. */
+function play(rate: number, see: (cast: Cast, t: number, dt: number) => void, to = 13) {
+  const cast = new Cast(match())
+  cast.dress(LINEUP, [KIT('#111188'), KIT('#c01020')])
+  const dt = 1 / 60
+  let fresh = true
+  for (let pt = 1; pt < to; pt += rate * dt) {
+    const s: Scene = { pt, dm: fresh ? 0 : rate * dt, dt, rate, still: false, held: 0, size: SIZE, fresh, goal: null, holding: false }
+    cast.step(s)
+    fresh = false
+    see(cast, pt, dt)
+  }
+}
+
+/** Joint ``j`` of man ``i`` on the pitch: x, y and height. */
+function joint(cast: Cast, i: number, j: number): [number, number, number] {
+  const man = cast.men[i]
+  const [f, s, h] = [0, 1, 2].map((k) => man.bones.at[j * 3 + k] * SIZE)
+  const [c, n] = [Math.cos(man.face), Math.sin(man.face)]
+  return [man.x + c * f - n * s, man.y + n * f + c * s, h]
+}
+
+const gap = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1])
+
+describe('the men on the pitch', () => {
+  it('nobody on his feet ever freezes', () => {
+    const last: string[] = []
+    const still = new Float64Array(MEN)
+    let worst = 0
+    play(2, (cast, _t, dt) => {
+      for (let i = 0; i < MEN; i++) {
+        const now = Array.from(cast.men[i].bones.at, (v) => v.toFixed(4)).join()
+        still[i] = now === last[i] ? still[i] + dt : 0
+        last[i] = now
+        worst = Math.max(worst, still[i])
+      }
+    })
+    expect(worst).toBeLessThan(0.2)
+  })
+
+  it('has the ball at the kicker’s boot as he kicks it, and he faces about where it goes', () => {
+    let near = Infinity
+    play(2, (cast, t) => {
+      if (Math.abs(t - 5) > 0.04) return
+      const man = cast.men[7]
+      const toe = joint(cast, 7, man.look.left ? J.toeL : J.toeR)
+      near = Math.min(near, gap(toe, [cast.ball.x, cast.ball.y]))
+      expect(Math.abs(wrap(Math.atan2(NINE[1] - SEVEN[1], NINE[0] - SEVEN[0]) - man.face))).toBeLessThan(0.65)
+    })
+    expect(near).toBeLessThan(0.35)
+  })
+
+  it('the ball stays with the man who has it, and never jumps', () => {
+    let last: [number, number] | null = null
+    let widest = 0
+    play(2, (cast, t) => {
+      const { ball } = cast
+      if (t > 6.4 && t < 7.8) expect(gap([ball.x, ball.y], [cast.men[9].x, cast.men[9].y])).toBeLessThan(1.4)
+      if (last) widest = Math.max(widest, gap(last, [ball.x, ball.y]))
+      last = [ball.x, ball.y]
+    })
+    expect(widest).toBeLessThan(2) // a hard shot covers about a metre a picture at this rate
+  })
+
+  it('the keeper dives to the side the ball goes, gets his hands to it and has it after', () => {
+    let hands = Infinity
+    let over = 0
+    play(1.8, (cast, t) => {
+      const man = cast.men[11]
+      if (Math.abs(t - 8.9) < 0.04) {
+        const l = joint(cast, 11, J.handL)
+        const r = joint(cast, 11, J.handR)
+        hands = Math.min(hands, gap([(l[0] + r[0]) / 2, (l[1] + r[1]) / 2], [cast.ball.x, cast.ball.y]))
+        expect(Math.abs((l[2] + r[2]) / 2 / TALL - cast.ball.z)).toBeLessThan(0.75)
+        over = joint(cast, 11, J.head)[1] - joint(cast, 11, J.ankleL)[1]
+      }
+      if (t > 9.6 && t < 10) {
+        expect(cast.ball.man).toBe(11)
+        expect(cast.ball.hands).toBe(true)
+        expect(man.prop).toBe('ball')
+      }
+    })
+    expect(hands).toBeLessThan(0.7)
+    expect(over).toBeGreaterThan(0.5) // stretched toward +y, where the ball is
+  })
+
+  it('a man running faces the way he goes; one giving ground keeps the ball in front of him', () => {
+    play(2, (cast, t) => {
+      if (t > 3 && t < 9) expect(Math.abs(cast.men[3].face)).toBeLessThan(0.35)
+      if (t > 11 && t < 12.5) {
+        const man = cast.men[14]
+        const ball = Math.atan2(cast.ball.y - man.y, cast.ball.x - man.x)
+        expect(Math.abs(wrap(ball - man.face))).toBeLessThan(1)
+      }
+    })
+  })
+
+  it('turning takes time', () => {
+    const last = new Float64Array(MEN)
+    let first = true
+    play(2, (cast, t, dt) => {
+      for (let i = 0; i < PLAYERS; i++) {
+        const man = cast.men[i]
+        if (!first && !man.act) expect(Math.abs(wrap(man.face - last[i])) / dt, `${i} at ${t}`).toBeLessThan(9.5)
+        last[i] = man.face
+      }
+      first = false
+    })
+  })
+
+  it('a running man’s planted foot stays put on the grass', () => {
+    // measured on the foot that's down, against the ground he covers
+    let slid = 0
+    let ran = 0
+    let before: { foot: number; at: [number, number, number]; x: number } | null = null
+    play(1.5, (cast, t) => {
+      if (t < 3 || t > 9) return
+      const l = joint(cast, 3, J.ankleL)
+      const r = joint(cast, 3, J.ankleR)
+      const foot = l[2] < r[2] ? J.ankleL : J.ankleR
+      const now = foot === J.ankleL ? l : r
+      const { x } = cast.men[3]
+      if (before && before.foot === foot && now[2] < 0.13 && before.at[2] < 0.13) {
+        slid += Math.abs(now[0] - before.at[0])
+        ran += x - before.x
+      }
+      before = { foot, at: now, x }
+    })
+    expect(ran).toBeGreaterThan(3)
+    expect(slid / ran).toBeLessThan(0.4)
+  })
+
+  it('is all numbers at any speed, and legs never blur', () => {
+    for (const rate of [0.5, 3, 9, 20, 72]) {
+      const was = new Float64Array(MEN)
+      let first = true
+      play(rate, (cast, _t, dt) => {
+        for (let i = 0; i < MEN; i++) {
+          const man = cast.men[i]
+          expect(man.bones.at.every(Number.isFinite) && Number.isFinite(man.x + man.y + man.face)).toBe(true)
+          if (!first) expect((man.phase - was[i]) / (Math.PI * 2) / dt).toBeLessThan(2.7)
+          was[i] = man.phase
+        }
+        first = false
+      })
+    }
+  })
+
+  it('has a referee on the pitch and an assistant on each touchline', () => {
+    play(3, (cast, t) => {
+      if (t < 4) return
+      const [ref, far, near] = [22, 23, 24].map((i) => cast.men[i])
+      expect(ref.x > 0 && ref.x < 105 && ref.y > 0 && ref.y < 68).toBe(true)
+      expect(far.y).toBeLessThan(0)
+      expect(near.y).toBeGreaterThan(68)
+    })
+  })
+})

@@ -13,6 +13,7 @@ export class Officials {
   private wantY = 40
   /** Showing a card, or blowing up: he goes to the man, for so many real seconds. */
   private busy = 0
+  private card = 0 // seconds until the card comes out
   private bx = 0
   private by = 0
 
@@ -28,9 +29,10 @@ export class Officials {
         break
       case 'yellow':
       case 'red':
+        // the whistle first, then out with the card
         cast.card(ref, c.kind === 'red' ? '#e0262c' : '#f7d417')
-        ref.sign(7, 2)
-        this.go(cast.men[c.p]?.x ?? c.x, cast.men[c.p]?.y ?? c.y, 2.1)
+        this.card = 0.75
+        this.go(cast.men[c.p]?.x ?? c.x, cast.men[c.p]?.y ?? c.y, 2.9)
         break
       case 'offside':
         ref.sign(6, 1)
@@ -56,6 +58,7 @@ export class Officials {
     // --- the referee: behind play and to one side of it, out of its way
     const ref = men[REFEREE]
     this.busy = Math.max(0, this.busy - s.dt)
+    if (this.card > 0 && (this.card -= s.dt) <= 0) ref.sign(7, 2)
     const on = cast.right === (ball.man >= 0 ? (ball.man < 11 ? 0 : 1) : cast.right) ? 1 : -1
     let tx = ball.x - on * 7
     let ty = ball.y + (ball.y > 36 ? -9 : 8.5)

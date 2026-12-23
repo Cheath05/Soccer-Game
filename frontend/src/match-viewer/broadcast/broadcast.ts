@@ -73,12 +73,37 @@ export class Broadcast {
     this.dpr = dpr
   }
 
-  /** Move the camera on. */
-  step(cast: Cast, dt: number, rate: number, fresh: boolean, look: Look) {
-    const { ball } = cast
+  /** Shake the picture: 1 for a goal. */
+  shake(amount: number) {
+    this.quake = Math.max(this.quake, amount)
+  }
+
+  /** Where a place on the pitch is in the picture (fx.ts Place). */
+  readonly place = (x: number, y: number, z: number, out: Float64Array) => {
+    const k = this.cam.k(y, z)
+    out[0] = this.cam.sx(x, k)
+    out[1] = this.cam.sy(y, z, k)
+    out[2] = k * this.size
+  }
+
+  /** Move the camera on. ``rate``: match seconds a real second; ``held``: the match is stopped on a
+   * goal, so it comes in on the men celebrating. */
+  step(cast: Cast, dt: number, rate: number, held: boolean, fresh: boolean, look: Look) {
+    const { ball, party } = cast
+    this.quake *= Math.exp(-dt * 4.2)
+    this.t += dt
+    const most = look.calm || this.quake < 0.02 ? 0 : this.quake * (3.5 + this.cam.w / 240)
+    this.cam.shakeX = Math.sin(this.t * 53) * most
+    this.cam.shakeY = Math.cos(this.t * 61) * most * 0.7
     const end = Math.min(ball.x, PITCH_LENGTH - ball.x)
     const near = clamp((26 - end) / 12, 0, 1) * clamp(1 - Math.abs(ball.y - 34) / 34 + 0.35, 0, 1)
-    this.cam.step(dt, rate, ball.x, ball.y, this.vx(cast, dt), this.vy(cast, dt), near, fresh, look.calm)
+    const vx = this.vx(cast, dt)
+    const vy = this.vy(cast, dt)
+    const star = held && party.u > 0.75 && party.star >= 0 ? cast.men[party.star] : null
+    if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, 0, 0, 1, fresh, look.calm)
+    else this.cam.step(dt, held ? 1.5 : rate, ball.x, ball.y, vx, vy, near, fresh, look.calm)
+    // out of the way of a goal's words
+    this.radar.step(dt, this.cam, look.radar && !held)
     this.size = clamp(1.3 + (16 - this.cam.zoom) * 0.055, 1.3, 1.95)
     this.starFor -= dt
     if (ball.man >= 0) {
@@ -90,6 +115,8 @@ export class Broadcast {
     this.bench?.step(dt, cast)
   }
 
+  private quake = 0
+  private t = 0
   private bx = 0
   private by = 0
   private sx = 0
@@ -165,7 +192,7 @@ export class Broadcast {
     while (next <= MEN) this.one(ctx, cast, order[next++], dpr)
     if (stadium) for (const x of CORNERS) stadium.flag(ctx, cam, x, PITCH_WIDTH)
     this.names(ctx, cast, look)
-    if (look.radar) this.radar.draw(ctx, cam, cast, look.selected, dpr)
+    this.radar.draw(ctx, cam, cast, look.selected, dpr)
   }
 
   private one(ctx: CanvasRenderingContext2D, cast: Cast, i: number, dpr: number) {

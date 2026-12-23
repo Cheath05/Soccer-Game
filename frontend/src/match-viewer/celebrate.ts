@@ -28,6 +28,11 @@ export class Party {
     return this.u >= 0
   }
 
+  /** The man they're all after, or -1. */
+  get star(): number {
+    return this.u >= 0 ? this.hero : -1
+  }
+
   /** The ball's in the net: ``team`` has scored, through ``scorer`` (-1, or the other side's man, for
    * an own goal), at the goal on x = ``line``. */
   begin(cast: Cast, t: number, team: number, scorer: number, line: number) {

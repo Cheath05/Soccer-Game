@@ -1,5 +1,5 @@
-// The radar: the whole pitch, small, in a corner of the picture. With the camera close, it's how a
-// manager still sees the shape of both sides.
+// The radar: the whole pitch, small, in the bottom corner away from the play. With the camera close,
+// it's how a manager still sees the shape of both sides.
 
 import type { Cast } from '../bodies'
 import { PLAYERS } from '../bodies'
@@ -13,6 +13,9 @@ export class Radar {
   private key = ''
   private w = 0
   private h = 0
+  private right = false // the corner it's in
+  private seen = 0 // how far in it is (0-1)
+  private near = true // the camera's close enough to need it
 
   /** Get it ready for a picture ``width`` across (CSS pixels). */
   private fit(width: number, dpr: number) {
@@ -55,16 +58,24 @@ export class Radar {
     ctx.stroke()
   }
 
+  /** ``wanted``: there's a reason to show it. It goes when the camera has the whole pitch in view, and
+   * changes corners (out of one, into the other) as play goes to the other end. */
+  step(dt: number, cam: Camera, wanted: boolean) {
+    const side = this.right ? cam.x > 60 : cam.x < 45
+    if (side && this.seen <= 0.02) this.right = !this.right
+    // all of it or none: half faded, it would look like a fault
+    this.near = cam.out < (this.near ? 0.9 : 0.78)
+    const want = wanted && !side && this.near ? 1 : 0
+    this.seen += Math.max(-dt * 5, Math.min(dt * 4, want - this.seen))
+  }
+
   draw(ctx: CanvasRenderingContext2D, cam: Camera, cast: Cast, selected: number | null, dpr: number) {
-    // the camera shows the whole pitch when it's wide: no need for it then
-    const show = Math.min(1, (0.72 - cam.out) * 5)
-    if (show <= 0) return
+    if (this.seen <= 0) return
     this.fit(cam.w, dpr)
-    // along the bottom: in the middle, or in the corner of a narrow picture
-    const x = cam.w < 560 ? 12 : Math.round((cam.w - this.w) / 2)
-    const y = cam.h - this.h - 12
+    const x = this.right ? cam.w - this.w - 14 : 14
+    const y = cam.h - this.h - 14
     const s = this.w / PITCH_LENGTH
-    ctx.globalAlpha = show * 0.92
+    ctx.globalAlpha = this.seen * 0.92
     ctx.drawImage(this.base, x - 5, y - 5, this.w + 10, this.h + 10)
     // what the camera sees
     ctx.save()

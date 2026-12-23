@@ -85,6 +85,13 @@ export class Tactical {
     return this.oy + (this.turned ? L - x : y) * this.scale
   }
 
+  /** The same, as fx.ts wants it. */
+  readonly place = (x: number, y: number, z: number, out: Float64Array) => {
+    out[0] = this.sx(x, y)
+    out[1] = this.sy(x, y) - z * this.scale * 0.4
+    out[2] = this.scale
+  }
+
   private pitch(): HTMLCanvasElement {
     const { w, h, dpr, scale: s, light } = this
     const canvas = document.createElement('canvas')

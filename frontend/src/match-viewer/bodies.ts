@@ -369,11 +369,11 @@ export class Cast implements Roles {
   private hear(s: Scene) {
     const { calls } = this.script
     if (s.fresh) this.heard = s.pt
-    for (let n = calls.length - 1; n >= 0 && calls[n].t > this.heard; n--) {
-      const c = calls[n]
-      if (c.t > s.pt) continue
-      this.officials.call(this, c)
-      this.react(c)
+    let n = calls.length
+    while (n > 0 && calls[n - 1].t > this.heard) n--
+    for (; n < calls.length && calls[n].t <= s.pt; n++) {
+      this.officials.call(this, calls[n])
+      this.react(calls[n])
     }
     this.heard = Math.max(this.heard, s.pt)
   }

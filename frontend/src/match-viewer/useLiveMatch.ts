@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 
+import { linedUp } from './lineup'
 import { toSnapshot } from './pitch'
 import type { Action, DebugSnapshot, Kit, LiveState } from './protocol'
 import type { Sync } from './timeline'
@@ -88,6 +89,7 @@ export function useLiveMatch(fixtureId: string): LiveMatch {
   const playhead = useRef<number | null>(null)
   const sync = useRef<Sync | null>(null)
   const clockOffset = useRef(Infinity)
+  const waiting = useRef(false) // for the first frame: the sides are only lined up
   const nextId = useRef(1)
   const [live, setLive] = useState<LiveState | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -145,6 +147,8 @@ export function useLiveMatch(fixtureId: string): LiveMatch {
       if (msg.type === 'init') {
         const state = fromInit(msg)
         const frames = (msg.frames as number[][]).map(toSnapshot)
+        waiting.current = !frames.length && state.t < 0.05
+        if (waiting.current) frames.push(linedUp(state))
         debugBuffer.current = []
         sync.current = toSync(msg, clockOffset.current)
         playhead.current = sync.current?.shown ?? (frames.length ? frames[frames.length - 1].t : null)
@@ -193,8 +197,10 @@ export function useLiveMatch(fixtureId: string): LiveMatch {
       }
       const frames = (msg.frames as number[][]).map(toSnapshot)
       const actions = (msg.actions as Action[] | undefined) ?? []
+      if (!frames.length && waiting.current && (msg.formation || msg.lineup)) tape.restart([linedUp(next)], tape.actions, next.t)
       if (!frames.length) tape.add([], actions)
       else {
+        waiting.current = false
         const last = tape.frames[tape.frames.length - 1]
         const fresh = last ? frames.filter((f) => f.t > last.t) : frames
         if (msg.highlight || (last && fresh.length && fresh[0].t - last.t > 3)) {

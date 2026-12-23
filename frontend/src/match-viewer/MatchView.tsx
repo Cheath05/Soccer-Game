@@ -5,8 +5,10 @@ import { Box } from '@mantine/core'
 import { useEffect, useRef } from 'react'
 import type { MouseEvent } from 'react'
 
+import { haptic } from './haptics'
 import { getSettings, type ViewChoice } from './settings'
 import { Show, type Match } from './show'
+import { sound, useMatchSound } from './sound'
 import { Tactical } from './tactical'
 import type { GoalView } from './timeline'
 import type { LiveMatch } from './useLiveMatch'
@@ -30,6 +32,7 @@ export default function MatchView({ match, fixture, view, debug, upright, select
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const showRef = useRef<Show | null>(null)
+  useMatchSound(match.live?.venue.size)
   const props = useRef({ view, debug, upright, selected, onGoalView, heightFor })
 
   useEffect(() => {
@@ -39,6 +42,10 @@ export default function MatchView({ match, fixture, view, debug, upright, select
   useEffect(() => {
     const show = new Show(match.tape, fixture)
     showRef.current = show
+    show.onCue = (cue, loud) => {
+      for (const s of cue.sounds) sound.play(s.sound, s.level * loud, s.late)
+      haptic(cue.haptic)
+    }
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
     let raf = 0
     let last = performance.now()
@@ -76,8 +83,9 @@ export default function MatchView({ match, fixture, view, debug, upright, select
       show.look.calm = calm.matches
       const { time } = show
       show.step(now, dt, match.sync.current, asMatch(state))
-      if (time.pt === null) return
       show.draw(ctx)
+      sound.bed(state.paused && !time.holding ? 0.14 : show.roar)
+      if (time.pt === null) return
       match.playhead.current = time.pt
 
       // for the browser tests: the match time on screen, the goal on it and how long it has been
@@ -132,6 +140,8 @@ function asMatch(state: NonNullable<LiveMatch['live']>): Match {
   scratch.lineup = state.lineup
   scratch.kits = state.kits
   scratch.venue = state.venue
-  scratch.stopped = state.paused && !state.finished && !state.atBreak
+  // before kick-off they're waiting, not stopped
+  scratch.stopped = state.paused && !state.finished && !state.atBreak && state.t > 0.05
+  scratch.mine = state.userTeam
   return scratch
 }

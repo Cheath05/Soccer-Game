@@ -1,0 +1,407 @@
+// Adapted from CFB Coach's lib/live/sound.ts.
+// The match's sound, all made in the browser with the Web Audio API (no audio files): a crowd as big as
+// the ground, murmuring and swelling as an attack builds, a cheer or a groan, the referee's whistle, the
+// thump of a kick and the net. Nothing sounds before the first tap on the page (the browser's autoplay
+// rule). In an app the audio is "ambient": it keeps to the silent switch and mixes with other music.
+
+import { useEffect } from 'react'
+
+import type { Sound } from './cues'
+import { useSettings } from './settings'
+
+const MASTER = 0.9
+const BED = 0.55 // the crowd bed's gain at level 1
+
+class SoundBoard {
+  private ctx: AudioContext | null = null
+  private master: GainNode | null = null
+  private bedGain: GainNode | null = null
+  private bedFilter: BiquadFilterNode | null = null
+  private noise: AudioBuffer | null = null
+  private claps: AudioBuffer | null = null
+  private enabled = true
+  private volume = 0.6
+  private bedLevel = 0
+  private size = 0.4 // the ground's: how many voices there are
+  private users = 0
+  private lastKick = 0
+  private lastWhistle = -10
+
+  /** On or off, and the volume (0-100). */
+  configure(enabled: boolean, volume: number) {
+    this.enabled = enabled
+    this.volume = Math.min(1, Math.max(0, volume / 100))
+    const ctx = this.ctx
+    if (!ctx || !this.master) return
+    this.master.gain.setTargetAtTime(this.gain(), ctx.currentTime, 0.05)
+    if (!enabled && ctx.state === 'running') void ctx.suspend().catch(() => undefined)
+    if (enabled && ctx.state === 'suspended' && !hidden()) void ctx.resume().catch(() => undefined)
+  }
+
+  private gain() {
+    return this.enabled ? this.volume * this.volume * MASTER : 0
+  }
+
+  /** Called from a tap: make (or wake) the audio. */
+  unlock = () => {
+    if (!this.enabled || hidden()) return
+    const Ctor = globalThis.AudioContext as typeof AudioContext | undefined
+    if (!Ctor) return
+    if (!this.ctx) {
+      try {
+        this.ctx = new Ctor()
+      } catch {
+        return
+      }
+      this.build(this.ctx)
+    }
+    const ctx = this.ctx
+    if (ctx.state !== 'running') void ctx.resume().catch(() => undefined)
+    // a silent sound inside the tap wakes the output on iOS
+    const blip = ctx.createBufferSource()
+    blip.buffer = ctx.createBuffer(1, 1, ctx.sampleRate)
+    blip.connect(ctx.destination)
+    blip.start()
+  }
+
+  private build(ctx: AudioContext) {
+    const audio = navigator as Navigator & { audioSession?: { type: string } }
+    try {
+      if (audio.audioSession) audio.audioSession.type = 'ambient' // Safari's own say in it
+    } catch {
+      // not supported
+    }
+    const squash = ctx.createDynamicsCompressor()
+    squash.threshold.value = -14
+    squash.ratio.value = 4
+    squash.connect(ctx.destination)
+    this.master = ctx.createGain()
+    this.master.gain.value = this.gain()
+    this.master.connect(squash)
+    // three seconds of noise, looped for the crowd and cut short for the hits
+    const rate = ctx.sampleRate
+    this.noise = ctx.createBuffer(1, rate * 3, rate)
+    const data = this.noise.getChannelData(0)
+    let brown = 0
+    for (let i = 0; i < data.length; i++) {
+      // between white and brown: a crowd's roar rather than a hiss
+      const white = Math.random() * 2 - 1
+      brown = (brown + 0.02 * white) / 1.02
+      data[i] = white * 0.45 + brown * 3.2
+    }
+    // a crowd's clapping: short bursts at random
+    this.claps = ctx.createBuffer(1, Math.round(rate * 2.6), rate)
+    const clap = this.claps.getChannelData(0)
+    for (let n = 0; n < 160; n++) {
+      const at = Math.floor(Math.random() * (clap.length - rate * 0.05))
+      const size = 0.3 + Math.random() * 0.7
+      const fade = Math.max(0, 1 - at / clap.length) ** 0.6
+      for (let i = 0; i < rate * 0.04; i++) clap[at + i] += (Math.random() * 2 - 1) * size * fade * Math.exp(-i / (rate * 0.006))
+    }
+    // the crowd: the noise through a voice-like band, murmuring slowly
+    const bed = ctx.createBufferSource()
+    bed.buffer = this.noise
+    bed.loop = true
+    this.bedFilter = ctx.createBiquadFilter()
+    this.bedFilter.type = 'bandpass'
+    this.bedFilter.frequency.value = 650
+    this.bedFilter.Q.value = 0.7
+    const soft = ctx.createBiquadFilter()
+    soft.type = 'lowpass'
+    soft.frequency.value = 2400
+    const murmur = ctx.createGain()
+    const lfo = ctx.createOscillator()
+    lfo.frequency.value = 0.23
+    const depth = ctx.createGain()
+    depth.gain.value = 0.25
+    lfo.connect(depth).connect(murmur.gain)
+    this.bedGain = ctx.createGain()
+    this.bedGain.gain.value = 0
+    bed.connect(this.bedFilter).connect(soft).connect(murmur).connect(this.bedGain).connect(this.master)
+    bed.start()
+    lfo.start()
+    this.bedGain.gain.setTargetAtTime(this.bedLevel * BED * this.crowd(), ctx.currentTime, 1.2)
+  }
+
+  /** A full ground is louder than a few people round a rail. */
+  private crowd(): number {
+    return 0.3 + 0.7 * Math.sqrt(this.size)
+  }
+
+  /** The ground's size (0-1). */
+  ground(size: number) {
+    this.size = size
+  }
+
+  /** The volume as it now is, heard (from the tap that set it). */
+  preview(enabled: boolean, volume: number) {
+    this.configure(enabled, volume)
+    this.unlock()
+    const ctx = this.ctx
+    if (!ctx || !enabled) return
+    void ctx
+      .resume()
+      .then(() => this.play('whistle', 1))
+      .catch(() => undefined)
+  }
+
+  /** How worked up the crowd is (0-1), easing there: louder, and brighter. */
+  bed(level: number) {
+    if (Math.abs(level - this.bedLevel) < 0.03) return
+    const slow = level < this.bedLevel ? 1.1 : 0.45
+    this.bedLevel = level
+    const ctx = this.ctx
+    if (!ctx || !this.bedGain || !this.bedFilter) return
+    this.bedGain.gain.setTargetAtTime(level * BED * this.crowd(), ctx.currentTime, slow)
+    this.bedFilter.frequency.setTargetAtTime(560 + 620 * level, ctx.currentTime, slow)
+  }
+
+  /** ``late`` seconds from now. */
+  play(sound: Sound, level: number, late = 0) {
+    const ctx = this.ctx
+    if (!ctx || !this.master || ctx.state !== 'running' || !this.enabled) return
+    const v = Math.min(1, Math.max(0, level))
+    const t = ctx.currentTime + late
+    switch (sound) {
+      case 'kick':
+        if (t - this.lastKick < 0.07) return
+        this.lastKick = t
+        return this.kick(ctx, t, v)
+      case 'thud':
+        return this.thud(ctx, t, v)
+      case 'net':
+        return this.net(ctx, t, v)
+      case 'whistle':
+        if (t - this.lastWhistle < 0.8) return
+        this.lastWhistle = t
+        return this.whistle(ctx, t, v, 0.42)
+      case 'long':
+        // the end of the half: two short and a long
+        this.whistle(ctx, t, v, 0.3)
+        this.whistle(ctx, t + 0.45, v, 0.3)
+        return this.whistle(ctx, t + 0.9, v, 1.1)
+      case 'cheer':
+        return this.cheer(ctx, t, v)
+      case 'groan':
+        return this.groan(ctx, t, v, 1.5)
+      case 'ooh':
+        return this.ooh(ctx, t, v)
+      case 'clap':
+        return this.clap(ctx, t, v)
+    }
+  }
+
+  /** The crowd rising to ``peak`` for ``hold`` seconds, brighter (``bright`` Hz), then back. */
+  private swell(t: number, peak: number, hold: number, bright: number) {
+    if (!this.bedGain || !this.bedFilter) return
+    const g = this.bedGain.gain
+    g.cancelScheduledValues(t)
+    g.setTargetAtTime(Math.max(this.bedLevel, peak) * BED * this.crowd(), t, 0.18)
+    g.setTargetAtTime(this.bedLevel * BED * this.crowd(), t + hold, 1.1)
+    const f = this.bedFilter.frequency
+    f.cancelScheduledValues(t)
+    f.setTargetAtTime(bright, t, 0.2)
+    f.setTargetAtTime(650, t + hold, 1.2)
+  }
+
+  /** Boot on ball: a round thump with a slap on top. */
+  private kick(ctx: AudioContext, t: number, level: number) {
+    const body = ctx.createOscillator()
+    body.type = 'sine'
+    body.frequency.setValueAtTime(150 + 60 * level, t)
+    body.frequency.exponentialRampToValueAtTime(70, t + 0.09)
+    const g = envelope(ctx, t, 0.004, 0.13, 0.55 * level)
+    body.connect(g).connect(this.master!)
+    body.start(t)
+    body.stop(t + 0.16)
+    this.burst(ctx, t, 'bandpass', 1500 + 900 * level, 1.1, 0.035, 0.22 * level)
+  }
+
+  /** Two men, or a man and the ball, or a man and the ground. */
+  private thud(ctx: AudioContext, t: number, level: number) {
+    const body = ctx.createOscillator()
+    body.type = 'sine'
+    body.frequency.setValueAtTime(110, t)
+    body.frequency.exponentialRampToValueAtTime(46, t + 0.16)
+    const g = envelope(ctx, t, 0.006, 0.22, 0.6 * level)
+    body.connect(g).connect(this.master!)
+    body.start(t)
+    body.stop(t + 0.26)
+    this.burst(ctx, t, 'lowpass', 700, 0.7, 0.09, 0.4 * level)
+  }
+
+  /** The ball into the net: a swish. */
+  private net(ctx: AudioContext, t: number, level: number) {
+    this.burst(ctx, t, 'bandpass', 3400, 0.8, 0.26, 0.24 * level)
+    this.burst(ctx, t + 0.05, 'bandpass', 2100, 0.9, 0.34, 0.16 * level)
+  }
+
+  /** Noise through a filter, shaped by a quick envelope. */
+  private burst(ctx: AudioContext, t: number, type: BiquadFilterType, freq: number, q: number, length: number, peak: number) {
+    const src = ctx.createBufferSource()
+    src.buffer = this.noise
+    const filter = ctx.createBiquadFilter()
+    filter.type = type
+    filter.frequency.value = freq
+    filter.Q.value = q
+    const g = envelope(ctx, t, 0.003, length, peak)
+    src.connect(filter).connect(g).connect(this.master!)
+    src.start(t, Math.random() * 1.5, length + 0.05)
+  }
+
+  /** The referee's whistle: a high note trilled by the pea inside it. */
+  private whistle(ctx: AudioContext, t: number, level: number, len: number) {
+    const tone = ctx.createOscillator()
+    tone.type = 'triangle'
+    tone.frequency.value = 2950
+    const trill = ctx.createOscillator()
+    trill.frequency.value = 31
+    const fm = ctx.createGain()
+    fm.gain.value = 110
+    trill.connect(fm).connect(tone.frequency)
+    const am = ctx.createGain()
+    am.gain.value = 0.7
+    const depth = ctx.createGain()
+    depth.gain.value = 0.3
+    trill.connect(depth).connect(am.gain)
+    const band = ctx.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = 3000
+    band.Q.value = 3
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(0.18 * level + 0.0002, t + 0.025)
+    g.gain.setValueAtTime(0.18 * level + 0.0002, t + len - 0.08)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len)
+    tone.connect(am).connect(band).connect(g).connect(this.master!)
+    tone.start(t)
+    trill.start(t)
+    tone.stop(t + len + 0.02)
+    trill.stop(t + len + 0.02)
+  }
+
+  private clap(ctx: AudioContext, t: number, level: number) {
+    if (!this.claps) return
+    const src = ctx.createBufferSource()
+    src.buffer = this.claps
+    const high = ctx.createBiquadFilter()
+    high.type = 'highpass'
+    high.frequency.value = 900
+    const g = ctx.createGain()
+    g.gain.value = 0.4 * level * this.crowd()
+    src.connect(high).connect(g).connect(this.master!)
+    src.start(t)
+  }
+
+  /** The crowd on its feet: the roar, clapping, and a few whoops. */
+  private cheer(ctx: AudioContext, t: number, level: number) {
+    this.swell(t, 0.5 + level * 0.5, 1 + level * 2.6, 1300)
+    if (level >= 0.4) this.clap(ctx, t + 0.15, level * 0.9)
+    const whoops = level >= 0.9 ? 5 : level >= 0.6 ? 2 : 0
+    for (let i = 0; i < whoops; i++) {
+      const at = t + 0.1 + Math.random() * 0.7
+      const pitch = 480 + Math.random() * 300
+      const v = ctx.createOscillator()
+      v.type = 'sawtooth'
+      v.frequency.setValueAtTime(pitch, at)
+      v.frequency.linearRampToValueAtTime(pitch * 1.35, at + 0.35)
+      v.frequency.linearRampToValueAtTime(pitch * 1.1, at + 0.9)
+      const band = ctx.createBiquadFilter()
+      band.type = 'bandpass'
+      band.frequency.value = 1000
+      band.Q.value = 2.5
+      const g = envelope(ctx, at, 0.12, 0.95, 0.035 * level)
+      v.connect(band).connect(g).connect(this.master!)
+      v.start(at)
+      v.stop(at + 1.1)
+    }
+  }
+
+  /** So close: up, then away. */
+  private ooh(ctx: AudioContext, t: number, level: number) {
+    this.swell(t, 0.4 + level * 0.45, 0.45, 980)
+    this.groan(ctx, t + 0.12, level * 0.6, 1)
+  }
+
+  /** The crowd's "ohhh": a falling murmur and a few low voices sliding down. */
+  private groan(ctx: AudioContext, t: number, level: number, long: number) {
+    const loud = level * this.crowd()
+    const src = ctx.createBufferSource()
+    src.buffer = this.noise
+    const band = ctx.createBiquadFilter()
+    band.type = 'bandpass'
+    band.Q.value = 3
+    band.frequency.setValueAtTime(560, t)
+    band.frequency.exponentialRampToValueAtTime(240, t + long)
+    const g = envelope(ctx, t, 0.25, long * 1.2, 0.9 * loud)
+    src.connect(band).connect(g).connect(this.master!)
+    src.start(t, Math.random() * 0.8, long * 1.3)
+    const low = ctx.createBiquadFilter()
+    low.type = 'lowpass'
+    low.frequency.value = 700
+    low.connect(this.master!)
+    for (let i = 0; i < 4; i++) {
+      const pitch = 165 + Math.random() * 80
+      const v = ctx.createOscillator()
+      v.type = 'sawtooth'
+      v.frequency.setValueAtTime(pitch, t)
+      v.frequency.exponentialRampToValueAtTime(pitch * 0.72, t + long)
+      const vg = envelope(ctx, t + Math.random() * 0.1, 0.3, long, 0.03 * loud)
+      v.connect(vg).connect(low)
+      v.start(t)
+      v.stop(t + long * 1.2 + 0.2)
+    }
+  }
+
+  /** The page is open: listen for the first tap (and every tap, to wake the audio after iOS stops
+   * it), and go quiet while the page is hidden. Returns the undo. */
+  listen(): () => void {
+    this.users++
+    const events = ['pointerdown', 'touchend', 'keydown'] as const
+    for (const e of events) document.addEventListener(e, this.unlock, { capture: true, passive: true })
+    const visible = () => {
+      const ctx = this.ctx
+      if (!ctx) return
+      if (hidden()) void ctx.suspend().catch(() => undefined)
+      else if (this.enabled) void ctx.resume().catch(() => undefined)
+    }
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      for (const e of events) document.removeEventListener(e, this.unlock, { capture: true })
+      document.removeEventListener('visibilitychange', visible)
+      this.users--
+      if (this.users === 0) this.quiet()
+    }
+  }
+
+  /** Leaving the match: the crowd fades and the audio sleeps. */
+  private quiet() {
+    this.bed(0)
+    const ctx = this.ctx
+    if (ctx) window.setTimeout(() => this.users === 0 && void ctx.suspend().catch(() => undefined), 1500)
+  }
+}
+
+function hidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden'
+}
+
+/** A gain that rises to ``peak`` in ``attack`` seconds and dies away by ``length``. */
+function envelope(ctx: AudioContext, t: number, attack: number, length: number, peak: number): GainNode {
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(length, attack + 0.02))
+  return g
+}
+
+/** The one sound board (one page, one match). */
+export const sound = new SoundBoard()
+
+/** The live page's sound: wakes on the first tap, follows the settings, fades out on leaving. */
+export function useMatchSound(size: number | undefined) {
+  const { sound: on, volume } = useSettings()
+  useEffect(() => sound.configure(on, volume), [on, volume])
+  useEffect(() => sound.ground(size ?? 0.4), [size])
+  useEffect(() => sound.listen(), [])
+}

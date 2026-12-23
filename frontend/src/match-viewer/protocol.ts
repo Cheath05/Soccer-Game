@@ -1,4 +1,4 @@
-// Messages of the live match WebSocket (protocol v2, see backend/src/footsim/api/live.py).
+// Messages of the live match WebSocket (protocol v3, see backend/src/footsim/api/live.py).
 
 import type { PlayerInfo } from './draw'
 
@@ -101,6 +101,60 @@ export interface Status {
   bench: BenchStatus[][]
   vacant_slots?: { id: string; position: string }[] // the user's formation slots with no player
 }
+
+// What a side wears (backend/src/footsim/match/live/kits.py). Colours are #rrggbb.
+export interface Kit {
+  pattern: string // plain | stripes | hoops | halves | sleeves | sash | band | pinstripes
+  shirt: string
+  second: string // the pattern's other colour, or the trim on a plain shirt
+  shorts: string
+  socks: string
+  number: string
+  keeper: { shirt: string; number: string }
+}
+
+export interface Venue {
+  name: string | null
+  size: number // 0 a park, 1 the biggest ground there is
+}
+
+// What players do and when (backend/src/footsim/match/live/actions.py), for drawing them. ``t`` is
+// the match time it happens, ``p`` the player's index (-1: nobody), (x, y) the place.
+interface Did {
+  t: number
+  p: number
+  x: number
+  y: number
+}
+export type Action = Did &
+  (
+    | { k: 'pass'; to: number; kind: string; lofted: boolean; restart: string | null }
+    | { k: 'receive'; won: string | null }
+    | { k: 'touch' }
+    | { k: 'header'; o: number | null; won: string }
+    | { k: 'claim' }
+    | { k: 'clear'; headed: boolean }
+    | { k: 'duel'; o: number; outcome: 'won' | 'beaten' | 'foul'; slide: boolean }
+    | { k: 'foul'; o: number; card: 'none' | 'yellow' | 'second_yellow' | 'red'; penalty: boolean }
+    | {
+        k: 'shot'
+        header: boolean
+        penalty: boolean
+        free_kick: boolean
+        outcome: 'goal' | 'saved' | 'off' | 'blocked'
+        aim: [number, number] // where it crosses the goal line's plane: y and height
+        xg: number
+      }
+    | { k: 'save'; how: 'catch' | 'tip' | 'parry'; z: number }
+    | { k: 'block'; how: string }
+    | { k: 'goal'; team: number; own_goal: boolean; penalty: boolean; assist: number | null }
+    | { k: 'offside' }
+    | { k: 'restart'; kind: string; variant: string; team: number }
+    | { k: 'taken'; kind: string; variant: string }
+    | { k: 'injury' }
+    | { k: 'sub' }
+    | { k: 'period'; period: number }
+  )
 
 export interface LiveState {
   teams: { name: string; club_id: number }[]

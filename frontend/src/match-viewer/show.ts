@@ -127,7 +127,7 @@ export class Show {
     s.size = tv.size
     s.fresh = time.fresh
     s.goal = time.goal
-    s.holding = time.holding && (match.holding !== null || (sync?.holdAt ?? null) !== null)
+    s.holding = time.holding
     cast.step(s)
     if (!s.still) this.now += dt
     const moved = s.still ? 0 : dt
@@ -210,7 +210,7 @@ export class Show {
     }
     this.onCue?.(cue, loud)
     if (cue.shake) tv.shake(cue.shake)
-    if (cue.pop) fx.say(cue.pop, cast.colour(cue.pop.team), cue.pop.who >= 0 ? (cast.men[cue.pop.who]?.name ?? '') : '', this.w, this.dpr)
+    if (cue.pop) fx.say(cue.pop, cast.colour(cue.pop.team), cue.pop.who >= 0 ? (cast.men[cue.pop.who]?.name ?? '') : '', this.w, this.h, this.dpr)
     if (a.k !== 'goal') return
     this.joy[a.team] = 7
     this.joy[1 - a.team] = 0

@@ -98,19 +98,21 @@ export class Broadcast {
     this.cam.shakeY = Math.cos(this.t * 61) * most * 0.7
     const end = Math.min(ball.x, PITCH_LENGTH - ball.x)
     const near = clamp((26 - end) / 12, 0, 1) * clamp(1 - Math.abs(ball.y - 34) / 34 + 0.35, 0, 1)
-    const vx = this.vx(cast, dt)
-    const vy = this.vy(cast, dt)
     const star = held && party.u > 0.75 && party.star >= 0 ? cast.men[party.star] : null
     // an attack's last third: the goal is in the picture as well as the ball
     const side = ball.man >= 0 ? (ball.man < 11 ? 0 : 1) : cast.dead ? cast.dead.team : -1
     if (side >= 0) this.goes = side === cast.right ? 1 : -1
     const left = Math.max(0, this.goes > 0 ? PITCH_LENGTH - ball.x : ball.x)
     const ahead = this.goes * left * 0.36 * smooth((40 - left) / 14)
-    if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, 0, 0, 1, 0, fresh, look.calm)
-    else this.cam.step(dt, held ? 1.5 : rate, ball.x, ball.y, vx, vy, near, ahead, fresh, look.calm)
+    // the ball's back on the centre spot after a goal: cut to it, as television does
+    const cut = fresh || ball.hop > 35
+    if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, star.x, star.y - 1, 1, 0, fresh, look.calm)
+    else this.cam.step(dt, held ? 1.5 : rate, ball.x, ball.y, ball.nx, ball.ny, near, ahead, cut, look.calm)
     // out of the way of a goal's words
     this.radar.step(dt, this.cam, look.radar && !held, ball)
-    this.size = clamp(1.3 + (16 - this.cam.zoom) * 0.055, 1.3, 1.95)
+    // drawn bigger than life, and more so the further off they are: on a phone with the whole pitch in
+    // the picture they'd be specks
+    this.size = clamp(1.3 + (16 - this.cam.zoom) * 0.055, 1.3, 1.95) + clamp((5.6 - this.cam.zoom) * 0.13, 0, 0.35)
     this.starFor -= dt
     if (ball.man >= 0) {
       this.star = ball.man
@@ -123,20 +125,6 @@ export class Broadcast {
 
   private quake = 0
   private t = 0
-  private bx = 0
-  private by = 0
-  private sx = 0
-  private sy = 0
-  private vx(cast: Cast, dt: number): number {
-    if (dt > 0) this.sx += (clamp((cast.ball.x - this.bx) / dt, -60, 60) - this.sx) * Math.min(1, dt * 4)
-    this.bx = cast.ball.x
-    return this.sx
-  }
-  private vy(cast: Cast, dt: number): number {
-    if (dt > 0) this.sy += (clamp((cast.ball.y - this.by) / dt, -40, 40) - this.sy) * Math.min(1, dt * 4)
-    this.by = cast.ball.y
-    return this.sy
-  }
 
   draw(ctx: CanvasRenderingContext2D, cast: Cast, now: number, look: Look) {
     const { cam, dpr, light, order, depth, sprites, size } = this

@@ -18,7 +18,6 @@ export class Party {
   private t = -1
   private hero = -1
   private style = 0
-  private over = 0 // real seconds since play went on
   private readonly role = new Int8Array(PLAYERS)
   private readonly wait = new Float64Array(PLAYERS)
   private readonly tx = new Float64Array(PLAYERS)
@@ -39,7 +38,6 @@ export class Party {
     if (this.t === t) return
     this.t = t
     this.u = 0
-    this.over = 0
     const { men } = cast
     const own = scorer < 0 || sideOf(scorer) !== team
     let hero = own ? -1 : scorer
@@ -105,24 +103,11 @@ export class Party {
     for (let i = 0; i < PLAYERS; i++) cast.men[i].mx = cast.men[i].my = cast.men[i].mvx = cast.men[i].mvy = 0
   }
 
-  /** Move everyone on. ``held``: the picture is still holding on the goal. */
-  step(cast: Cast, s: Scene, held: boolean) {
+  /** Move everyone on. It lasts until the ball is back on the centre spot, when the picture cuts to it. */
+  step(cast: Cast, s: Scene) {
     if (this.u < 0) return
     this.u += s.dt
-    if (!held) this.over += s.dt
-    for (let i = 0; i < PLAYERS; i++) {
-      const man = cast.men[i]
-      if (!man.on) continue
-      if (held) this.go(man, i, s.dt)
-      else {
-        // back to where the match has him
-        const k = Math.exp(-s.dt * 2.6)
-        man.mx *= k
-        man.my *= k
-        man.mvx = man.mvy = 0
-      }
-    }
-    if (this.over > 2.2) this.stop(cast)
+    for (let i = 0; i < PLAYERS; i++) if (cast.men[i].on) this.go(cast.men[i], i, s.dt)
   }
 
   private go(man: Man, i: number, dt: number) {
@@ -156,19 +141,18 @@ export class Party {
     const hero = this.hero >= 0 ? cast.men[this.hero] : null
     const left = Math.hypot(this.tx[i] - man.x, this.ty[i] - man.y)
     const going = Math.atan2(man.vy, man.vx)
-    if (this.over > 0.9 && role !== DOWN) return NaN
     if (role === HERO) {
-      if (this.over === 0 && this.style === 0 && (man.doing === Do.knees || (left < 2.6 && this.u > 0.5))) {
+      if (this.style === 0 && (man.doing === Do.knees || (left < 2.6 && this.u > 0.5))) {
         cast.doing(man, Do.knees)
         return man.face
       }
-      const there = left < 0.5 || this.over > 0
+      const there = left < 0.5
       cast.doing(man, there ? (this.style === 2 ? Do.leap : Do.arms) : this.style === 2 ? Do.free : Do.wings)
       // he turns to the camera's stand when he gets there
       return there ? Math.PI * 0.5 : going
     }
     if (role === JOINS && hero) {
-      const there = left < 0.6 || this.over > 0
+      const there = left < 0.6
       cast.doing(man, there ? (i % 3 === 0 ? Do.leap : Do.hug) : i % 2 ? Do.arms : Do.free)
       return there ? Math.atan2(hero.y - man.y, hero.x - man.x) : going
     }
@@ -177,7 +161,6 @@ export class Party {
       return hero ? Math.atan2(hero.y - man.y, hero.x - man.x) : man.face
     }
     if (role === DOWN) {
-      if (this.over > 1.6) return NaN
       cast.doing(man, Do.down)
       return man.pace > 0.6 ? going : man.face
     }

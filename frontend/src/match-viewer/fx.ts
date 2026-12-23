@@ -76,10 +76,10 @@ export class Fx {
   }
 
   /** Show ``pop`` in ``colour``; ``name``: whose it is. ``w``: the picture's width. */
-  say(pop: Pop, colour: string, name: string, w: number, dpr: number) {
+  say(pop: Pop, colour: string, name: string, w: number, h: number, dpr: number) {
     if (pop.size !== 'small') this.shown = this.shown.filter((s) => s.pop.size === 'small' && s.pop !== pop)
     else if (this.shown.filter((s) => s.pop.size === 'small').length > 2) this.shown.splice(this.shown.findIndex((s) => s.pop.size === 'small'), 1)
-    this.shown.push({ pop, ...write(pop, colour, name, w, dpr), age: -pop.late })
+    this.shown.push({ pop, ...write(pop, colour, name, w, h, dpr), age: -pop.late })
   }
 
   /** Clear everything: the picture has gone somewhere else. */
@@ -166,7 +166,8 @@ export class Fx {
         ctx.drawImage(s.canvas, (w - s.w) / 2 + slide, h * 0.24 - s.h / 2, s.w, s.h)
       } else {
         const k = calm ? 1 : 2.1 - 1.1 * spring(s.age / 0.34, 0.2)
-        ctx.drawImage(s.canvas, w / 2 - (s.w * k) / 2, h * 0.27 - (s.h * k) / 2, s.w * k, s.h * k)
+        // up out of the way: the scorer is in the middle of the picture
+        ctx.drawImage(s.canvas, w / 2 - (s.w * k) / 2, Math.max(h * 0.2, s.h / 2 + 3) - (s.h * k) / 2, s.w * k, s.h * k)
       }
     }
     ctx.globalAlpha = 1
@@ -187,13 +188,13 @@ function spring(u: number, from: number): number {
 }
 
 /** The words on their plate. */
-function write(pop: Pop, colour: string, name: string, width: number, dpr: number): { canvas: HTMLCanvasElement; w: number; h: number } {
+function write(pop: Pop, colour: string, name: string, width: number, height: number, dpr: number): { canvas: HTMLCanvasElement; w: number; h: number } {
   const phone = width < 560
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')!
   if (pop.size === 'goal') {
     // big letters, white with the side's colour round them
-    const size = Math.min(phone ? 84 : 132, width * 0.23) * (pop.text.length > 6 ? 0.72 : 1)
+    const size = Math.min(phone ? 84 : 132, width * 0.23, height * 0.27) * (pop.text.length > 6 ? 0.72 : 1)
     const font = `italic 800 ${size}px ${FONT}`
     ctx.font = font
     const w = ctx.measureText(pop.text).width + size * 0.6

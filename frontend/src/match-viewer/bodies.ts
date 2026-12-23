@@ -197,6 +197,10 @@ export class Ball {
   way = 0
   speed = 0 // metres a match second
   show = 1 // 0 when it's just been put down somewhere else, coming up to 1
+  hop = 0 // metres it has just been moved by hand, to where play starts again
+  /** Where it will be in a moment, from what has already come: the camera moves with it, not after it. */
+  nx = 52.5
+  ny = 34
   // how far the picture has it from where it should be, and how that wears off
   dx = 0
   dy = 0
@@ -226,6 +230,7 @@ export class Cast implements Roles {
   readonly men: Man[] = Array.from({ length: MEN }, (_, i) => new Man(i))
   readonly ball = new Ball()
   readonly track: Track
+  private readonly ahead: Track // a second place in the tape, a moment further on
   readonly script: Script
   dead: Dead | null = null
   /** The side attacking the goal at x = 105. */
@@ -244,6 +249,7 @@ export class Cast implements Roles {
 
   constructor(tape: Tape) {
     this.track = new Track(tape)
+    this.ahead = new Track(tape)
     this.script = new Script(tape, this.track, this)
     for (let i = 0; i < MEN; i++) this.men[i].team = i >= PLAYERS ? 2 : sideOf(i)
   }
@@ -315,6 +321,7 @@ export class Cast implements Roles {
     const { track, script, men, ball } = this
     if (!track.tape.frames.length) return
     script.catchUp()
+    ball.hop = 0
     if (s.still && !s.fresh) return
     const k = tempo(s.rate)
     this.dead = script.dead(s.pt)
@@ -327,8 +334,9 @@ export class Cast implements Roles {
       const c = script.calls.find((q) => q.kind === 'goal' && Math.abs(q.t - g.t) < 0.11)
       if (c) this.party.begin(this, g.t, c.team, c.p, g.line)
     }
-    if (s.fresh) this.party.stop(this)
-    this.party.step(this, s, s.holding)
+    const over = this.party.on && !s.holding
+    if (s.fresh || over) this.party.stop(this)
+    this.party.step(this, s)
     track.ball(s.pt, b3)
     this.findTaker(s.pt)
 
@@ -338,7 +346,12 @@ export class Cast implements Roles {
       const was = man.on
       man.on = at[0] > -5
       if (!man.on) continue
-      const jump = s.fresh || !was || Math.abs(at[0] - man.ex) + Math.abs(at[1] - man.ey) > 3 + 16 * Math.max(0, s.dm)
+      const jump = s.fresh || over || !was || Math.abs(at[0] - man.ex) + Math.abs(at[1] - man.ey) > 3 + 16 * Math.max(0, s.dm)
+      if (this.party.on) {
+        // the match has moved on under the celebrations: he hasn't
+        man.mx -= at[0] - man.ex
+        man.my -= at[1] - man.ey
+      }
       man.ex = at[0]
       man.ey = at[1]
       if (jump) {
@@ -363,6 +376,9 @@ export class Cast implements Roles {
     this.moveBall(s)
     this.officials.step(this, s)
     ball.show = Math.min(1, ball.show + s.dt * 5)
+    this.ahead.ball(s.goal ? s.pt : Math.max(s.pt, Math.min(s.pt + 0.3 * s.rate, this.ahead.newest)), b3)
+    ball.nx = b3[0]
+    ball.ny = b3[1]
   }
 
   /** What has just been seen: the officials act on it, and so do the men it happened to. */
@@ -1036,7 +1052,9 @@ export class Cast implements Roles {
     // how it was last met or kicked: from there it goes on along the engine's path
     const last = this.lastMet(s.pt)
     const key = has >= 0 ? 1e6 + has : last ? Math.round(last.t * 10) : 0
-    const jumped = Math.hypot(tx - px, ty - py) > 4 + 45 * Math.max(0, s.dm)
+    const moved = Math.hypot(tx - px, ty - py)
+    const jumped = moved > 4 + 45 * Math.max(0, s.dm)
+    if (jumped) ball.hop = moved
     if (s.fresh || (jumped && has < 0)) {
       ball.dx = ball.dy = ball.dz = 0
       if (!s.fresh) ball.show = 0

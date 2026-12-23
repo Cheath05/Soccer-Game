@@ -147,7 +147,7 @@ export function useLiveMatch(fixtureId: string): LiveMatch {
       if (msg.type === 'init') {
         const state = fromInit(msg)
         const frames = (msg.frames as number[][]).map(toSnapshot)
-        waiting.current = !frames.length && state.t < 0.05
+        waiting.current = !frames.length
         if (waiting.current) frames.push(linedUp(state))
         debugBuffer.current = []
         sync.current = toSync(msg, clockOffset.current)
@@ -200,10 +200,12 @@ export function useLiveMatch(fixtureId: string): LiveMatch {
       if (!frames.length && waiting.current && (msg.formation || msg.lineup)) tape.restart([linedUp(next)], tape.actions, next.t)
       if (!frames.length) tape.add([], actions)
       else {
-        waiting.current = false
         const last = tape.frames[tape.frames.length - 1]
         const fresh = last ? frames.filter((f) => f.t > last.t) : frames
-        if (msg.highlight || (last && fresh.length && fresh[0].t - last.t > 3)) {
+        // back in the middle of a match: they were only stood where they might have been
+        const guess = waiting.current && last && last.t > 0.05
+        waiting.current = false
+        if (msg.highlight || guess || (last && fresh.length && fresh[0].t - last.t > 3)) {
           const from = fresh.length ? fresh[0].t : Infinity
           // a highlight or a jump: play on from it
           tape.restart(fresh, actions.filter((a) => a.t >= from - 1))

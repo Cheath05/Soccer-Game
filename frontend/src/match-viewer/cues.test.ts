@@ -5,7 +5,7 @@ import type { Action } from './protocol'
 type Shot = Action & { k: 'shot' }
 
 const shot = (p: number, xg: number, more: Partial<Shot> = {}): Shot =>
-  ({ t: 10, k: 'shot', p, x: 90, y: 34, outcome: 'save', xg, header: false, aim: [36, 1], ...more }) as Shot
+  ({ t: 10, k: 'shot', p, x: 90, y: 34, outcome: 'saved', xg, header: false, aim: [36, 1], ...more }) as Shot
 const save = (p: number, how = 'parry'): Action => ({ t: 11, k: 'save', p, x: 104, y: 35, how }) as unknown as Action
 const goal = (team: number): Action => ({ t: 11, k: 'goal', p: team * 11 + 9, team, x: 105, y: 35, own_goal: false }) as unknown as Action
 const foul = (p: number, more: object): Action => ({ t: 5, k: 'foul', p, x: 80, y: 30, card: 'none', penalty: false, ...more }) as unknown as Action

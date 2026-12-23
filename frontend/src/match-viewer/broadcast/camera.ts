@@ -14,7 +14,8 @@ const FAR = 128 // metres from the camera to the middle of the picture
 function across(w: number, h: number): { close: number; wide: number } {
   if (w < 560) return { close: clamp(w / 15.5, 20, 36), wide: clamp(w / 5.6, 60, 96) } // a phone upright
   const wide = Math.max(PITCH_LENGTH + 9, ((PITCH_LENGTH - 8) * w) / Math.max(w, h * 1.7))
-  return { close: clamp(w / 25, 36, 48), wide }
+  // a wide, low picture (a phone on its side) stays back far enough to see play across the pitch
+  return { close: clamp(Math.max(w / 25, (18 * w) / h), 36, 56), wide }
 }
 
 /** A value drawn toward a target smoothly, its speed never jumping. */
@@ -56,6 +57,8 @@ export class Camera {
   cy = 240
   /** How far out it is: 0 close, 1 wide. */
   out = 1
+  /** Nearer still, for a replay (a share of the width). */
+  tight = 1
   shakeX = 0
   shakeY = 0
   private readonly ex = new Eased()
@@ -83,7 +86,7 @@ export class Camera {
     const o = this.out
     if (now) this.ez.set(near)
     else this.ez.to(near, 1.1, 2, dt)
-    const span = lerp(close * (1 - 0.15 * this.ez.v), wide, o)
+    const span = lerp(close * this.tight * (1 - 0.15 * this.ez.v), wide, o)
     this.zoom = this.w / span
     this.pitch = lerp(0.36, 0.56, o)
     this.sin = Math.sin(this.pitch)

@@ -5,16 +5,17 @@
 import { sideOf } from './acts'
 import { Cast, type Scene } from './bodies'
 import { Broadcast, type Look } from './broadcast/broadcast'
+import { chanceClip, goalClip, type Clip } from './clips'
 import { cueOf, missOf, type Cue } from './cues'
 import { debugAt, drawDebug } from './debug'
 import { Fx } from './fx'
-import type { PlayerInfo } from './pitch'
+import type { PlayerInfo, Snapshot } from './pitch'
 import type { Action, DebugSnapshot, Kit, Venue } from './protocol'
 import { chance } from './rig/look'
 import { clamp, smooth } from './rig/pose'
 import { Tactical } from './tactical'
 import { Timeline, type Going, type Sync } from './timeline'
-import { contact, type Tape } from './track'
+import { contact, Tape } from './track'
 
 const KEEP = 60 // match seconds of tape kept behind the picture
 
@@ -41,12 +42,18 @@ export class Show {
   private readonly scene: Scene = { pt: 0, dm: 0, dt: 0, rate: 9, still: false, held: 0, size: 1.3, fresh: true, goal: null, holding: false }
   private readonly tape: Tape
   private now = 0
-  readonly fx = new Fx()
+  readonly fx: Fx
   /** Told of each moment as it's seen: the page plays its sounds. ``loud`` (0-1): quieter when the
    * match is racing by. */
   onCue: ((cue: Cue, loud: number) => void) | null = null
+  /** Given each goal and big chance once it's over, to be seen again. */
+  onClip: ((clip: Clip) => void) | null = null
   /** How worked up the ground is (0-1). */
   roar = 0.2
+  private readonly replay: boolean // seen before: no words, no cheering
+  private readonly id: number
+  private returned = false // from a replay, which has had the camera
+  private due: { t: number; shot: (Action & { k: 'shot' }) | null; cut: number; clip: Clip | null } | null = null
   private hitT = -1
   private told = -Infinity // what's happened up to here has had its say
   private shot: (Action & { k: 'shot' }) | null = null
@@ -57,12 +64,37 @@ export class Show {
   private dpr = 1
   private lineup: PlayerInfo[] = []
 
-  /** ``id``: the fixture's, which decides the light and the wear on the pitch. */
-  constructor(tape: Tape, id: number) {
+  /** ``id``: the fixture's, which decides the light and the wear on the pitch. ``live``: for a replay,
+   * the match it comes from, in whose ground it's shown. */
+  constructor(tape: Tape, id: number, live: Show | null = null) {
     this.tape = tape
+    this.id = id
+    this.replay = live !== null
     this.cast = new Cast(tape)
-    this.tv = new Broadcast(id, chance(id, 41) < 0.5)
-    this.board = new Tactical(this.tv.ground, this.tv.light, this.tv.labels)
+    this.tv = live?.tv ?? new Broadcast(id, chance(id, 41) < 0.5)
+    this.board = live?.board ?? new Tactical(this.tv.ground, this.tv.light, this.tv.labels)
+    this.fx = live?.fx ?? new Fx()
+  }
+
+  /** A picture of these frames in the same ground, from ``start``. */
+  again(frames: Snapshot[], actions: Action[], start: number): Show {
+    const tape = new Tape()
+    tape.restart(frames, actions, start)
+    this.change()
+    return new Show(tape, this.id, this)
+  }
+
+  /** The replay's over: carry on from where this was. */
+  back() {
+    this.change()
+    this.returned = true
+  }
+
+  private change() {
+    this.tv.sprites.reset()
+    this.tv.goals.reset()
+    this.board.reset()
+    this.fx.clear()
   }
 
   /** ``upright``: a phone held upright, where the pitch from above stands on end. */
@@ -106,18 +138,23 @@ export class Show {
       tv.goals.hit(g.line > 50 ? 1 : 0, g.cross[1], g.cross[2], 18)
       const scored = this.tape.actions.find((a) => a.k === 'goal' && Math.abs(a.t - g.t) < 0.06)
       if (scored) this.cue(cueOf(scored, this.shot, match.mine), 1, scored)
+      if (!this.replay) this.due = { t: g.t, shot: null, cut: this.tape.cut, clip: goalClip(this.tape, g.t, match.holding, match) }
     }
-    this.hear(s.pt, match.mine)
+    this.hear(s.pt, match)
+    this.keep(s.pt, match)
     this.fx.step(moved, this.h)
     this.crowd(moved)
-    tv.step(cast, moved, time.rate, time.holding, time.fresh, this.look)
+    tv.cam.tight = this.replay ? 0.82 : 1
+    tv.step(cast, moved, time.rate, time.holding, time.fresh || this.returned, this.look)
+    this.returned = false
     this.board.step(cast, s.still ? 0 : dt, time.fresh)
     this.lineup = match.lineup
     time.drawn()
   }
 
   /** Everything recorded since the last picture, as it's seen: its sounds, words and turf. */
-  private hear(pt: number, mine: number) {
+  private hear(pt: number, match: Match) {
+    const { mine } = match
     const { actions } = this.tape
     if (this.time.fresh) {
       this.told = pt
@@ -134,7 +171,12 @@ export class Show {
       const a = actions[i]
       const t = contact(a)
       if (t <= this.told || t > pt) continue
-      if (a.k === 'shot') this.shot = a
+      if (a.k === 'shot') {
+        this.shot = a
+        // what comes after it isn't on the tape yet, but the tape may be changed for another
+        const clip = this.replay ? null : chanceClip(this.tape, a, match)
+        if (clip) this.due = { t: a.t + 4, shot: a, cut: this.tape.cut, clip }
+      }
       if (a.k === 'goal' && Math.abs(this.hitT - a.t) < 0.06) continue
       if (rate > 13 && (a.k === 'pass' || a.k === 'header' || a.k === 'claim' || a.k === 'duel')) continue
       this.cue(cueOf(a, this.shot, mine), loud, a)
@@ -147,11 +189,26 @@ export class Show {
     this.told = pt
   }
 
+  /** A goal or a big chance is over: hand it on, to be watched again. */
+  private keep(pt: number, match: Match) {
+    const { due, tape, time } = this
+    if (!due || (tape.cut === due.cut && (pt < due.t || time.holding))) return
+    this.due = null
+    const clip = (due.shot && tape.cut === due.cut && chanceClip(tape, due.shot, match)) || due.clip
+    if (clip) this.onClip?.(clip)
+  }
+
   private cue(cue: Cue | null, loud: number, a: Action) {
     if (!cue) return
     const { tv, fx, cast } = this
-    this.onCue?.(cue, loud)
     if (cue.turf) fx.turf(cue.x, cue.y, cue.turf)
+    if (this.replay) {
+      cue.sounds = cue.sounds.filter((n) => n.sound === 'kick' || n.sound === 'thud' || n.sound === 'net')
+      cue.haptic = null
+      this.onCue?.(cue, loud * 0.8)
+      return
+    }
+    this.onCue?.(cue, loud)
     if (cue.shake) tv.shake(cue.shake)
     if (cue.pop) fx.say(cue.pop, cast.colour(cue.pop.team), cue.pop.who >= 0 ? (cast.men[cue.pop.who]?.name ?? '') : '', this.w, this.dpr)
     if (a.k !== 'goal') return

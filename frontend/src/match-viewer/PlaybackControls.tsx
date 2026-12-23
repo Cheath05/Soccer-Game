@@ -1,74 +1,107 @@
-import { Button, Group, Paper, SegmentedControl, Switch, Tooltip } from '@mantine/core'
+import { Box, Button, SegmentedControl, Tooltip } from '@mantine/core'
+import type { ReactNode } from 'react'
 
 import { useDevice } from '../lib/device'
-import { setSettings, useSettings, type ViewChoice } from './settings'
+import type { LiveLayout } from './ScoreBar'
+import { setSettings, type ViewChoice } from './settings'
 import type { LiveMatch } from './useLiveMatch'
+import WatchOptions, { SoundButton } from './WatchOptions'
 
 interface Props {
   match: LiveMatch
   view: ViewChoice
+  layout: LiveLayout
+  /** The button for a replay. */
+  replay: ReactNode
+  /** Opens the talk of the match on a phone on its side, where it has no room of its own. */
+  onPanel: () => void
 }
 
 // Speed only changes how fast you watch: the match is the same at any speed.
-export default function PlaybackControls({ match, view }: Props) {
+export default function PlaybackControls({ match, view, layout, replay, onPanel }: Props) {
   const { live, ended, send } = match
-  const { phone, touch } = useDevice()
-  const { names } = useSettings()
-  const big = touch || phone // tap targets of at least 44px
-  const h = big ? 44 : undefined
+  const { touch } = useDevice()
+  const big = touch || layout !== 'desk' // tap targets of at least 44px
+  const h = big ? 44 : 34
   const over = !live || !!ended || live.finished
-  return (
-    <Paper withBorder radius="lg" p="xs">
-      <Group gap={phone ? 'xs' : 'sm'} wrap="wrap">
-        <Button
-          w={phone ? 96 : 104}
-          h={h}
-          radius="xl"
-          variant={live?.paused ? 'filled' : 'light'}
-          color={live?.paused ? 'teal' : 'gray'}
-          disabled={over || live?.atBreak}
-          onClick={() => send({ type: live?.paused ? 'resume' : 'pause' })}
-        >
-          {live?.paused ? 'Play' : 'Pause'}
-        </Button>
-        <Tooltip label="1× plays each half in about 5 minutes">
-          <SegmentedControl
-            size={big ? 'sm' : 'xs'}
-            radius="xl"
-            styles={big ? { root: { minHeight: 44 }, label: { minHeight: 36, display: 'flex', alignItems: 'center' } } : undefined}
-            value={String(live?.speed ?? 1)}
-            onChange={(v) => send({ type: 'speed', value: Number(v) })}
-            data={(live?.speeds ?? [1]).map((s) => ({ value: String(s), label: `${s}×` }))}
-          />
-        </Tooltip>
-        <SegmentedControl
-          size={big ? 'sm' : 'xs'}
-          radius="xl"
-          styles={big ? { root: { minHeight: 44 }, label: { minHeight: 36, display: 'flex', alignItems: 'center' } } : undefined}
-          value={live?.mode === 'highlights' ? 'highlights' : 'full'}
-          onChange={(v) => send({ type: 'mode', value: v })}
-          data={[
-            { value: 'full', label: 'Full match' },
-            { value: 'highlights', label: 'Highlights' },
-          ]}
-        />
-        <SegmentedControl
-          size={big ? 'sm' : 'xs'}
-          radius="xl"
-          aria-label="View"
-          styles={big ? { root: { minHeight: 44 }, label: { minHeight: 36, display: 'flex', alignItems: 'center' } } : undefined}
-          value={view}
-          onChange={(v) => setSettings({ view: v as ViewChoice })}
-          data={[
-            { value: 'broadcast', label: 'Broadcast' },
-            { value: 'tactical', label: 'Tactical' },
-          ]}
-        />
-        <Button variant="default" radius="xl" h={h} disabled={over} onClick={() => send({ type: 'finish' })}>
-          Instant result
-        </Button>
-        <Switch size={big ? 'md' : 'sm'} style={big ? { minHeight: 44, display: 'flex', alignItems: 'center' } : undefined} label="Names" checked={names[view]} onChange={(e) => setSettings({ names: { ...names, [view]: e.currentTarget.checked } })} />
-      </Group>
-    </Paper>
+  const segments = {
+    size: big ? 'sm' : 'xs',
+    radius: 'xl',
+    styles: big ? { root: { minHeight: 44 }, label: { minHeight: 36, display: 'flex', alignItems: 'center' } } : { root: { minHeight: 34 }, label: { minHeight: 26, display: 'flex', alignItems: 'center' } },
+  } as const
+
+  const play = (
+    <Button
+      key="play"
+      w={big ? 92 : 88}
+      h={h}
+      px="xs"
+      radius="xl"
+      variant={live?.paused ? 'filled' : 'light'}
+      color={live?.paused ? 'teal' : 'gray'}
+      disabled={over || live?.atBreak}
+      onClick={() => send({ type: live?.paused ? 'resume' : 'pause' })}
+    >
+      {live?.paused ? 'Play' : 'Pause'}
+    </Button>
   )
+  const speed = (
+    <Tooltip key="speed" label="1× plays each half in about 5 minutes">
+      <SegmentedControl {...segments} aria-label="Speed" value={String(live?.speed ?? 1)} onChange={(v) => send({ type: 'speed', value: Number(v) })} data={(live?.speeds ?? [1]).map((s) => ({ value: String(s), label: `${s}×` }))} />
+    </Tooltip>
+  )
+  const mode = (
+    <SegmentedControl
+      key="mode"
+      {...segments}
+      aria-label="Show"
+      value={live?.mode === 'highlights' ? 'highlights' : 'full'}
+      onChange={(v) => send({ type: 'mode', value: v })}
+      data={[
+        { value: 'full', label: 'Full match' },
+        { value: 'highlights', label: 'Highlights' },
+      ]}
+    />
+  )
+  const camera = (
+    <SegmentedControl
+      key="view"
+      {...segments}
+      aria-label="View"
+      value={view}
+      onChange={(v) => setSettings({ view: v as ViewChoice })}
+      data={[
+        { value: 'broadcast', label: 'Broadcast' },
+        { value: 'tactical', label: 'Tactical' },
+      ]}
+    />
+  )
+  const finish = (
+    <Button key="finish" variant="default" radius="xl" h={h} px={big ? 'md' : 'sm'} disabled={over} onClick={() => send({ type: 'finish' })}>
+      Instant result
+    </Button>
+  )
+  const icons = (
+    <Box key="icons" style={{ display: 'flex', gap: 8, marginLeft: layout === 'phone' ? undefined : 'auto' }}>
+      {replay}
+      <SoundButton size={h} />
+      <WatchOptions view={view} size={h}>
+        {layout === 'side' && [mode, finish]}
+      </WatchOptions>
+    </Box>
+  )
+  if (layout === 'side') {
+    return (
+      <div className="fs-live-controls">
+        {play}
+        {speed}
+        {camera}
+        {icons}
+        <Button variant="default" radius="xl" h={h} px="sm" onClick={onPanel}>
+          Match
+        </Button>
+      </div>
+    )
+  }
+  return <div className="fs-live-controls">{layout === 'phone' ? [play, speed, camera, icons, mode, finish] : [play, speed, camera, mode, icons, finish]}</div>
 }

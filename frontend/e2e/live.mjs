@@ -1,5 +1,6 @@
-// Starts a career, goes to match day and watches the live match: speed controls, half-time
-// changes, the subs panel, a player card, then an instant finish and the report.
+// Starts a career, goes to match day and watches the live match: speed controls, both views of the
+// pitch with a player's card in each, half-time changes, the subs panel, a replay if there has been
+// a goal or a big chance, then an instant finish and the report.
 // Usage: node e2e/live.mjs <url> <dir>
 import { chromium } from 'playwright'
 import { toMatchDay } from './flow.mjs'
@@ -55,6 +56,33 @@ for (let i = 0; i < 30; i++) {
 console.log(`largest step in ~100 ms after slowing from 8x to 1x: ${worst.toFixed(1)} match s`)
 if (worst > 3) errors.push(`the picture jumped ${worst.toFixed(1)} match seconds after slowing down`)
 
+// The match from the side (as it opens) and from above: a click on a player opens his card in both.
+// The men move, so a grid of points round the middle is tried until one lands on somebody.
+const card = page.getByText(/Fitness at kick-off/)
+const clickPlayer = async (view) => {
+  const box = await pitch.boundingBox()
+  for (const fy of [0.55, 0.65, 0.45, 0.75, 0.38]) {
+    for (const fx of [0.5, 0.42, 0.58, 0.34, 0.66, 0.74]) {
+      await pitch.click({ position: { x: box.width * fx, y: box.height * fy } })
+      if (await card.count()) return console.log(`${view}: a click opened a player's card`)
+    }
+  }
+  errors.push(`${view}: no click on the pitch opened a player's card`)
+}
+await clickPlayer('broadcast')
+await shot('11a-live-broadcast-card')
+await page.getByText('Tactical', { exact: true }).click()
+await page.waitForTimeout(500)
+await clickPlayer('tactical')
+await shot('11b-live-tactical-card')
+await page.getByText('Broadcast', { exact: true }).click()
+await page.getByRole('button', { name: 'Picture and sound' }).click()
+await page.getByRole('switch', { name: "Everyone's name" }).click()
+await page.waitForTimeout(400)
+await shot('11c-live-names')
+await page.getByRole('switch', { name: "Everyone's name" }).click()
+await page.keyboard.press('Escape')
+
 // On to half-time at 8x. A goal holds the picture for a few seconds with a banner naming the
 // scorer; if one comes, check the picture stands still meanwhile (goals are up to the match).
 await page.getByText('8×').click()
@@ -104,16 +132,30 @@ await shot('13-live-subs-at-half-time')
 await page.getByRole('button', { name: 'Start second half' }).click()
 await page.waitForTimeout(4000)
 
-// Click around the middle of the pitch until a player card opens.
-const canvas = page.locator('canvas')
-const box = await canvas.boundingBox()
-for (const [fx, fy] of [[0.5, 0.5], [0.4, 0.4], [0.6, 0.6], [0.3, 0.5], [0.7, 0.5], [0.45, 0.3], [0.55, 0.7]]) {
-  await canvas.click({ position: { x: box.width * fx, y: box.height * fy } })
-  if (await page.getByText(/Fitness at kick-off/).count()) break
-}
-await shot('14-live-player-card')
 if (!goalSeen) await watchForGoal(30000, async () => false) // goals are up to the match
 console.log(goalSeen ? 'goal pause checked' : 'no goal seen to check the pause on')
+
+// Watch again: the last goal or big chance, if there has been one. The match is paused meanwhile and
+// goes on from the same place.
+await page.getByText('1×', { exact: true }).click()
+await page.waitForTimeout(1500)
+const again = page.getByRole('button', { name: 'Watch again' })
+if (await again.isEnabled()) {
+  await again.click()
+  await page.getByRole('menuitem').first().click()
+  await page.getByText('REPLAY').waitFor({ timeout: 5000 })
+  await page.waitForTimeout(500)
+  const at = await drawn()
+  await page.waitForTimeout(3500)
+  await shot('14-live-replay')
+  console.log(`replay: ${(await page.locator('.fs-live-replay').innerText()).replace(/\n/g, ' | ')}`)
+  if ((await drawn()) !== at) errors.push('the match moved on behind the replay')
+  await page.getByRole('button', { name: 'Back to the match' }).click()
+  await page.getByRole('button', { name: 'Pause' }).waitFor({ timeout: 5000 }) // playing again, as it was
+  await page.waitForTimeout(500)
+  const gap = (await drawn()) - at
+  if (gap < 0 || gap > 15) errors.push(`the match went on ${gap} match s away from where the replay started`)
+} else console.log('no goal or big chance to watch again')
 
 await page.getByRole('button', { name: 'Instant result' }).click()
 await page.getByRole('button', { name: 'Match report' }).waitFor({ timeout: 60000 })

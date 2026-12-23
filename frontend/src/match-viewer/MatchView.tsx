@@ -1,11 +1,13 @@
 // The live picture in the page: a canvas, the loop that draws it, and taps on it. Everything in the
 // picture is show.ts's; it draws what the engine produced and decides nothing.
 
-import { Box } from '@mantine/core'
 import { useEffect, useRef } from 'react'
 import type { MouseEvent } from 'react'
 
+import type { Clip } from './clips'
+import type { Cue } from './cues'
 import { haptic } from './haptics'
+import { Rerun } from './replay'
 import { getSettings, type ViewChoice } from './settings'
 import { Show, type Match } from './show'
 import { sound, useMatchSound } from './sound'
@@ -26,26 +28,34 @@ interface Props {
   /** The broadcast picture's height for a width, and the most the pitch from above may take (CSS
    * pixels). */
   heightFor: (width: number, view: ViewChoice) => number
+  /** A goal or chance to show again in place of the match, and what to do when it's over. */
+  replay: Clip | null
+  onReplayOver: () => void
+  /** Given each goal and big chance once it's been seen. */
+  onClip: (clip: Clip) => void
 }
 
-export default function MatchView({ match, fixture, view, debug, upright, selected, onSelect, onGoalView, heightFor }: Props) {
+export default function MatchView({ match, fixture, view, debug, upright, selected, onSelect, onGoalView, heightFor, replay, onReplayOver, onClip }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const showRef = useRef<Show | null>(null)
   useMatchSound(match.live?.venue.size)
-  const props = useRef({ view, debug, upright, selected, onGoalView, heightFor })
+  const props = useRef({ view, debug, upright, selected, onGoalView, heightFor, replay, onReplayOver, onClip })
 
   useEffect(() => {
-    props.current = { view, debug, upright, selected, onGoalView, heightFor }
-  }, [view, debug, upright, selected, onGoalView, heightFor])
+    props.current = { view, debug, upright, selected, onGoalView, heightFor, replay, onReplayOver, onClip }
+  }, [view, debug, upright, selected, onGoalView, heightFor, replay, onReplayOver, onClip])
 
   useEffect(() => {
     const show = new Show(match.tape, fixture)
     showRef.current = show
-    show.onCue = (cue, loud) => {
+    const hear = (cue: Cue, loud: number) => {
       for (const s of cue.sounds) sound.play(s.sound, s.level * loud, s.late)
       haptic(cue.haptic)
     }
+    show.onCue = hear
+    show.onClip = (clip) => props.current.onClip(clip)
+    let rerun: Rerun | null = null
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
     let raf = 0
     let last = performance.now()
@@ -73,14 +83,30 @@ export default function MatchView({ match, fixture, view, debug, upright, select
         canvas.style.width = `${width}px`
         canvas.style.height = `${height}px`
       }
+      if (wants.replay !== (rerun?.clip ?? null)) {
+        rerun = wants.replay && new Rerun(wants.replay, show)
+        if (rerun) rerun.show.onCue = hear
+        else show.back()
+      }
+      const on = rerun?.show ?? show
       const settings = getSettings()
-      show.view = wants.view
-      show.debug = wants.debug ? match.debugBuffer.current : null
-      show.resize(width, height, dpr, wants.upright)
-      show.look.names = settings.names[wants.view]
-      show.look.radar = settings.radar
-      show.look.selected = wants.selected
-      show.look.calm = calm.matches
+      on.view = wants.view
+      on.debug = wants.debug && !rerun ? match.debugBuffer.current : null
+      on.resize(width, height, dpr, wants.upright)
+      on.look.names = settings.names[wants.view]
+      on.look.radar = settings.radar && !rerun
+      on.look.selected = rerun ? null : wants.selected
+      on.look.calm = calm.matches
+      canvas.dataset.replay = rerun ? rerun.done.toFixed(2) : ''
+      if (rerun) {
+        // the match itself waits where it was
+        const { over } = rerun
+        rerun.step(now, dt)
+        on.draw(ctx)
+        sound.bed(0.5 * on.roar)
+        if (rerun.over && !over) wants.onReplayOver()
+        return
+      }
       const { time } = show
       show.step(now, dt, match.sync.current, asMatch(state))
       show.draw(ctx)
@@ -110,22 +136,14 @@ export default function MatchView({ match, fixture, view, debug, upright, select
 
   const onClick = (event: MouseEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()
+    if (replay) return
     onSelect(showRef.current?.hit(event.clientX - rect.left, event.clientY - rect.top) ?? null)
   }
 
   return (
-    <Box
-      ref={boxRef}
-      style={{
-        width: '100%',
-        borderRadius: 14,
-        overflow: 'hidden',
-        background: '#174b2d',
-        boxShadow: '0 1px 2px rgba(0,0,0,0.18), 0 8px 24px rgba(8,30,18,0.28)',
-      }}
-    >
+    <div ref={boxRef}>
       <canvas ref={canvasRef} style={{ display: 'block', cursor: 'pointer' }} onClick={onClick} />
-    </Box>
+    </div>
   )
 }
 

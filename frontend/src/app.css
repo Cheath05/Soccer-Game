@@ -206,3 +206,73 @@ body { -webkit-font-smoothing: antialiased; }
 
 /* A table's places that go on (a conference tournament's field): a bar at the row's start. */
 .fs-qualify td:first-child { box-shadow: inset 3px 0 0 var(--fs-accent); }
+
+/* The live match: the picture with its controls under it, and the talk of the match beside it, or
+   below on a phone. A phone on its side gives the picture the whole screen. One set of elements for
+   every layout, so turning the phone never starts the picture again. */
+.fs-live { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.fs-live-main { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.fs-live-picture { position: relative; border-radius: 14px; overflow: hidden; background: #174b2d; box-shadow: 0 8px 24px rgba(8, 30, 18, 0.28); }
+.fs-live-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+}
+.fs-live-panel { min-width: 0; }
+/* four tabs on one line of a narrow panel */
+.fs-live-panel .mantine-Tabs-list { flex-wrap: nowrap; }
+.fs-live-panel .mantine-Tabs-tab { padding-inline: 8px; }
+/* A replay: what's being shown again, over the top of the picture, and how far through it is. */
+.fs-live-replay { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 5px 12px 5px 6px; border-radius: 8px; background: rgba(10, 17, 27, 0.84); color: #fff; font-size: 0.9rem; font-weight: 700; pointer-events: none; }
+.fs-live-replay b { padding: 1px 8px; border-radius: 5px; background: #f7d417; color: #10151c; letter-spacing: 0.06em; }
+.fs-live-again { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); animation: fs-live-again 0.25s ease-out; }
+@keyframes fs-live-again { from { opacity: 0; transform: translate(-50%, 12px); } }
+.fs-live-close { display: none; }
+@media (min-width: 70em) {
+  /* the panel is as tall as the picture and its controls, and scrolls inside */
+  .fs-live[data-layout='desk'] { grid-template-columns: minmax(0, 1fr) 340px; }
+  .fs-live[data-layout='desk'] .fs-live-score { grid-column: 1 / -1; }
+  .fs-live[data-layout='desk'] .fs-live-panel { position: relative; min-height: 460px; }
+  .fs-live[data-layout='desk'] .fs-live-panel > .mantine-Card-root { position: absolute; inset: 0; overflow-y: auto; }
+  .fs-live[data-layout='desk'] .mantine-Tabs-list { position: sticky; top: calc(-1 * var(--mantine-spacing-xs)); z-index: 3; padding-block: 2px; background: var(--fs-surface); }
+}
+.fs-live[data-layout='phone'] { gap: 8px; }
+.fs-live[data-layout='phone'] .fs-live-main { gap: 8px; }
+.fs-live[data-layout='phone'] .fs-live-picture { margin-inline: calc(-1 * var(--mantine-spacing-sm)); border-radius: 0; }
+
+.fs-live[data-layout='side'] { position: fixed; inset: 0; z-index: 250; display: flex; background: #05080c; }
+.fs-live[data-layout='side'] .fs-live-score { position: absolute; z-index: 2; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }
+.fs-live[data-layout='side'] .fs-live-main { flex: 1; display: flex; flex-direction: column; gap: 0; }
+.fs-live[data-layout='side'] .fs-live-picture { flex: 1 1 0; min-height: 0; border-radius: 0; }
+.fs-live[data-layout='side'] .fs-live-controls {
+  flex-wrap: nowrap;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  padding: 6px max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
+.fs-live[data-layout='side'] .fs-live-notes { position: absolute; z-index: 3; left: 50%; bottom: 74px; transform: translateX(-50%); width: min(560px, 88%); }
+.fs-live[data-layout='side'] .fs-live-panel {
+  position: absolute;
+  z-index: 4;
+  inset: 0 0 0 auto;
+  width: min(420px, 62%);
+  padding-right: env(safe-area-inset-right);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--fs-bg);
+  transform: translateX(102%);
+  visibility: hidden;
+  transition: transform 0.22s ease, visibility 0.22s;
+}
+.fs-live[data-layout='side'] .fs-live-panel[data-open] { transform: none; visibility: visible; }
+.fs-live[data-layout='side'] .fs-live-panel > .mantine-Card-root { border: 0; border-radius: 0; min-height: 100%; }
+.fs-live[data-layout='side'] .fs-live-replay { right: max(12px, env(safe-area-inset-right)); }
+.fs-live[data-layout='side'] .fs-live-close { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; }
+@media (prefers-reduced-motion: reduce) {
+  .fs-live[data-layout='side'] .fs-live-panel { transition: none; }
+}

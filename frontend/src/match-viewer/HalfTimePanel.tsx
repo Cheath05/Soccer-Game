@@ -48,15 +48,12 @@ export default function HalfTimePanel({ match, sheet = false }: { match: LiveMat
       <Text size="xs" c="dimmed">
         Make any changes in the Tactics and Subs tabs before the restart.
       </Text>
-      {sheet && (
-        <Button variant="default" radius="xl" h={44} onClick={() => setAway(true)}>
-          Tactics and substitutions
-        </Button>
-      )}
-      <Button color="teal" radius="xl" h={sheet ? 44 : undefined} onClick={() => send({ type: 'start_period' })}>
-        {next}
-      </Button>
     </Stack>
+  )
+  const start = (
+    <Button color="teal" radius="xl" h={sheet ? 44 : undefined} fullWidth onClick={() => send({ type: 'start_period' })}>
+      {next}
+    </Button>
   )
   if (sheet) {
     // Phone: a full-screen sheet; "Tactics and substitutions" puts it aside, leaving a bar to
@@ -64,7 +61,13 @@ export default function HalfTimePanel({ match, sheet = false }: { match: LiveMat
     return (
       <>
         <Modal opened={!away} onClose={() => setAway(true)} fullScreen withCloseButton={false} zIndex={300} title={undefined}>
-          {body}
+          <Stack gap="sm">
+            {body}
+            <Button variant="default" radius="xl" h={44} onClick={() => setAway(true)}>
+              Tactics and substitutions
+            </Button>
+            {start}
+          </Stack>
         </Modal>
         {away && (
           <Box
@@ -92,18 +95,23 @@ export default function HalfTimePanel({ match, sheet = false }: { match: LiveMat
       </>
     )
   }
+  // The numbers scroll if the picture is a low one; the button to go on is always in reach.
   return (
     <Paper
       shadow="xl"
-      p="md"
       radius="lg"
       withBorder
       w={460}
       maw="94%"
       mah="96%"
-      style={{ overflowY: 'auto', backdropFilter: 'blur(12px)', background: 'color-mix(in srgb, var(--mantine-color-body) 90%, transparent)' }}
+      style={{ display: 'flex', flexDirection: 'column', backdropFilter: 'blur(12px)', background: 'color-mix(in srgb, var(--mantine-color-body) 90%, transparent)' }}
     >
-      {body}
+      <Box p="md" pb="xs" style={{ overflowY: 'auto', minHeight: 0 }}>
+        {body}
+      </Box>
+      <Box p="md" pt="xs">
+        {start}
+      </Box>
     </Paper>
   )
 }

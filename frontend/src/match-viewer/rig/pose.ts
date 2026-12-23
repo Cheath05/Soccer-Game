@@ -36,8 +36,9 @@ export const P = {
   grabF: 32,
   grabS: 33,
   grabH: 34,
+  free: 35, // 0-1: both feet are off the ground in a stride, so he isn't set down on the lower one
 } as const
-export const POSE_SIZE = 35
+export const POSE_SIZE = 36
 export type Pose = Float64Array
 
 export const newPose = (): Pose => new Float64Array(POSE_SIZE)
@@ -132,7 +133,7 @@ const DUTY = [0.68, 0.61, 0.48, 0.39, 0.33, 0.27] // the share of a stride each 
 const SWEEP = [0.24, 0.8, 0.84, 0.9, 0.96, 1.0] // how far it goes back under him meanwhile
 const RISE = [0.02, 0.06, 0.13, 0.24, 0.38, 0.5] // how high the heel comes up behind
 const LEAN = [0.02, 0.05, 0.1, 0.15, 0.2, 0.32]
-const FLIGHT = [0, 0, 0.012, 0.045, 0.06, 0.05]
+const FLIGHT = [0, 0, 0.01, 0.035, 0.045, 0.035] // how far the hips rise between the two
 
 /** ``table`` (one value for each of SPEEDS) at ``v``. */
 function at(table: readonly number[], v: number): number {
@@ -144,7 +145,7 @@ function at(table: readonly number[], v: number): number {
 }
 
 /** How much shorter a stride is going backward or sideways than forward. */
-const shorter = (mf: number, ms: number) => (1 - 0.42 * Math.max(0, -mf)) * (1 - 0.5 * ms * ms)
+const shorter = (mf: number, ms: number) => (1 - 0.42 * Math.max(0, -mf)) * (1 - 0.62 * ms * ms)
 
 /** The ground one full stride (two steps) covers for a man of life size. A foot that's down stays
  * where it is on the grass as long as the phase moves on by distance / cycle. */
@@ -166,7 +167,6 @@ function gait(p: Pose, m: Motion, wide: number) {
   const front = sweep * lerp(0.5, 0.38, run)
   const cycles = m.phase / TWO_PI
   let down = 0
-  let lift = 0
   for (let leg = 0; leg < 2; leg++) {
     let ph = cycles + leg * 0.5
     ph -= Math.floor(ph)
@@ -203,9 +203,10 @@ function gait(p: Pose, m: Motion, wide: number) {
     const gap = 0.5 - duty
     let ph = cycles - duty
     ph -= Math.floor(ph * 2) / 2
-    lift = Math.sin(Math.PI * clamp(ph / gap, 0, 1)) * at(FLIGHT, v) * (1 - 0.5 * back)
+    const k = clamp(ph / gap, 0, 1)
+    p[P.free] = smooth(k * 5) * smooth((1 - k) * 5)
+    p[P.hipH] += Math.sin(Math.PI * k) * at(FLIGHT, v) * (1 - 0.5 * back)
   }
-  p[P.lift] = lift
   const s = Math.cos(m.phase) // +1: the left foot's in front
   p[P.turn] = 0.16 * run * s * Math.max(0, m.mf)
   p[P.outL] = p[P.outR] = lerp(0.16, 0.04, run) + 0.25 * across
@@ -484,7 +485,10 @@ export function kick(p: Pose, a: number, style: KickStyle, bf: number, bs: numbe
   p[P.footR + 2] += dh * near
   p[P.hipF] += 0.55 * df * near
   p[P.hipS] += 0.6 * ds * near
-  p[P.side] -= clamp(dh, 0, 0.8) * 0.75 * near // leaning away to get a leg up to it
+  // leaning back and away to get a leg up to it
+  p[P.side] -= clamp(dh, 0, 0.8) * 0.7 * near
+  p[P.lean] -= clamp(dh, 0, 0.8) * 0.45 * near
+  p[P.hipF] -= clamp(dh, 0, 0.8) * 0.42 * near
   // the planted foot
   const plant = window(a, -0.2, 0.3, 0.1) * w
   p[P.footL] += (0.7 * df - clamp(vf * a, -0.5, 0.5)) * plant
@@ -675,11 +679,11 @@ const SLIDE: Clip = {
     [P.side, 0, -0.2, -0.3, -0.3, -0.2, 0, 0],
     [P.twist, 0, 0.2, 0.3, 0.3, 0.2, 0, 0],
     [P.nod, 0, 0.35, 0.6, 0.6, 0.3, -0.3, 0],
-    [L, -0.35, -0.1, 0.2, 0.22, 0.2, 0.2, 0],
-    [L + 1, -0.1, 0.02, 0.08, 0.08, 0.0, -0.12, -0.1],
-    [L + 2, 0.1, 0.04, 0, 0, 0, 0, 0],
-    [P.toeL, 0.4, 0.8, 1.2, 1.2, 0.8, 0, 0],
-    [P.kneeL, 0, 1, 1.6, 1.6, 1, 0.2, 0],
+    [L, -0.35, -0.1, 0.3, 0.32, 0.28, 0.2, 0],
+    [L + 1, -0.1, -0.04, 0.02, 0.02, -0.02, -0.12, -0.1],
+    [L + 2, 0.1, 0.08, 0.08, 0.08, 0.06, 0, 0],
+    [P.toeL, 0.4, 0.6, 0.5, 0.5, 0.4, 0, 0],
+    [P.kneeL, 0, 0.8, 1.5, 1.5, 1, 0.2, 0],
     [R, 0.35, 0.72, 0.9, 0.92, 0.86, -0.3, 0],
     [R + 1, 0.1, 0.06, 0.02, 0.02, 0.05, 0.12, 0.1],
     [R + 2, 0.06, 0.12, 0.05, 0, 0, 0.03, 0],
@@ -804,19 +808,19 @@ export function rise(p: Pose, a: number, w = 1): Pose {
 const BLOCK: Clip = {
   t: [-0.3, -0.08, 0, 0.18, 0.45],
   rows: [
-    [P.hipF, 0, 0.06, 0.08, 0.05, 0],
-    [P.hipS, 0, 0.1, 0.16, 0.12, 0],
-    [P.hipH, 0.9, 0.84, 0.8, 0.82, 0.91],
-    [P.lean, 0.2, 0.05, 0, 0.1, 0.12],
-    [P.side, 0, -0.12, -0.2, -0.12, 0],
+    [P.hipF, 0, 0.1, 0.14, 0.1, 0],
+    [P.hipS, 0, 0.16, 0.26, 0.2, 0],
+    [P.hipH, 0.9, 0.78, 0.68, 0.74, 0.91],
+    [P.lean, 0.2, 0.02, -0.08, 0.1, 0.12],
+    [P.side, 0, -0.18, -0.34, -0.18, 0],
     [P.turn, 0, -0.35, -0.5, -0.4, 0],
-    [P.twist, 0, -0.2, -0.25, -0.15, 0],
-    [P.nod, 0, 0.15, 0.3, 0.2, 0],
-    [L, 0, -0.06, -0.1, -0.08, 0],
-    [L + 1, -0.1, -0.16, -0.18, -0.16, -0.1],
-    [R, 0, 0.2, 0.3, 0.24, 0],
-    [R + 1, 0.1, 0.36, 0.52, 0.44, 0.1],
-    [R + 2, 0, 0.2, 0.18, 0.04, 0],
+    [P.twist, 0, -0.25, -0.4, -0.2, 0],
+    [P.nod, 0, 0.2, 0.4, 0.2, 0],
+    [L, 0, -0.1, -0.16, -0.12, 0],
+    [L + 1, -0.1, -0.2, -0.26, -0.22, -0.1],
+    [R, 0, 0.26, 0.4, 0.34, 0],
+    [R + 1, 0.1, 0.5, 0.8, 0.66, 0.1],
+    [R + 2, 0, 0.24, 0.3, 0.04, 0],
     [P.outR, 0.1, 0.9, 1.1, 0.8, 0.1],
     // the arms behind him, out of the way
     [A, 0.1, -0.12, -0.18, -0.1, 0.08],
@@ -1066,6 +1070,34 @@ const BOWL: Clip = {
   ],
 }
 
+const ROLL: Clip = {
+  t: [-0.55, -0.24, 0, 0.18, 0.5],
+  rows: [
+    [P.hipF, 0, 0.1, 0.2, 0.2, 0],
+    [P.hipH, 0.92, 0.74, 0.6, 0.66, 0.92],
+    [P.lean, 0.1, 0.55, 0.85, 0.6, 0.1],
+    [P.nod, 0, -0.4, -0.7, -0.5, 0],
+    [P.twist, 0, 0.35, 0, -0.3, 0],
+    [L, 0, 0.42, 0.46, 0.46, 0.1],
+    [L + 1, -0.1, -0.1, -0.1, -0.1, -0.1],
+    [R, 0, -0.26, -0.34, -0.34, -0.1],
+    [R + 1, 0.1, 0.12, 0.12, 0.12, 0.1],
+    [P.toeR, 0, 0.6, 0.9, 0.9, 0],
+    [A, 0.2, 0.3, 0.3, 0.2, 0.1],
+    [A + 1, -0.1, -0.12, -0.12, -0.12, -0.1],
+    [A + 2, -0.2, -0.3, -0.34, -0.36, -0.44],
+    [B, 0.2, -0.42, 0.1, 0.44, 0.1],
+    [B + 1, 0.1, 0.1, 0.04, 0, 0.1],
+    [B + 2, -0.2, -0.24, -0.56, -0.2, -0.44],
+  ],
+}
+
+/** A keeper rolling it out along the ground, underarm. */
+export function rollOut(p: Pose, a: number, w: number): Pose {
+  play(p, ROLL, a, w)
+  return p
+}
+
 /** A keeper's throw, overarm with his right hand. */
 export function bowl(p: Pose, a: number, w: number): Pose {
   play(p, BOWL, a, w)
@@ -1099,7 +1131,8 @@ export function leap(p: Pose, m: Motion): Pose {
     set3(p, P.footR, 0.04 + 0.16 * b, 0.12, 0.24 * b)
     p[P.toeL] = p[P.toeR] = 0.8 * b
   }
-  arms(p, 0.12, 0.14, -0.26 + 0.1 * b, 0.12, 0.06, 0.24 + 0.32 * b)
+  // the fist drawn back at his chest, then punched at the sky
+  arms(p, 0.12, 0.14, -0.26 + 0.1 * b, lerp(0.24, 0.05, b), lerp(0.08, 0.04, b), lerp(-0.16, 0.57, smooth(b * 1.4)))
   return p
 }
 
@@ -1155,7 +1188,9 @@ export function hug(p: Pose, m: Motion): Pose {
   p[P.lift] = Math.max(p[P.lift], 0.1 * b)
   p[P.lean] = 0.16
   p[P.hipH] = HIP - 0.05 * (1 - b)
-  arms(p, 0.36, 0.1, 0.02, 0.36, 0.1, -0.08)
+  // one arm over his shoulder, one round his back
+  arms(p, 0.38, -0.04, 0.1, 0.3, 0.02, -0.2)
+  p[P.look] = 0.5
   return p
 }
 

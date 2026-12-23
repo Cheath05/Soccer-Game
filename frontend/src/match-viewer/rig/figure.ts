@@ -28,7 +28,7 @@ export interface Suit {
 
 export function suitFor(kit: Kit, keeper: boolean, number: number | null): Suit {
   const pattern = keeper ? 0 : Math.max(0, PATTERNS.indexOf(kit.pattern))
-  const busy = pattern === 1 || pattern === 2 || pattern === 3 || pattern === 7
+  const busy = pattern !== 0 && pattern !== 4 // sleeves leave the back plain
   return {
     pattern,
     number: number === null ? '' : String(number % 100),
@@ -92,14 +92,15 @@ class Shirt implements Skin {
       }
     }
     if (v > 0.47 && Math.abs(x) < 0.085) return M.trim // the collar
-    return worn(s.pattern, x, v)
+    return worn(s.pattern, x, v, this.big)
   }
 }
 
 /** Which of the kit's two colours is at ``x`` metres to his right and ``v`` up his trunk. */
-function worn(pattern: number, x: number, v: number): number {
+function worn(pattern: number, x: number, v: number, big: number): number {
+  const band = 0.05 * big // a stripe's width: broader when he's small, or they'd run together
   let other = false
-  if (pattern === 1) other = (Math.floor((x + 0.033) / 0.066) & 1) !== 0
+  if (pattern === 1) other = (Math.floor((x + 0.5 * band) / band) & 1) !== 0
   else if (pattern === 2) other = (Math.floor(v / 0.088) & 1) !== 0
   else if (pattern === 3) other = x > 0
   else if (pattern === 5) other = Math.abs(v - 0.25 - 1.15 * x) < 0.075
@@ -158,9 +159,15 @@ const PANELS = (() => {
 /** An assistant's flag: red and yellow quarters. */
 class Quarters implements Skin {
   at(_f: number, r: number, u: number): number {
+    if (Math.abs(r) > 0.72 || Math.abs(u) > 0.62) return 0 // square at the corners
     return r > 0 === u > 0 ? M.flagA : M.flagB
   }
 }
+
+// The head's size, forward, to the side and up.
+const HEAD_F = 0.114
+const HEAD_R = 0.102
+const HEAD_U = 0.128
 
 const shirt = new Shirt()
 const face = new Face()
@@ -264,7 +271,7 @@ export function drawMan(r: Raster, sk: Skeleton, look: Look, suit: Suit, eye: Ey
   const h = J.head * 3
   r.capsule(v[top], v[top + 1], v[top + 2], lerp(v[neck], v[h], 0.6), lerp(v[neck + 1], v[h + 1], 0.6), lerp(v[neck + 2], v[h + 2], 0.6), 0.055, 0.05, M.skin, 20)
   face.look = look
-  r.ellipsoid(v[h], v[h + 1], v[h + 2], head, 0.112, 0.093, 0.135, M.skin, 21, face)
+  r.ellipsoid(v[h], v[h + 1], v[h + 2], head, HEAD_F, HEAD_R, HEAD_U, M.skin, 21, face)
   on(r, 0.97, 0, -0.1, 1.12, 0, -0.18, 0.017, 0.018, M.skin, 21) // his nose
   drawHair(r, look, h)
 
@@ -301,7 +308,7 @@ export function drawMan(r: Raster, sk: Skeleton, look: Look, suit: Suit, eye: Ey
       cloth[4] = -cloth[6]
       cloth[5] = 0
       const side = cloth[4] > 0 || (Math.abs(cloth[4]) < 0.3 && cloth[3] > 0) ? 1 : -1
-      r.ellipsoid(v[q] + dx * 0.33 + cloth[3] * 0.15 * side, v[q + 1] + dy * 0.33 + cloth[4] * 0.15 * side, v[q + 2] + dz * 0.33, cloth, 0.02, 0.19, 0.17, M.flagA, 25, quarters)
+      r.ellipsoid(v[q] + dx * 0.33 + cloth[3] * 0.15 * side, v[q + 1] + dy * 0.33 + cloth[4] * 0.15 * side, v[q + 2] + dz * 0.33, cloth, 0.02, 0.24, 0.22, M.flagA, 25, quarters)
     }
   }
 }
@@ -332,7 +339,7 @@ function part(r: Raster, j: number, axes: Float64Array, up: number, rf: number, 
 /** A short capsule on the head, between two places given as shares of its size. */
 function on(r: Raster, f0: number, r0: number, u0: number, f1: number, r1: number, u1: number, ra: number, rb: number, mat: number, id: number) {
   const o = J.head * 3
-  const x = (f: number, s: number, u: number, i: number) => v[o + i] + head[i] * f * 0.112 + head[3 + i] * s * 0.093 + head[6 + i] * u * 0.135
+  const x = (f: number, s: number, u: number, i: number) => v[o + i] + head[i] * f * HEAD_F + head[3 + i] * s * HEAD_R + head[6 + i] * u * HEAD_U
   r.capsule(x(f0, r0, u0, 0), x(f0, r0, u0, 1), x(f0, r0, u0, 2), x(f1, r1, u1, 0), x(f1, r1, u1, 1), x(f1, r1, u1, 2), ra, rb, mat, id)
 }
 
@@ -348,7 +355,7 @@ function drawHair(r: Raster, look: Look, h: number) {
   cap.open = k === 'afro' ? 1 : 0
   const up = k === 'afro' ? 0.03 : 0.012
   const back = k === 'afro' ? 0.02 : 0.006
-  r.ellipsoid(v[h] + head[6] * up - head[0] * back, v[h + 1] + head[7] * up - head[1] * back, v[h + 2] + head[8] * up - head[2] * back, head, 0.112 + puff * 0.8, 0.093 + puff, 0.135 + puff * 0.7, M.hair, 21, cap)
+  r.ellipsoid(v[h] + head[6] * up - head[0] * back, v[h + 1] + head[7] * up - head[1] * back, v[h + 2] + head[8] * up - head[2] * back, head, HEAD_F + puff * 0.8, HEAD_R + puff, HEAD_U + puff * 0.7, M.hair, 21, cap)
   if (k === 'quiff') on(r, 0.15, 0, 1.02, 0.85, 0, 0.92, 0.036, 0.03, M.hair, 21)
   else if (k === 'tail') on(r, -0.95, 0, 0.4, -1.5, 0, -0.75, 0.034, 0.018, M.hair, 22)
   else if (k === 'bun') on(r, -0.75, 0, 0.95, -0.85, 0, 1.0, 0.045, 0.045, M.hair, 22)

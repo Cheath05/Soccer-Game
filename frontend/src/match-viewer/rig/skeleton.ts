@@ -180,7 +180,9 @@ export class Skeleton {
       put(at, J.toeL + k, end[0] + dx * FOOT, end[1] + dy * FOOT, end[2] - 0.045 * (1 - 0.5 * air) + dz * FOOT)
     }
     // --- tipped over
-    const { spin, roll, fall } = { spin: p[P.spin], roll: p[P.roll], fall: p[P.fall] }
+    const spin = p[P.spin]
+    const roll = p[P.roll]
+    const fall = p[P.fall]
     if (spin !== 0 || roll !== 0 || fall !== 0) {
       for (let j = 0; j <= J.shoulderR; j++) turn(at, j * 3, spin, roll, fall, hf, hs, hh)
       for (let i = 0; i < 9; i += 3) {
@@ -195,7 +197,8 @@ export class Skeleton {
       const h = at[j * 3 + 2] - REACH[j]
       if (h < low) low = h
     }
-    const up = p[P.lift] - low
+    // in a stride's flight he's where his hips are, and only kept from sinking
+    const up = low < p[P.lift] ? p[P.lift] - low : (p[P.lift] - low) * (1 - p[P.free])
     for (let j = 0; j <= J.shoulderR; j++) at[j * 3 + 2] += up
     // --- the arms, from where the shoulders have got to
     const grab = p[P.grab]

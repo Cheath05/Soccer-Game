@@ -25,10 +25,11 @@ from footsim.defs.loader import GameDefinitions
 from footsim.defs.positions import PositionGroup
 from footsim.defs.roles import RoleDef
 from footsim.domain.attributes import ATTR_INDEX
-from footsim.match.engine import actions, behaviours, restarts
+from footsim.match.engine import actions, behaviours, movement, restarts
 from footsim.match.engine.clock import ClockState, MatchClock
 from footsim.match.engine.log import EngineEvent, Possession
 from footsim.match.engine.manager import ManagerAI
+from footsim.match.engine.movement import DT
 from footsim.match.engine.pitch import (
     GOAL_HALF,
     GOAL_HEIGHT,
@@ -36,10 +37,8 @@ from footsim.match.engine.pitch import (
     MID_X,
     MID_Y,
     WIDTH,
-    clip,
     in_box,
     norm,
-    norms,
 )
 from footsim.match.engine.state import MAX_SUBS, PassInfo, Restart, ShotInfo
 from footsim.match.penalties import shootout
@@ -47,13 +46,9 @@ from footsim.match.report import Decider, Injury, MatchEvent, MatchReport, Playe
 from footsim.match.teams import SheetPlayer, TeamSheet
 from footsim.ratings.overall import familiarity_factor
 
-DT = 0.1  # seconds per tick
 TARGET_EVERY = 3  # ticks between off-ball target updates
 GRAVITY = 9.81
-DRIBBLE_SPEED = 0.85  # share of top speed a player keeps with the ball at his feet
 FRAME_BUFFER = 600  # frames kept for a consumer that hasn't drained them (60 s)
-FATIGUE_BASE = 0.00001
-FATIGUE_SPEED = 0.0000075  # running hard tires players, and tired players slow down
 
 Array = npt.NDArray[np.float64]
 
@@ -86,7 +81,8 @@ class MatchEngine:
         self.pos = np.zeros((n, 2))
         self.vel = np.zeros((n, 2))
         self.target = np.zeros((n, 2))
-        self.urgent = np.zeros(n, dtype=bool)
+        self.urgent = np.zeros(n, dtype=bool)  # flat out
+        self.effort = np.zeros(n)  # or at this share of top speed (0: walking or jogging)
         self.running = np.zeros(n, dtype=bool)  # making a forward run
         self.settle = np.zeros(n, dtype=bool)  # going to a fixed spot: a restart's taker
         self.active = np.ones(n, dtype=bool)
@@ -95,12 +91,21 @@ class MatchEngine:
         self._team_idx: dict[int, npt.NDArray[np.int64]] = {}
         # What each side's instructions do (effect), until an instruction changes.
         self._effects: dict[tuple[int, str], Any] = {}
-        # How hard each player's running drains him, from his stamina attribute (_fatigue).
-        self._drain_factor: Array | None = None
         self.attr = np.zeros((n, len(ATTR_INDEX)))
+        # Each player's running limits, from his ratings (movement.load), and what running has
+        # taken out of him: wind comes and goes within a minute, stamina goes over the match.
         self.max_speed = np.zeros(n)
         self.accel = np.zeros(n)
+        self.brake = np.zeros(n)
+        self.turn = np.zeros(n)
+        self.top = np.zeros(n)  # his top speed as he is now (movement.freshen)...
+        self.push = np.zeros(n)  # ...and his acceleration
+        self.pace = np.zeros(n)  # how fast he's going (m/s)
+        self.wind = np.ones(n)
+        self.wind_out = np.zeros(n)
+        self.wind_back = np.zeros(n)
         self.stamina = np.ones(n)
+        self.drain = np.ones(n)
         self.tackle_ready = np.zeros(n)  # time a player may next attempt a tackle
         self.roll_friction = defs.passing.pace.roll_friction  # m/s^2, a rolling ball slowing
         self.touch_ready = np.zeros(n)  # time a player may touch the ball again after a heavy touch
@@ -208,10 +213,9 @@ class MatchEngine:
         else:
             self.players[i] = sp
         self.attr[i] = sp.player.attrs
-        a = self.attr[i]
-        self.max_speed[i] = 5.8 + 3.6 * a[ATTR_INDEX["sprint_speed"]] / 100
-        self.accel[i] = 2.6 + 4.2 * a[ATTR_INDEX["acceleration"]] / 100
+        movement.load(self, i)
         self.stamina[i] = max(0.35, sp.player.condition / 100)
+        movement.freshen(self)
         self.active[i] = True
         self._squad_changed()
         # Match state belongs to the player, not the slot: a substitute comes on unbooked, free
@@ -275,7 +279,6 @@ class MatchEngine:
 
     def _squad_changed(self) -> None:
         self._team_idx.clear()
-        self._drain_factor = None
 
     def outfield_indices(self, team: int) -> npt.NDArray[np.int64]:
         """``team``'s players on the pitch other than its keeper."""
@@ -338,8 +341,9 @@ class MatchEngine:
         if self.tick_count % TARGET_EVERY == 0:
             behaviours.update_targets(self)
         self._move_players()
-        self._fatigue()
-        self.distance += norms(self.vel, axis=1) * DT
+        if self.tick_count % movement.UPKEEP_EVERY == 0:
+            movement.upkeep(self)
+        self.distance += self.pace * DT
         if live:
             self.live_ticks += 1
             self._track_possession()
@@ -463,52 +467,7 @@ class MatchEngine:
     # --- movement -----------------------------------------------------------------------
 
     def _move_players(self) -> None:
-        delta = self.target - self.pos
-        dist = norms(delta, axis=1)
-        fatigue = 0.7 + 0.3 * self.stamina
-        top = self.max_speed * fatigue
-        if self.owner >= 0:
-            top[self.owner] *= DRIBBLE_SPEED
-            rivals = self.team_indices(1 - int(self.team_of[self.owner]))
-            if len(rivals) and float(np.min(norms(self.pos[rivals] - self.pos[self.owner],
-                                                            axis=1))) < 2.5:
-                top[self.owner] *= 0.75  # tight control under pressure
-        cruise = np.where(dist > 6, behaviours.JOG * top,
-                          np.where(dist > 1.5, 0.4 * top, 0.9 * dist))
-        # A forward runner holding the offside line eases off in time to stop on his mark (the
-        # speed from which his acceleration can still halt him in the distance left) instead
-        # of overrunning into an offside position, and a restart's taker stops on the ball
-        # instead of running past it and back. Players chasing a moving ball or man keep
-        # full speed: their targets move with what they chase.
-        holding = self.running | self.settle
-        if self.owner >= 0:
-            holding[self.owner] = False
-        arrive = np.minimum(top, np.sqrt(2.0 * self.accel * dist))
-        speed = np.where(self.urgent, np.where(holding, arrive, top), cruise)
-        direction = np.divide(delta, dist[:, None], out=np.zeros_like(delta),
-                              where=dist[:, None] > 1e-6)
-        desired = direction * speed[:, None]
-        change = desired - self.vel
-        change_norm = norms(change, axis=1)
-        limit = self.accel * DT
-        scale = np.minimum(1.0, np.divide(limit, change_norm, out=np.ones_like(limit),
-                                          where=change_norm > 1e-6))
-        self.vel = self.vel + change * scale[:, None]
-        self.vel[~self.active] = 0
-        self.pos = self.pos + self.vel * DT
-        self.pos[:, 0] = clip(self.pos[:, 0], -2, LENGTH + 2)
-        self.pos[:, 1] = clip(self.pos[:, 1], -2, WIDTH + 2)
-        self.pos[~self.active] = (-10.0, -10.0)
-
-    def _fatigue(self) -> None:
-        speed_sq = np.sum(self.vel**2, axis=1)
-        if self._drain_factor is None:
-            stamina_attr = self.attr[:, ATTR_INDEX["stamina"]] / 100
-            self._drain_factor = 1.35 - 0.7 * stamina_attr
-        effort = [self.effect(t, "pressing").fatigue for t in (0, 1)]
-        press = np.where(self.team_of == 0, effort[0], effort[1])
-        drain = DT * (FATIGUE_BASE + FATIGUE_SPEED * speed_sq) * self._drain_factor
-        self.stamina = np.maximum(0.0, self.stamina - drain * press * self.active)
+        movement.move(self)
 
     # --- ball ---------------------------------------------------------------------------
 

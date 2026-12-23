@@ -20,6 +20,7 @@ from footsim.defs.positions import PositionGroup
 from footsim.domain.attributes import ATTR_INDEX
 from footsim.match.engine import duels
 from footsim.match.engine.behaviours import offside_line
+from footsim.match.engine.movement import run_distance
 from footsim.match.engine.pitch import (
     BOX_DEPTH,
     BOX_HALF,
@@ -450,17 +451,6 @@ def _claim_chance(eng: "MatchEngine", keeper: int) -> float:
     return 0.3 + 0.45 * eng.a(keeper, "gk_command_of_area") / 100
 
 
-def _run_distance(eng: "MatchEngine", players: np.ndarray, seconds: Any) -> Any:
-    """How far each of ``players`` gets in ``seconds`` from standing, as _move_players runs
-    an urgent player: top speed max_speed * (0.7 + 0.3 * stamina), reached at his own
-    acceleration."""
-    top = eng.max_speed[players] * (0.7 + 0.3 * eng.stamina[players])
-    accel = eng.accel[players]
-    seconds = np.maximum(seconds, 0.0)
-    ramp = top / accel
-    return np.where(seconds < ramp, 0.5 * accel * seconds**2, top * seconds - top**2 / (2 * accel))
-
-
 def _ground_arrival(eng: "MatchEngine", recv: np.ndarray, length: np.ndarray,
                     spread: np.ndarray, length_spread: np.ndarray, arrive: np.ndarray,
                     read: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -486,7 +476,7 @@ def _ground_arrival(eng: "MatchEngine", recv: np.ndarray, length: np.ndarray,
     v_meet = np.sqrt(np.maximum(v0**2 - 2 * friction * meet, 0.0))
     t_meet = (v0 - v_meet) / friction
     need = np.hypot(perp, meet - along)
-    run = eng.defs.passing.estimate.adjust * _run_distance(
+    run = eng.defs.passing.estimate.adjust * run_distance(
         eng, recv[:, None, None, None], t_meet - read[:, None, None, None])
     can = run + CONTROL_RADIUS >= need
     first = np.argmax(can, axis=3)  # the earliest point he can make
@@ -517,7 +507,7 @@ def _landing_chance(eng: "MatchEngine", j: int, point: np.ndarray, flight: float
     header; otherwise the receiver takes it like any pass."""
     passing = eng.defs.passing
     dist = norms(opp_pts - point, axis=1)
-    there = dist - _run_distance(eng, opps, flight)  # how close each can get by the landing
+    there = dist - run_distance(eng, opps, flight)  # how close each can get by the landing
     claim = 0.0
     if cross and point[0] > LENGTH - 7:
         for k, o in enumerate(opps):
@@ -567,9 +557,9 @@ def _cross_landing(eng: "MatchEngine", i: int, j: int, team: int, ball: np.ndarr
     # The man it's aimed at runs for where it was meant to drop, then adjusts once he has read
     # it; the others are making their own runs into the box, and only drift towards it.
     gap = norms(pts[mates] - target, axis=1)
-    covered = _run_distance(eng, mates, flight[..., None])
+    covered = run_distance(eng, mates, flight[..., None])
     slack = np.where(mates == j, est.adjust * np.maximum(
-        0.0, covered - np.maximum(gap, _run_distance(eng, mates, np.full(1, read)))),
+        0.0, covered - np.maximum(gap, run_distance(eng, mates, np.full(1, read)))),
         est.closing * covered)
     aimed = np.where((mates == j)[:, None], target[None, :], pts[mates])
     short = np.where(mates == j, np.maximum(0.0, gap - covered), 0.0)  # not even there in time
@@ -588,7 +578,7 @@ def _cross_landing(eng: "MatchEngine", i: int, j: int, team: int, ball: np.ndarr
                 continue
             point, time = land[a, b], float(flight[a, b])
             dist = norms(opp_pts - point, axis=1)
-            there = dist - _run_distance(eng, opps, time)
+            there = dist - run_distance(eng, opps, time)
             claim = 0.0
             if point[0] > LENGTH - 7:
                 for k in keeper:
@@ -633,7 +623,7 @@ def _long_landing(eng: "MatchEngine", j: int, ball: np.ndarray, target: np.ndarr
                & (land[..., 1] >= 0) & (land[..., 1] <= WIDTH))
     recv = np.array([j])
     gap = float(norm(target - pos_j))
-    early = float(_run_distance(eng, recv, np.full(1, read))[0])
+    early = float(run_distance(eng, recv, np.full(1, read))[0])
     toward = (target - pos_j) / max(gap, 1e-6)
     at_read = pos_j + toward * min(early, gap)  # where he is once he has read it
     radius = passing.aerial_contest_radius
@@ -649,11 +639,11 @@ def _long_landing(eng: "MatchEngine", j: int, ball: np.ndarray, target: np.ndarr
             if not in_play[a, b]:
                 continue
             point, time = land[a, b], float(flight[a, b])
-            run = float(_run_distance(eng, recv, np.full(1, time))[0])
+            run = float(run_distance(eng, recv, np.full(1, time))[0])
             margin = max(0.0, run - early) - float(norm(point - at_read))
             if len(outfield):
                 dist = norms(opp_pts[outfield] - point, axis=1)
-                theirs = _run_distance(eng, opps[outfield], time - est.opponent_reaction) - dist
+                theirs = run_distance(eng, opps[outfield], time - est.opponent_reaction) - dist
                 best = float(theirs.max())
             else:
                 theirs, best = np.zeros(0), -99.0
@@ -766,13 +756,13 @@ def _estimate_parts(eng: "MatchEngine", i: int, team: int, receivers: list[int],
     # Until then he runs for where it was meant to go; the ground he covers beyond that is
     # his slack for a pass that's off.
     gap = norms(pts[recv] - target, axis=1)
-    covered = _run_distance(eng, recv, t_arrive)
+    covered = run_distance(eng, recv, t_arrive)
     p_reach = np.exp(-np.maximum(0.0, gap - covered) / est.reach_scale)
     read = np.array([_read_delay(eng, int(j)) for j in receivers])
     # The running he has to spare once he has read it goes into adjusting to a pass that's off
     # (``estimate.adjust`` of it, fitted to how receivers do in the physics).
     slack = CONTROL_RADIUS + est.adjust * np.maximum(
-        0.0, covered - np.maximum(gap, _run_distance(eng, recv, read)))
+        0.0, covered - np.maximum(gap, run_distance(eng, recv, read)))
     # A lofted ball lands off by its angle and length errors; he gets there if it's within his
     # slack. A ground ball is followed through its errors as the physics plays it.
     p_arrive = (erf(slack / (SQRT2 * np.maximum(length * spread, 1e-6)))
@@ -793,7 +783,7 @@ def _estimate_parts(eng: "MatchEngine", i: int, team: int, receivers: list[int],
         t_ball = np.where(lofted[:, None], s * (flight / length)[:, None],
                           (v0[:, None] - v_s) / friction)
         speed = np.where(lofted[:, None], (length / flight)[:, None], v_s)
-        closing = est.closing * _run_distance(eng, opps[None, :], t_ball - est.opponent_reaction)
+        closing = est.closing * run_distance(eng, opps[None, :], t_ball - est.opponent_reaction)
         off_line = np.maximum(0.0, perp - closing)
         low = _low_flight(length, flight)
         # A ground ball can be taken anywhere up to the receiver, including by a man just
@@ -822,7 +812,7 @@ def _estimate_parts(eng: "MatchEngine", i: int, team: int, receivers: list[int],
     if outfield.any():
         markers, marker_pts = opps[outfield], opp_pts[outfield]
         to_target = norms(target[:, None, :] - marker_pts[None, :, :], axis=2)
-        closed = est.closing * _run_distance(eng, markers[None, :],
+        closed = est.closing * run_distance(eng, markers[None, :],
                                              t_arrive[:, None] - est.opponent_reaction)
         after = np.maximum(0.0, to_target - closed)
         marker = after.min(axis=1)

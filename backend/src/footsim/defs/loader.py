@@ -40,6 +40,7 @@ from footsim.defs.match import (
     FastResultsParams,
     HomeAdvantageDef,
     InstructionDef,
+    MovementDef,
     PassingDef,
     PresentationDef,
     QuickEngineParams,
@@ -93,6 +94,7 @@ class GameDefinitions:
     defending: DefendingDef
     shooting: ShootingDef
     shape: ShapeDef
+    movement: MovementDef
     tactics: TacticsDef
     home_advantage: HomeAdvantageDef
     kits: KitsDef  # the clubs' colours, for the match viewer
@@ -213,6 +215,7 @@ def load_definitions(root: Path | None = None) -> GameDefinitions:
         defending=_parse(DefendingDef, root / "match" / "defending.yaml"),
         shooting=_parse(ShootingDef, root / "match" / "shooting.yaml"),
         shape=_parse(ShapeDef, root / "match" / "shape.yaml"),
+        movement=_parse(MovementDef, root / "match" / "movement.yaml"),
         tactics=_parse(TacticsDef, root / "match" / "tactics.yaml"),
         home_advantage=_parse(HomeAdvantageDef, root / "match" / "home_advantage.yaml"),
         kits=_parse(KitsDef, root / "match" / "kits.yaml"),

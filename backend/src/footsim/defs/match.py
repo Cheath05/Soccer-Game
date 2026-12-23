@@ -276,6 +276,80 @@ class ShapeDef(DefModel):
     fatigue: ShapeFatigueDef
 
 
+class RatingScale(DefModel):
+    """Something a rating (0-100) decides: ``base`` and so much more per point."""
+
+    base: float = Field(gt=0)
+    per_rating: float = Field(ge=0)
+
+    def at(self, rating: float) -> float:
+        return self.base + self.per_rating * rating
+
+
+class SpeedDef(RatingScale):
+    tired: float = Field(ge=0, lt=1)
+
+
+class AccelerationDef(RatingScale):
+    fades_at: float = Field(gt=1)
+
+
+class GaitsDef(DefModel):
+    walk: float = Field(gt=0, le=1)
+    per_metre: float = Field(ge=0)
+    jog: float = Field(gt=0, le=1)
+    ease: float = Field(gt=0, le=1)
+    settle: float = Field(gt=0)
+
+
+class WithBallDef(DefModel):
+    """Shares of his running a player keeps with the ball, at dribbling 0 and 100."""
+
+    speed: tuple[float, float]
+    tight: tuple[float, float]
+    tight_radius: float = Field(ge=0)
+    agility: tuple[float, float]
+
+
+class WindDef(DefModel):
+    """A player's short-term energy: sprints use it up, easier running gives it back. Pairs are
+    at stamina 0 and 100."""
+
+    sprint_from: float = Field(gt=0, lt=1)
+    lasts: tuple[float, float]
+    recovers_below: float = Field(gt=0, lt=1)
+    refills_in: tuple[float, float]
+    speed_loss: float = Field(ge=0, lt=1)
+    acceleration_loss: float = Field(ge=0, lt=1)
+
+    @model_validator(mode="after")
+    def _seconds(self) -> Self:
+        if min(*self.lasts, *self.refills_in) <= 0:
+            raise ValueError("wind: lasts and refills_in are seconds, above 0")
+        if self.recovers_below > self.sprint_from:
+            raise ValueError("wind: it can't come back at a sprint")
+        return self
+
+
+class StaminaDef(DefModel):
+    base: float = Field(ge=0)
+    per_speed_sq: float = Field(ge=0)
+    rating: tuple[float, float]  # drain multiplier at stamina 0 and 100
+
+
+class MovementDef(DefModel):
+    """How players run (data/config/match/movement.yaml; match/engine/movement.py)."""
+
+    speed: SpeedDef
+    acceleration: AccelerationDef
+    braking: RatingScale
+    turning: RatingScale
+    gaits: GaitsDef
+    with_ball: WithBallDef
+    wind: WindDef
+    stamina: StaminaDef
+
+
 class ShotChanceDef(DefModel):
     """The fitted logistic for a shot's chance of scoring (its xG)."""
 

@@ -1,0 +1,44 @@
+# How players run in the agent engine (match/engine/movement.py).
+#
+# Before the match overhaul (v1.169) a player had one acceleration for everything: speeding up,
+# stopping and turning. Nobody had to slow down to change direction, agility and balance only
+# counted inside a duel, and a sprint could go on for ever. Now each is a limit of its own, set by
+# the ratings it belongs to, and sprints use up a short-term "wind" that easy running gives back.
+#
+# Ratings run 0-100. Every "per_rating" is per point of the rating named beside it.
+speed:                      # m/s flat out and fresh: 8.3 (30 km/h) at sprint_speed 70, 9.4 at 95
+  base: 5.2
+  per_rating: 0.044         # sprint_speed
+  tired: 0.30               # share of it gone when his stamina is all used up
+acceleration:               # m/s^2 from a standing start, fading to nothing at top speed:
+  base: 5.5                 # 10 m in 1.9 s and 30 m in 4.4 s at 70
+  per_rating: 0.06          # acceleration
+  fades_at: 1.02            # x top speed: where it has faded away
+braking:                    # m/s^2 he can slow down at: 7.6 at 70 (match data: hard stops 6-9)
+  base: 5.5
+  per_rating: 0.03          # agility
+turning:                    # m/s^2 across his path: a 90-degree turn at full pace takes about 1 s
+  base: 4.5
+  per_rating: 0.045         # 0.6 agility + 0.4 balance
+gaits:                      # a player in no hurry walks to somewhere near and jogs to somewhere far
+  walk: 0.12                # share of top speed to cover no distance at all...
+  per_metre: 0.065          # ...plus this per metre to go...
+  jog: 0.62                 # ...up to this
+  ease: 0.8                 # share of his braking he plans with when he means to stop on a spot
+  settle: 0.5               # s his last steps to it take
+with_ball:                  # what the ball at his feet costs him, from none to perfect dribbling
+  speed: [0.78, 0.92]       # share of top speed he keeps in open grass...
+  tight: [0.60, 0.82]       # ...and with an opponent within tight_radius
+  tight_radius: 2.5         # m
+  agility: [0.55, 0.90]     # share of his acceleration and turning he keeps
+wind:                       # what sprints use up and easier running gives back
+  sprint_from: 0.72         # share of top speed above which it runs down...
+  lasts: [9.0, 15.0]        # ...in this many seconds flat out (stamina 0 to 100)
+  recovers_below: 0.55      # share of top speed below which it comes back...
+  refills_in: [45.0, 30.0]  # ...in this many seconds standing still (stamina 0 to 100)
+  speed_loss: 0.16          # share of top speed gone with none left...
+  acceleration_loss: 0.25   # ...and of acceleration
+stamina:                    # what 90 minutes of running take out of him
+  base: 0.00001             # a second, whatever he does...
+  per_speed_sq: 0.0000075   # ...plus this x his speed squared (m/s): hard running costs most
+  rating: [1.35, 0.65]      # x this for stamina 0 to 100

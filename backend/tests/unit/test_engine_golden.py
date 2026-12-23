@@ -63,7 +63,9 @@ two opponents caught upfield, sides play balls in behind and value forward passe
 decision noise and pass error under pressure at 0.85 and the referee's card and foul bias at
 0.08 and 0.02 (Step 2.1, Mac only); automatic substitutions bringing on whoever rates
 highest in the tired player's position, in his best role there, instead of the best
-player of the same group in the old role (college fixes, Mac only).
+player of the same group in the old role (college fixes, Mac only); running with its own
+limits for speeding up, stopping and turning, from the ratings each belongs to, and a wind
+that sprints use up (match overhaul E1, Mac only).
 """
 
 import json

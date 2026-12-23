@@ -35,11 +35,11 @@ X_BACK, X_FRONT = 0.18, 0.70  # formation x of the back line and the strikers
 X_MID = 0.42  # formation x of the midfield line (central midfielders .40, wide ones .44)
 CANDIDATE_ANGLES = np.linspace(0, 2 * np.pi, 8, endpoint=False)
 _CANDIDATE_RING = np.column_stack((np.cos(CANDIDATE_ANGLES), np.sin(CANDIDATE_ANGLES)))
-JOG = 0.62  # share of top speed a player not in a hurry covers ground at (MatchEngine)
 
 
 def update_targets(eng: "MatchEngine") -> None:
     eng.urgent[:] = False
+    eng.effort[:] = 0.0
     eng.running[:] = False
     eng.settle[:] = False
     for team in (0, 1):
@@ -59,7 +59,7 @@ def _taker(eng: "MatchEngine", restart: Restart, i: int) -> None:
     eng.target[i] = restart.spot
     eng.settle[i] = True
     distance = float(norm(eng.pos[i] - np.array(restart.spot)))
-    jog = JOG * float(eng.max_speed[i]) * (0.7 + 0.3 * float(eng.stamina[i]))
+    jog = eng.defs.movement.gaits.jog * float(eng.top[i])
     arrival = eng.t + distance / max(jog, 0.5) + eng.defs.restarts.taker_hurry_margin
     eng.urgent[i] = distance > TAKER_REACH and arrival >= restart.ready_at
 

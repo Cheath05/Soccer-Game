@@ -137,6 +137,33 @@ function skyline(seed: number, night: boolean): HTMLCanvasElement {
   return canvas
 }
 
+// Floodlight pylons, by where they stand along the pitch.
+const PYLONS = [-7, 112]
+
+/** The gradients the ground is shaded with, each a unit long: made once and stretched to fit
+ * (``across``, ``down``), so nothing is made while drawing. */
+function shades(light: Light, seat: string) {
+  const ctx = document.createElement('canvas').getContext('2d')!
+  const { night } = light
+  const fill = (g: CanvasGradient, stops: [number, string][]) => {
+    for (const [at, colour] of stops) g.addColorStop(at, colour)
+    return g
+  }
+  const down = (...stops: [number, string][]) => fill(ctx.createLinearGradient(0, 0, 0, 1), stops)
+  const bare = night ? '#38424d' : '#a9aea9'
+  return {
+    sky: down([0, light.sky[0]], [1, light.sky[1]]),
+    // the seats, and the bare steps of a terrace: darker toward the back
+    seats: down([0, mix(seat, '#000000', night ? 0.5 : 0.42)], [1, seat]),
+    steps: down([0, mix(bare, '#000000', 0.16)], [1, bare]),
+    // over the people, under a roof
+    roof: down([0, night ? 'rgba(4,8,18,0.55)' : 'rgba(10,16,28,0.42)'], [0.75, 'rgba(8,14,26,0.05)'], [1, 'rgba(8,14,26,0)']),
+    lamps: down([0, 'rgba(200,225,255,0)'], [0.4, 'rgba(210,232,255,0.22)'], [1, 'rgba(200,225,255,0)']),
+    end: fill(ctx.createLinearGradient(0, 0, 1, 0), [[0, 'rgba(8,14,26,0)'], [1, night ? 'rgba(4,8,18,0.5)' : 'rgba(10,16,28,0.34)']]),
+    glow: fill(ctx.createRadialGradient(0, 0, 0, 0, 0, 1), [[0, 'rgba(225,240,255,0.6)'], [0.3, 'rgba(200,225,255,0.18)'], [1, 'rgba(200,225,255,0)']]),
+  }
+}
+
 export class Stadium {
   /** How worked up each end of the crowd is (0-1): the home side's, and the visitors'. */
   readonly noise = [0, 0]
@@ -148,24 +175,31 @@ export class Stadium {
   private readonly boards: HTMLCanvasElement[]
   private readonly far: HTMLCanvasElement
   private readonly seat: string
+  private readonly side: string // the end of a bank
   private readonly trim: string
+  private readonly rims: [string, string] // each side's colour on its dugout
+  private readonly shade: ReturnType<typeof shades>
   private readonly light: Light
   private readonly seed: number
   private readonly size: number
-  private readonly kits: [Kit, Kit]
   private t = 0
+  // how the corners of a shape are placed, when it's filled with a gradient
+  private ux = 0
+  private uw = 1
 
   constructor(venue: Venue, kits: [Kit, Kit], light: Light, seed: number) {
     this.light = light
     this.seed = seed
-    this.kits = kits
     this.size = clamp(venue.size, 0, 1)
     this.plan = plan(this.size)
     const keen = lerp(0.35, 0.62, this.size)
     const [h, a] = kits
     const main = loud(h)
     this.seat = mix(main, light.night ? '#0b111d' : '#2a2f38', light.night ? 0.62 : 0.45)
+    this.side = mix(this.seat, '#000000', light.night ? 0.32 : 0.16)
     this.trim = main
+    this.rims = [main, loud(a)]
+    this.shade = shades(light, this.seat)
     this.home = new Crowd(loud(h), trimOf(h), this.seat, this.plan.fill, keen, seed, light.night)
     this.away = new Crowd(loud(a), trimOf(a), this.seat, Math.max(0.55, this.plan.fill - 0.05), 0.78, seed + 5000, light.night)
     this.boards = boards(light.night)
@@ -191,11 +225,8 @@ export class Stadium {
     // --- the sky
     const base = cam.sy(-26, 0, cam.k(-26))
     if (base > -10) {
-      const g = ctx.createLinearGradient(0, Math.min(0, base - cam.h * 0.4), 0, Math.max(1, base))
-      g.addColorStop(0, light.sky[0])
-      g.addColorStop(1, light.sky[1])
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, cam.w, Math.max(0, base) + 2)
+      const high = Math.min(0, base - cam.h * 0.4)
+      this.down(ctx, this.shade.sky, 0, cam.w, high, 0, cam.w, Math.max(1, base) + 2)
       // beyond the ground, far off, moving less than the pitch does
       const s = cam.zoom / 15
       const w = 1600 * s
@@ -328,17 +359,7 @@ export class Stadium {
       const bx = cam.sx(xb, ka)
       if (sa > -40 && bx > 0 && ax < cam.w) {
         // the seats (or bare steps), darker toward the back
-        const base = part ? (night ? '#38424d' : '#a9aea9') : this.seat
-        const g = ctx.createLinearGradient(0, sb, 0, sa)
-        g.addColorStop(0, mix(base, '#000000', part ? 0.16 : night ? 0.5 : 0.42))
-        g.addColorStop(1, base)
-        ctx.fillStyle = g
-        ctx.beginPath()
-        ctx.moveTo(ax, sa)
-        ctx.lineTo(bx, sa)
-        ctx.lineTo(cam.sx(xb, kb), sb)
-        ctx.lineTo(cam.sx(xa, kb), sb)
-        ctx.fill()
+        this.down(ctx, part ? this.shade.steps : this.shade.seats, cam.sx(xa, kb), cam.sx(xb, kb), sb, ax, bx, sa)
         // the gangways
         ctx.fillStyle = night ? 'rgba(130,140,155,0.35)' : 'rgba(205,208,205,0.55)'
         ctx.beginPath()
@@ -371,19 +392,7 @@ export class Stadium {
           }
         }
         // light falling off toward the back
-        if (sb < cam.h && !part) {
-          const d = ctx.createLinearGradient(0, sb, 0, sa)
-          d.addColorStop(0, night ? 'rgba(4,8,18,0.55)' : 'rgba(10,16,28,0.42)')
-          d.addColorStop(0.75, 'rgba(8,14,26,0.05)')
-          d.addColorStop(1, 'rgba(8,14,26,0)')
-          ctx.fillStyle = d
-          ctx.beginPath()
-          ctx.moveTo(ax, sa)
-          ctx.lineTo(bx, sa)
-          ctx.lineTo(cam.sx(xb, kb), sb - 1.2 * kb)
-          ctx.lineTo(cam.sx(xa, kb), sb - 1.2 * kb)
-          ctx.fill()
-        }
+        if (sb < cam.h && !part) this.down(ctx, this.shade.roof, cam.sx(xa, kb), cam.sx(xb, kb), sb - 1.2 * kb, ax, bx, sa)
       }
       // the wall in front of it, with a band in the club's colours
       this.wall(ctx, cam, xa, xb, y0, q ? tier.up - 1.5 : 0, tier.up, q ? (night ? '#1b222d' : '#d9dee2') : night ? '#39434f' : '#c9cdcf')
@@ -391,6 +400,32 @@ export class Stadium {
       else if (!part) this.wall(ctx, cam, xa, xb, y0, tier.up - 0.22, tier.up, this.trim)
       else this.crush(ctx, cam, xa, xb, y0, tier.up)
     }
+  }
+
+  /** Fill the shape between two level edges with a gradient that runs from the top one to the bottom. */
+  private down(ctx: CanvasRenderingContext2D, fill: CanvasGradient, xa: number, xb: number, top: number, xc: number, xd: number, foot: number) {
+    if (foot - top < 0.5) return
+    ctx.save()
+    ctx.translate(0, top)
+    ctx.scale(1, foot - top)
+    ctx.fillStyle = fill
+    ctx.beginPath()
+    ctx.moveTo(xa, 0)
+    ctx.lineTo(xb, 0)
+    ctx.lineTo(xd, 1)
+    ctx.lineTo(xc, 1)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  /** Begin (``move``) or go on with a shape at a place in the ground. */
+  private point(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number, z: number, move: boolean) {
+    const k = cam.k(y, z)
+    const px = (cam.sx(x, k) - this.ux) / this.uw
+    if (move) {
+      ctx.beginPath()
+      ctx.moveTo(px, cam.sy(y, z, k))
+    } else ctx.lineTo(px, cam.sy(y, z, k))
   }
 
   /** The rail along the front of an open terrace. */
@@ -420,12 +455,9 @@ export class Stadium {
     if (sy < -20) return
     ctx.fillStyle = 'rgba(235,245,255,0.95)'
     for (let x = xa + 6; x < xb; x += 3.2) ctx.fillRect(cam.sx(x, k) - 0.5 * k, sy - 0.1 * k, k, 0.42 * k)
-    const g = ctx.createLinearGradient(0, sy - 3 * k, 0, sy + 5 * k)
-    g.addColorStop(0, 'rgba(200,225,255,0)')
-    g.addColorStop(0.4, 'rgba(210,232,255,0.22)')
-    g.addColorStop(1, 'rgba(200,225,255,0)')
-    ctx.fillStyle = g
-    ctx.fillRect(cam.sx(xa, k), sy - 3 * k, (xb - xa) * k, 8 * k)
+    const a = cam.sx(xa, k)
+    const b = cam.sx(xb, k)
+    this.down(ctx, this.shade.lamps, a, b, sy - 3 * k, a, b, sy + 5 * k)
   }
 
   /** Floodlight pylons behind the corners of a smaller ground. */
@@ -433,7 +465,7 @@ export class Stadium {
     if (this.size >= 0.65) return
     const y = -19
     const high = lerp(17, 25, this.size)
-    for (const x of [-7, 112]) {
+    for (const x of PYLONS) {
       const k0 = cam.k(y)
       const k1 = cam.k(y, high)
       const x0 = cam.sx(x, k0)
@@ -461,12 +493,12 @@ export class Stadium {
       ctx.fillStyle = this.light.night ? '#aebccc' : '#7a838b'
       for (let i = 1; i < 4; i++) ctx.fillRect(x1 - 1.9 * k1 + i * 0.95 * k1 - 0.05 * k1, head - 1.7 * k1, 0.1 * k1, 1.9 * k1)
       if (this.light.night) {
-        const g = ctx.createRadialGradient(x1, head - 0.8 * k1, 0, x1, head - 0.8 * k1, 9 * k1)
-        g.addColorStop(0, 'rgba(225,240,255,0.6)')
-        g.addColorStop(0.3, 'rgba(200,225,255,0.18)')
-        g.addColorStop(1, 'rgba(200,225,255,0)')
-        ctx.fillStyle = g
-        ctx.fillRect(x1 - 9 * k1, head - 10 * k1, 18 * k1, 18 * k1)
+        ctx.save()
+        ctx.translate(x1, head - 0.8 * k1)
+        ctx.scale(9 * k1, 9 * k1)
+        ctx.fillStyle = this.shade.glow
+        ctx.fillRect(-1, -1, 2, 2)
+        ctx.restore()
       }
     }
   }
@@ -484,18 +516,12 @@ export class Stadium {
     if (end ? edge > cam.w + 4 : edge < -4) return
     const from = -7
     const to = PITCH_WIDTH + 9
-    const point = (x: number, y: number, z: number, move: boolean) => {
-      const k = cam.k(y, z)
-      if (move) ctx.moveTo(cam.sx(x, k), cam.sy(y, z, k))
-      else ctx.lineTo(cam.sx(x, k), cam.sy(y, z, k))
-    }
     // the ground it stands on
     ctx.fillStyle = light.night ? '#26302f' : '#7f8a80'
-    ctx.beginPath()
-    point(x0 - o * 2.2, from - 3, 0, true)
-    point(x0 + o * 60, from - 3, 0, false)
-    point(x0 + o * 60, to + 20, 0, false)
-    point(x0 - o * 2.2, to + 20, 0, false)
+    this.point(ctx, cam, x0 - o * 2.2, from - 3, 0, true)
+    this.point(ctx, cam, x0 + o * 60, from - 3, 0, false)
+    this.point(ctx, cam, x0 + o * 60, to + 20, 0, false)
+    this.point(ctx, cam, x0 - o * 2.2, to + 20, 0, false)
     ctx.fill()
     for (let q = p.ends.length - 1; q >= 0; q--) {
       const tier = p.ends[q]
@@ -503,12 +529,11 @@ export class Stadium {
       const back = front + o * tier.rows * TREAD
       const top = tier.up + tier.rows * RISER
       // the far side wall, then the slope itself
-      ctx.fillStyle = mix(this.seat, '#000000', light.night ? 0.32 : 0.16)
-      ctx.beginPath()
-      point(front, from, tier.up, true)
-      point(back, from, top, false)
-      point(back, to, top, false)
-      point(front, to, tier.up, false)
+      ctx.fillStyle = this.side
+      this.point(ctx, cam, front, from, tier.up, true)
+      this.point(ctx, cam, back, from, top, false)
+      this.point(ctx, cam, back, to, top, false)
+      this.point(ctx, cam, front, to, tier.up, false)
       ctx.fill()
       // cut across into slices, the furthest first: each hides the one behind, as people do
       const wide = tier.rows * TREAD
@@ -541,30 +566,33 @@ export class Stadium {
         }
       }
       // the light goes toward the back
-      const shade = ctx.createLinearGradient(cam.sx(front, cam.k(20)), 0, cam.sx(back, cam.k(20)), 0)
-      shade.addColorStop(0, 'rgba(8,14,26,0)')
-      shade.addColorStop(1, light.night ? 'rgba(4,8,18,0.5)' : 'rgba(10,16,28,0.34)')
-      ctx.fillStyle = shade
-      ctx.beginPath()
-      point(front, from, tier.up, true)
-      point(back, from, top + 1, false)
-      point(back, to, top + 1, false)
-      point(front, to, tier.up, false)
+      const kMid = cam.k(20)
+      this.ux = cam.sx(front, kMid)
+      this.uw = cam.sx(back, kMid) - this.ux
+      ctx.save()
+      ctx.translate(this.ux, 0)
+      ctx.scale(this.uw, 1)
+      ctx.fillStyle = this.shade.end
+      this.point(ctx, cam, front, from, tier.up, true)
+      this.point(ctx, cam, back, from, top + 1, false)
+      this.point(ctx, cam, back, to, top + 1, false)
+      this.point(ctx, cam, front, to, tier.up, false)
       ctx.fill()
+      ctx.restore()
+      this.ux = 0
+      this.uw = 1
       // the wall in front
       ctx.fillStyle = light.night ? '#333d49' : '#bfc5c7'
-      ctx.beginPath()
-      point(front, from, q ? tier.up - 1.5 : 0, true)
-      point(front, from, tier.up, false)
-      point(front, to, tier.up, false)
-      point(front, to, q ? tier.up - 1.5 : 0, false)
+      this.point(ctx, cam, front, from, q ? tier.up - 1.5 : 0, true)
+      this.point(ctx, cam, front, from, tier.up, false)
+      this.point(ctx, cam, front, to, tier.up, false)
+      this.point(ctx, cam, front, to, q ? tier.up - 1.5 : 0, false)
       ctx.fill()
       ctx.fillStyle = this.trim
-      ctx.beginPath()
-      point(front, from, tier.up - (q ? 1 : 0.25), true)
-      point(front, from, tier.up, false)
-      point(front, to, tier.up, false)
-      point(front, to, tier.up - (q ? 1 : 0.25), false)
+      this.point(ctx, cam, front, from, tier.up - (q ? 1 : 0.25), true)
+      this.point(ctx, cam, front, from, tier.up, false)
+      this.point(ctx, cam, front, to, tier.up, false)
+      this.point(ctx, cam, front, to, tier.up - (q ? 1 : 0.25), false)
       ctx.fill()
     }
   }
@@ -682,13 +710,17 @@ export class Stadium {
     ctx.moveTo(sx, foot)
     ctx.lineTo(sx, top)
     ctx.stroke()
-    const wave = (u: number) => Math.sin(this.t * 6 + x + u * 4) * 0.07 * k * u
     ctx.fillStyle = this.trim
     ctx.beginPath()
     ctx.moveTo(sx, top)
-    for (let i = 1; i <= 4; i++) ctx.lineTo(sx + (i / 4) * 0.55 * k, top + 0.03 * k * i + wave(i / 4))
-    for (let i = 4; i >= 0; i--) ctx.lineTo(sx + (i / 4) * 0.55 * k, top + 0.42 * k - 0.03 * k * i + wave(i / 4))
+    for (let i = 1; i <= 4; i++) ctx.lineTo(sx + (i / 4) * 0.55 * k, top + 0.03 * k * i + this.wave(x, i / 4) * k)
+    for (let i = 4; i >= 0; i--) ctx.lineTo(sx + (i / 4) * 0.55 * k, top + 0.42 * k - 0.03 * k * i + this.wave(x, i / 4) * k)
     ctx.fill()
+  }
+
+  /** How far the flag at ``x`` is blown, ``u`` (0-1) of the way along it. */
+  private wave(x: number, u: number): number {
+    return Math.sin(this.t * 6 + x + u * 4) * 0.07 * u
   }
 
   /** The shelter over a bench of substitutes, its back or (``front``) its roof. */
@@ -720,7 +752,7 @@ export class Stadium {
     ctx.lineTo(cam.sx(xb, back), by)
     ctx.lineTo(cam.sx(xa, back), by)
     ctx.fill()
-    ctx.fillStyle = loud(this.kits[side])
+    ctx.fillStyle = this.rims[side]
     ctx.fillRect(cam.sx(xa, kt), top - 0.06 * k, (xb - xa) * kt, 0.2 * k)
     ctx.fillStyle = night ? '#6b7887' : '#e4eaee'
     ctx.fillRect(cam.sx(xa, k), top, 0.1 * k, foot - top)

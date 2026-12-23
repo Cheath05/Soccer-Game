@@ -6,7 +6,7 @@ import { MEN, PLAYERS, REFEREE, TALL, type Cast } from '../bodies'
 import { PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
 import type { Kit, Venue } from '../protocol'
 import { Labels } from '../labels'
-import { clamp, lerp } from '../rig/pose'
+import { clamp, lerp, smooth } from '../rig/pose'
 import { Bench, BENCHES } from './bench'
 import { Camera } from './camera'
 import { Goals } from './goals'
@@ -42,6 +42,7 @@ export class Broadcast {
   private dpr = 2
   /** The man whose name shows: he's on the ball, or was a moment ago. */
   private star = -1
+  private goes = 1 // which way the side on the ball is going
   private starFor = 0
   /** How much larger than life the men are drawn. */
   size = 1.3
@@ -100,10 +101,15 @@ export class Broadcast {
     const vx = this.vx(cast, dt)
     const vy = this.vy(cast, dt)
     const star = held && party.u > 0.75 && party.star >= 0 ? cast.men[party.star] : null
-    if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, 0, 0, 1, fresh, look.calm)
-    else this.cam.step(dt, held ? 1.5 : rate, ball.x, ball.y, vx, vy, near, fresh, look.calm)
+    // an attack's last third: the goal is in the picture as well as the ball
+    const side = ball.man >= 0 ? (ball.man < 11 ? 0 : 1) : cast.dead ? cast.dead.team : -1
+    if (side >= 0) this.goes = side === cast.right ? 1 : -1
+    const left = Math.max(0, this.goes > 0 ? PITCH_LENGTH - ball.x : ball.x)
+    const ahead = this.goes * left * 0.36 * smooth((40 - left) / 14)
+    if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, 0, 0, 1, 0, fresh, look.calm)
+    else this.cam.step(dt, held ? 1.5 : rate, ball.x, ball.y, vx, vy, near, ahead, fresh, look.calm)
     // out of the way of a goal's words
-    this.radar.step(dt, this.cam, look.radar && !held)
+    this.radar.step(dt, this.cam, look.radar && !held, ball)
     this.size = clamp(1.3 + (16 - this.cam.zoom) * 0.055, 1.3, 1.95)
     this.starFor -= dt
     if (ball.man >= 0) {

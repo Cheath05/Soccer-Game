@@ -12,7 +12,7 @@ const FAR = 128 // metres from the camera to the middle of the picture
 
 /** How near the camera comes for a picture ``w`` by ``h``: metres across, close and wide. */
 function across(w: number, h: number): { close: number; wide: number } {
-  if (w < 560) return { close: clamp(w / 15.5, 20, 36), wide: clamp(w / 5.6, 60, 96) } // a phone upright
+  if (w < 560) return { close: clamp(w / 15.5, 20, 36), wide: clamp(w / 4.9, 66, 100) } // a phone upright
   const wide = Math.max(PITCH_LENGTH + 9, ((PITCH_LENGTH - 8) * w) / Math.max(w, h * 1.7))
   // a wide, low picture (a phone on its side) stays back far enough to see play across the pitch
   return { close: clamp(Math.max(w / 25, (18 * w) / h), 36, 56), wide }
@@ -75,11 +75,16 @@ export class Camera {
   }
 
   /** Follow the ball at (``bx``, ``by``), going (``vx``, ``vy``) metres a real second, while the match
-   * runs at ``rate``. ``near``: come in on the penalty area. ``calm``: no sweeping about. */
-  step(dt: number, rate: number, bx: number, by: number, vx: number, vy: number, near: number, fresh: boolean, calm: boolean) {
+   * runs at ``rate``. ``near``: come in on the penalty area. ``ahead``: metres to look past the ball,
+   * toward the goal it's going to. ``calm``: no sweeping about. */
+  step(dt: number, rate: number, bx: number, by: number, vx: number, vy: number, near: number, ahead: number, fresh: boolean, calm: boolean) {
     const { close, wide } = across(this.w, this.h)
     const now = fresh || !this.placed
-    const out = calm ? Math.max(0.55, smooth((rate - 3.4) / 9)) : smooth((rate - 3.4) / 9)
+    let out = smooth((rate - 3.4) / 9)
+    if (calm) out = Math.max(0.55, out)
+    // Play can be a long way off when a quick stretch ends: no closer than still has the ball in it.
+    const nearer = this.k(by) / this.zoom // things by the near touchline are bigger, and less of it is seen
+    if (!now) out = Math.max(out, clamp((2 * Math.abs(bx - this.x) * nearer - 0.75 * close) / (wide - close), 0, 1))
     if (now) this.eo.set(out)
     else this.eo.to(out, out > this.eo.v ? 0.9 : 0.75, 3, dt)
     this.out = clamp(this.eo.v, 0, 1)
@@ -94,20 +99,26 @@ export class Camera {
 
     // leading the ball a little, and leaving it be while it's near the middle of the picture
     const lead = lerp(0.45, 0.1, o)
-    const fx = bx + clamp(vx * lead, -7, 7)
+    const fx = bx + clamp(vx * lead, -7, 7) + ahead * (1 - o)
     const fy = by + clamp(vy * lead * 0.6, -4, 4)
     const slackX = span * lerp(0.1, 0.16, o)
     const slackY = lerp(5, 14, o)
     const half = span / 2
     const spare = this.w < 560 ? 5 : 9 // how far past the goal line the picture may show
-    const wantX = half * 2 > PITCH_LENGTH + 2 * spare ? PITCH_LENGTH / 2 : clamp(fx - clamp(fx - this.x, -slackX, slackX), half - spare, PITCH_LENGTH - half + spare)
+    const whole = half * 2 > PITCH_LENGTH + 2 * spare
+    let wantX = whole ? PITCH_LENGTH / 2 : clamp(now ? fx : fx - clamp(fx - this.x, -slackX, slackX), half - spare, PITCH_LENGTH - half + spare)
+    // whatever else, the ball's in it: into the corners, if that's where it is
+    const reach = Math.max(4, half / nearer - Math.max(2, span * 0.05))
+    wantX = clamp(wantX, bx - reach, bx + reach)
     const wantY = this.reachY(fy - clamp(fy - this.y, -slackY, slackY))
     if (now) {
-      this.ex.set(half * 2 > PITCH_LENGTH + 2 * spare ? PITCH_LENGTH / 2 : clamp(fx, half - spare, PITCH_LENGTH - half + spare))
+      this.ex.set(wantX)
       this.ey.set(this.reachY(fy))
     } else {
+      // quicker about it when the ball has got away
+      const lost = smooth(((Math.abs(bx - this.x) * nearer) / half - 0.75) / 0.4)
       const time = lerp(0.5, 1.5, o) * (calm ? 1.7 : 1)
-      this.ex.to(wantX, time, lerp(44, 34, o), dt)
+      this.ex.to(wantX, lerp(time, 0.42, lost), lerp(lerp(52, 34, o), 74, lost), dt)
       this.ey.to(wantY, time * 1.15, 24, dt)
     }
     this.x = this.ex.v
@@ -120,9 +131,10 @@ export class Camera {
   /** The look point across the pitch, kept so the picture is full of pitch: no lower than the grass
    * by the near touchline, and with some of the far side always in it. */
   private reachY(y: number): number {
-    const down = (this.h * 0.44) / (this.zoom * this.sin) // metres shown this side of the point
+    // metres shown this side of the point, which come closer together the nearer they are
+    const down = (this.h * 0.44 * FAR) / (this.sin * this.zoom * FAR + this.h * 0.44 * this.cos)
     const up = (this.h * 0.56) / (this.zoom * this.sin)
-    const low = PITCH_WIDTH + 5.5 - down * 0.86
+    const low = PITCH_WIDTH + 2.8 - down
     const high = Math.min(low, up * 1.2 - 16)
     return low < high ? (low + high) / 2 : clamp(y, high, low)
   }

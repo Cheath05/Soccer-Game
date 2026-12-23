@@ -66,6 +66,10 @@ export class Officials {
       const a = Math.atan2(ref.y - this.by, ref.x - this.bx)
       tx = this.bx + Math.cos(a) * 2.6
       ty = this.by + Math.sin(a) * 2.6
+    } else if (cast.party.on) {
+      // back toward the middle, out of the celebrations
+      tx = 52.5 + (ball.x > 52.5 ? 9 : -9)
+      ty = 40
     } else if (dead) {
       if (dead.kind === 'corner') {
         tx = dead.x > 52 ? 92 : 13

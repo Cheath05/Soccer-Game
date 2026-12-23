@@ -61,6 +61,8 @@ export class Sprites {
   private readonly eye: Eye = { yaw: 0, pitch: 0.4 }
   /** How many were painted for the last picture. */
   painted = 0
+  private room = 9 // how many may be, short of those who can't wait
+  private seen = 0
   lights = SUN
 
   constructor(count: number) {
@@ -69,16 +71,22 @@ export class Sprites {
 
   /** Start a picture. */
   begin() {
+    // a share of those in the picture each time, so the work never comes all at once
+    this.room = Math.ceil(this.seen * 0.31) + 1
     this.painted = 0
+    this.seen = 0
   }
 
   /** Have man ``i`` ready at ``ppm`` device pixels a metre of his own size, seen from ``pitch``. */
   ready(man: Man, ppm: number, pitch: number, now: number) {
     const cell = this.cells[man.i]
+    this.seen++
     const want = Math.min(MOST, ppm)
     const crossed = man.act !== null && cell.early && man.a >= 0
     const first = cell.ppm === 0
-    if (!first && !crossed && cell.stamp === man.stamp && now < cell.due && want < cell.ppm * 1.25) return
+    if (!first && !crossed && cell.stamp === man.stamp && want < cell.ppm * 1.25) {
+      if (now < cell.due || (this.painted >= this.room && now < cell.due + 2 * EVERY)) return
+    }
     if (!man.paint) return
     // apart from each other, so they don't all fall on one picture
     cell.due = first ? now + (EVERY * (man.i % 9)) / 9 : now + EVERY * (now - cell.due > EVERY ? 0.6 + 0.4 * ((man.i % 5) / 5) : 1)

@@ -16,6 +16,7 @@ export class Radar {
   private right = false // the corner it's in
   private seen = 0 // how far in it is (0-1)
   private near = true // the camera's close enough to need it
+  private under = 0 // seconds the ball has been under it
 
   /** Get it ready for a picture ``width`` across (CSS pixels). */
   private fit(width: number, dpr: number) {
@@ -59,13 +60,20 @@ export class Radar {
   }
 
   /** ``wanted``: there's a reason to show it. It goes when the camera has the whole pitch in view, and
-   * changes corners (out of one, into the other) as play goes to the other end. */
-  step(dt: number, cam: Camera, wanted: boolean) {
-    const side = this.right ? cam.x > 60 : cam.x < 45
-    if (side && this.seen <= 0.02) this.right = !this.right
+   * changes corners when play has come under it and stays there. */
+  step(dt: number, cam: Camera, wanted: boolean, ball: { x: number; y: number }) {
+    const k = cam.k(ball.y)
+    const sx = cam.sx(ball.x, k)
+    const under = cam.sy(ball.y, 0, k) > cam.h - this.h - 74 && (this.right ? sx > cam.w - this.w - 60 : sx < this.w + 60)
+    this.under = under ? Math.min(0.9, this.under + dt) : Math.max(0, this.under - dt * 0.7)
+    const move = this.under > 0.45
+    if (move && this.seen <= 0.02) {
+      this.right = !this.right
+      this.under = 0
+    }
     // all of it or none: half faded, it would look like a fault
     this.near = cam.out < (this.near ? 0.9 : 0.78)
-    const want = wanted && !side && this.near ? 1 : 0
+    const want = wanted && !move && this.near ? 1 : 0
     this.seen += Math.max(-dt * 5, Math.min(dt * 4, want - this.seen))
   }
 

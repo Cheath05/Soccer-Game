@@ -275,4 +275,5 @@ body { -webkit-font-smoothing: antialiased; }
 .fs-live[data-layout='side'] .fs-live-close { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; }
 @media (prefers-reduced-motion: reduce) {
   .fs-live[data-layout='side'] .fs-live-panel { transition: none; }
+  .fs-live-again { animation: none; }
 }

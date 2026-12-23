@@ -30,6 +30,7 @@ from footsim.defs.europe import (
 from footsim.defs.finance import FinanceDef, WageLevelsFile
 from footsim.defs.formations import FormationDef
 from footsim.defs.international import InternationalDef, TeamsFile
+from footsim.defs.kits import KitsDef
 from footsim.defs.lifecycle import LifecycleDef
 from footsim.defs.market import MarketDef
 from footsim.defs.match import (
@@ -94,6 +95,7 @@ class GameDefinitions:
     shape: ShapeDef
     tactics: TacticsDef
     home_advantage: HomeAdvantageDef
+    kits: KitsDef  # the clubs' colours, for the match viewer
     development: DevelopmentDef
     lifecycle: LifecycleDef
     reputation_drift: ReputationDriftDef
@@ -213,6 +215,7 @@ def load_definitions(root: Path | None = None) -> GameDefinitions:
         shape=_parse(ShapeDef, root / "match" / "shape.yaml"),
         tactics=_parse(TacticsDef, root / "match" / "tactics.yaml"),
         home_advantage=_parse(HomeAdvantageDef, root / "match" / "home_advantage.yaml"),
+        kits=_parse(KitsDef, root / "match" / "kits.yaml"),
         development=_parse(DevelopmentDef, root / "rules" / "development.yaml"),
         lifecycle=_parse(LifecycleDef, root / "rules" / "lifecycle.yaml"),
         reputation_drift=_parse(ReputationDriftDef, root / "rules" / "reputation.yaml"),

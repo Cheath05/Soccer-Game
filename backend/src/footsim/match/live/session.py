@@ -28,6 +28,8 @@ from typing import Any
 from footsim.defs.match import PresentationDef
 from footsim.match.engine.engine import MatchEngine
 from footsim.match.engine.state import MAX_SUBS
+from footsim.match.live.actions import viewer_actions
+from footsim.match.live.kits import match_kits
 from footsim.match.ratings import match_rating
 from footsim.match.teams import SquadPlayer
 from footsim.ratings.overall import familiarity_factor
@@ -91,6 +93,7 @@ def replay(engine: MatchEngine, team: int, log: list[tuple[int, Command]]) -> No
 class Pump:
     frames: list[list[float]]
     highlight: bool = False
+    skipped: bool = False  # highlights mode passed over some of the match without showing it
 
 
 @dataclass
@@ -104,13 +107,16 @@ class Hold:
 
 class LiveSession:
     def __init__(self, engine: MatchEngine, world: World, presentation: PresentationDef,
-                 user_team: int) -> None:
+                 user_team: int, venue: dict[str, Any] | None = None) -> None:
         engine.hold_at_breaks = True
         engine.record = True
         self.engine = engine
         self.world = world
         self.p = presentation
         self.user_team = user_team
+        # The ground, for the viewer to draw: its name (or None) and size, 0 a park, 1 the
+        # biggest in the world.
+        self.venue = venue or {"name": None, "size": 0.4}
         self.speed = float(presentation.default_speed)
         self.paused = True
         self.mode = "full"  # full | highlights
@@ -125,6 +131,7 @@ class LiveSession:
                       for sp in [*sheet.starters, *sheet.bench]}
         self.log: list[tuple[int, Command]] = []
         self.feed_sent = 0
+        self.actions_sent = 0  # engine events already sent as actions
         self.lineup_sent = -1
         self.last_status = -99.0
         self.last_stats = -99.0
@@ -380,7 +387,7 @@ class LiveSession:
             self.paused = True
         if not any(f["type"] in HIGHLIGHT_TYPES for f in engine.feed[start:]):
             self.engine.frames.clear()
-            return Pump([])
+            return Pump([], skipped=True)
         before = int(self.p.highlight_before * 10)
         frames = self._drain(limit=before)
         self.replay_until = engine.t + self.p.highlight_after
@@ -511,9 +518,12 @@ class LiveSession:
     def init_message(self, names: tuple[str, str], now: float) -> dict[str, Any]:
         e = self.engine
         self.feed_sent = len(e.feed)
+        self.actions_sent = len(e.log)
         self.lineup_sent = e.lineup_version
+        frames = list(e.frames)[-5:]
+        since = (frames[0][0] if frames else e.t) - self.p.actions_before
         return {
-            "type": "init", "protocol": 2, **self.state(now),
+            "type": "init", "protocol": 3, **self.state(now),
             "teams": [{"name": names[0], "club_id": e.sheets[0].club_id},
                       {"name": names[1], "club_id": e.sheets[1].club_id}],
             "user_team": self.user_team,
@@ -533,13 +543,20 @@ class LiveSession:
             "ai_manager": list(e.ai_manager),
             "stats": e.live_stats(),
             "feed": e.feed[-30:],
-            "frames": list(e.frames)[-5:],
+            "frames": frames,
+            "kits": match_kits(self.world.defs.kits, *names),
+            "venue": self.venue,
+            "actions": viewer_actions(e.log[-60:], since),
         }
 
     def update_message(self, pump: Pump, now: float) -> dict[str, Any]:
         e = self.engine
         message: dict[str, Any] = {"type": "frames", **self.state(now), "frames": pump.frames,
                                    "highlight": pump.highlight}
+        fresh, self.actions_sent = e.log[self.actions_sent:], len(e.log)
+        if fresh and not pump.skipped:
+            first = pump.frames[0][0] - self.p.actions_before if pump.highlight else -1.0
+            message["actions"] = viewer_actions(fresh, first)
         changed = False
         if len(e.feed) > self.feed_sent:
             message["feed"] = e.feed[self.feed_sent:]

@@ -11,3 +11,10 @@ highlight_before: 12          # match seconds shown before a highlight
 highlight_after: 6
 highlight_rate: 18           # a highlight is replayed no faster than this (match s per real s)
 goal_pause: 3.0              # real seconds the picture holds on a goal, with the scorer shown
+actions_before: 1.0          # match seconds of what players did sent with the first frames shown
+venue:                       # how big a ground is drawn, from 0 (a park) to 1 (the biggest)
+  capacity: 75000            # a ground that holds this many is size 1...
+  reputation: [12, 84]       # ...or, as few capacities are known, club reputations of sizes 0
+                             # and 1 (League Two's clubs come out at about 0.25)
+  neutral: 0.85              # finals are played at big grounds
+  smallest: 0.05

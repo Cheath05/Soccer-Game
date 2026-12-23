@@ -1,0 +1,109 @@
+# Match overhaul: movement, tactics, ratings and the live view
+
+Asked for on 23 Dec 2026: "an overhaul on the game engine as well as the visuals like how the
+football game got overhauled … improve the movement logic and tactic impact on the game alongside
+the player stat impact."
+
+It finishes what `match-believability.md` left open (D1, D3-D7, C1-C2, 2.3e) and replaces the
+viewer's circles with players. The rules in `CLAUDE.md` hold throughout: one engine for every
+league, determinism, tactics change behaviour and never ability, tunables in YAML, no teleports,
+golden values only with a reason, and batches of at least 200 matches for a decision.
+
+CFB Coach (`~/Developer/Football-Game`) is the reference for the pictures. It is read only from
+here: code taken from it is adapted, and says so in its first line.
+
+## What was wrong (read from the code at v1.169)
+
+**Movement**
+- A player has one acceleration for speeding up, stopping and turning, so nobody ever has to slow
+  down to change direction. `agility` and `balance` count only inside a duel.
+- The team's phase flips at hard ball positions (35 and 70 m), and everyone's target jumps with it.
+- Every forward with a taste for runs sprints at the last line for as long as his side has the ball
+  past 38 m. No other run exists: overlap, underlap, drop deep, drift wide, invert and arrive late
+  are declared on the roles and do nothing.
+- Players near the ball pick the best of eight spots again every 0.3 s with no memory, so they
+  twitch.
+- Two defenders can mark the same man. Nobody passes a runner on or tracks him, which is why
+  through balls are held back by a stopgap (`actions._pass_options`).
+
+**Tactics.** `press_bias`, `hold_line` and `cross_bias` do nothing. Each instruction moves one or
+two numbers. Slow tempo makes passing more accurate, which breaks the "never ability" rule.
+
+**Ratings.** Eight attributes are never read by the engine: `vision`, `off_ball`, `reactions`,
+`concentration`, `curve`, `gk_one_on_ones`, `gk_rushing_out` and `gk_kicking`. They carry a
+quarter of a striker's or a number 10's overall and a fifth of a midfielder's. Goal difference per
+point of XI advantage is about half of real football's (`calibration/20261018-…`).
+
+**Pictures.** Twenty-two numbered circles on a flat pitch, at one pace (9 match seconds a real
+second) for the whole match.
+
+## The engine
+
+| Step | What changes | Settings |
+|---|---|---|
+| **E1 Running** | Speeding up fades towards top speed; braking and turning are their own limits, from agility and balance; four gaits; a short-term "wind" that sprints use up and jogging gives back; stamina drain by gait | `movement.yaml` |
+| **E2 Attack** | Team phases with hysteresis and eased shape; an intent for every player that lasts seconds, not ticks: hold, support, run in behind, overlap, underlap, drop, drift wide, invert, arrive late, attack the box. Width, support, box and rest defence are jobs someone always has | `movement.yaml`, roles |
+| **E3 Defence** | One marker a man, with handover and memory; runners tracked after a reaction; the line steps up on a covered ball and drops from an open one; curved pressing that shuts a lane, with cover behind; the far full-back tucks in; a keeper who comes out | `defending.yaml`, `shape.yaml` |
+| **E4 Ratings** | Every attribute read somewhere it belongs (table below), then 2.3e's candidate set refitted and tested in ENG1 and ENG4 | `passing`, `shooting`, … |
+| **E5 Tactics** | Each instruction changes who runs, who stays, where the press starts and what is played, and each has a cost that plays out; measured against section S | `tactics.yaml` |
+| **E6 Acceptance** | 1,000 matches, ENG1 and ENG4; a write-up in `docs/calibration/` | |
+
+Where the unread attributes go:
+
+| Attribute | What it decides |
+|---|---|
+| `vision` | which forward, through and switch passes the man on the ball sees, and how early he sees a run |
+| `off_ball` | how well a player finds space and times a run |
+| `reactions` | the first step to loose balls, rebounds and turnovers |
+| `concentration` | noticing a runner, holding the line late in a match |
+| `curve` | crosses and free kicks |
+| `gk_one_on_ones`, `gk_rushing_out` | when he comes out, how much goal he takes away |
+| `gk_kicking` | how far and true his long kicks go |
+| `agility`, `balance` | turning and braking, with and without the ball |
+
+**Limits kept from section S.** One instruction on its own moves goal difference by at most 0.35
+and win share by at most 10 points; everything aggressive at once by at most 0.6 and 15, with at
+least 10% more xG against, 30% more fast-break shots against and 5 points less stamina.
+**Budgets.** 8 s a match headless on this Mac; 100-118 km run a team.
+
+## The pictures
+
+| Step | What changes |
+|---|---|
+| **V1 Protocol 3** | the server sends what players *do* (`actions`), both sides' `kits` and the `venue`; older viewers ignore them |
+| **V2 Pace** | the timeline runs near real time where it matters (final-third attacks, set-piece deliveries, breaks, shots) and quickly between, so a half still takes about five minutes at 1x and running looks like running |
+| **V3 Players** | jointed players drawn from code: run, jog, walk, backpedal, shuffle, pass, strike, cross, header, first touch, tackle, slide, fall, throw-in, keeper's set, dive, catch and kick, celebrations. They face their job, and nobody stands frozen |
+| **V4 Broadcast view** | a side-on camera that follows play, a stadium sized by the club's standing (few capacities are known), a crowd in its colours, goals with nets, a radar of all 22. The overhead view stays as "Tactical", redrawn |
+| **V5 Feel** | text pops, net ripple, slow motion, replays, crowd sound, vibration on the phone, all with settings and off under reduced motion |
+
+The engine decides and the picture follows: nothing in the viewer can change a result.
+
+### Protocol 3
+
+`init` adds `kits`, `venue` and `actions`; `update` adds `actions` (what happened since the last
+message). `play_rate`, already in every message, now changes with the pace.
+
+An action is `{t, k, p, x, y, …}`: match time, kind, player index (-1: none) and place in pitch
+metres. Kinds and their extra fields are listed in `match/live/actions.py`.
+
+A kit is `{pattern, shirt, second, shorts, socks, number, keeper: {shirt, number}}`
+(`match/live/kits.py`, colours in `data/config/match/kits.yaml`). A visiting side changes when
+the shirts would clash.
+
+`venue` is `{name, size}`, size from 0 (a park) to 1 (the biggest there is). It comes from the
+ground's capacity when it's known and from the club's reputation when it isn't, which is nearly
+always: the world data has no grounds.
+
+## Checkpoints
+
+Each is a commit on `phase-1-match-believability` with its tests, a golden History note where the
+match changes, a changelog entry, and an entry in `progress.md`.
+
+- [ ] V1 protocol (backend)
+- [ ] E1 running
+- [ ] E2 + E3 attack and defence intents (together: runs without trackers would flood the goals)
+- [ ] E4 ratings
+- [ ] E5 tactics
+- [ ] V2 pace
+- [ ] V3-V5 the new viewer
+- [ ] E6 acceptance, then the phone

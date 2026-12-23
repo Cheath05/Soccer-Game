@@ -40,6 +40,21 @@ class ClockDef(DefModel):
         return self
 
 
+class VenueDef(DefModel):
+    """How big a ground the viewer draws, from 0 (a park) to 1 (the biggest there is)."""
+
+    capacity: float = Field(gt=0)  # a ground holding this many is size 1
+    reputation: tuple[float, float]  # club reputations of sizes 0 and 1, when it isn't known
+    neutral: float = Field(ge=0, le=1)
+    smallest: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "VenueDef":
+        if self.reputation[1] <= self.reputation[0]:
+            raise ValueError("venue: reputation must run from low to high")
+        return self
+
+
 class PresentationDef(DefModel):
     """How a watched match is played back (data/config/match/presentation.yaml). None of it
     changes the match itself: the engine always simulates the full 90 minutes."""
@@ -53,6 +68,8 @@ class PresentationDef(DefModel):
     highlight_after: float = Field(ge=0)
     highlight_rate: float = Field(gt=0)  # match seconds per real second replaying one
     goal_pause: float = Field(ge=0)  # real seconds the picture holds on a goal
+    actions_before: float = Field(ge=0)  # match seconds of actions sent with the first frames
+    venue: VenueDef
 
     @model_validator(mode="after")
     def _default_speed_offered(self) -> "PresentationDef":

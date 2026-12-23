@@ -1193,7 +1193,8 @@ def _aerial(eng: "MatchEngine", info: PassInfo) -> bool:
         eng.last_completed_pass = (info.passer, best_a, eng.t)
         eng.stats[team].passes_completed += 1
         eng.lines[eng.players[info.passer].player_id].passes_completed += 1
-        eng.emit("aerial", team, best_a, won="attack", contested=best_d is not None)
+        eng.emit("aerial", team, best_a, won="attack", contested=best_d is not None,
+                 rival=best_d)
         eng.emit("pass_result", team, info.passer, result="complete", kind=info.kind,
                  by=best_a)
         eng.ball_z = 0.0
@@ -1214,8 +1215,9 @@ def _aerial(eng: "MatchEngine", info: PassInfo) -> bool:
             eng.emit("knock_down", team, best_a)
         return True
     assert best_d is not None
-    eng.emit("aerial", 1 - team, best_d, won="defence", contested=best_a is not None)
-    _clear(eng, best_d)
+    eng.emit("aerial", 1 - team, best_d, won="defence", contested=best_a is not None,
+             rival=best_a)
+    _clear(eng, best_d, with_head=True)
     return True
 
 
@@ -1246,7 +1248,8 @@ def _long_ball_contest(eng: "MatchEngine", info: PassInfo) -> bool:
     won = eng.rng.random() < float(_sigmoid(
         (_aerial_strength(eng, receiver) - _aerial_strength(eng, rival)) / 8))
     eng.emit("aerial", team if won else 1 - team, receiver if won else rival,
-             won="attack" if won else "defence", contested=True, long_ball=True)
+             won="attack" if won else "defence", contested=True, long_ball=True,
+             rival=rival if won else receiver)
     if won:
         if eng.rng.random() < eng.defs.passing.header_to_feet:
             _take(eng, receiver, info)
@@ -1258,7 +1261,9 @@ def _long_ball_contest(eng: "MatchEngine", info: PassInfo) -> bool:
     return True
 
 
-def _clear(eng: "MatchEngine", k: int, headed: bool = False) -> None:
+def _clear(eng: "MatchEngine", k: int, headed: bool = False, with_head: bool = False) -> None:
+    """``k`` clears it. ``headed`` balls don't go as far; ``with_head`` only says so in the log,
+    for a cross headed away at a kick's pace."""
     team = int(eng.team_of[k])
     if eng.rng.random() < eng.defs.passing.clearance_wide_share:  # put it out wide
         angle = float(eng.rng.uniform(0.7, 1.2)) * (1.0 if eng.rng.random() < 0.5 else -1.0)
@@ -1272,7 +1277,7 @@ def _clear(eng: "MatchEngine", k: int, headed: bool = False) -> None:
     eng.state = "loose"
     eng.pass_info = None
     eng.last_touch = k
-    eng.emit("clearance", team, k)
+    eng.emit("clearance", team, k, headed=headed or with_head)
 
 
 # --- shots -----------------------------------------------------------------------------
@@ -1438,6 +1443,7 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
         goal_side=int(np.sum(opp_pts[outfield, 0] > bx)) if outfield else 0,
         nearest=round(float(np.min(norms(opp_pts[outfield] - ball, axis=1))), 1)
         if outfield else 99.0,
+        aim=[round(eng.to_pitch(team, LENGTH, ty)[1], 1), round(tz, 1)],
     )
     if eng.possessions and eng.possessions[-1].team == team:
         eng.possessions[-1].shots += 1
@@ -1532,21 +1538,24 @@ def shot_tick(eng: "MatchEngine") -> None:
         if distance > 1e-6:
             eng.pos[keeper] = eng.pos[keeper] + reach / distance * min(distance, KEEPER_DIVE)
         eng.emit("save", 1 - team, keeper, how="catch",
-                 teleported=round(max(0.0, distance - KEEPER_DIVE), 1))
+                 teleported=round(max(0.0, distance - KEEPER_DIVE), 1),
+                 z=round(max(eng.ball_z, 0.0), 1))
         eng._announce("save", 1 - team, f"Saved by {kname}")
         eng.ball = eng.pos[keeper].copy()
         gain_possession(eng, keeper, delay=float(eng.rng.uniform(2.5, 4.5)), how="save")
         return
     eng.last_touch = keeper
     if eng.rng.random() < 0.3:
-        eng.emit("save", 1 - team, keeper, how="tip", teleported=0.0)
+        eng.emit("save", 1 - team, keeper, how="tip", teleported=0.0,
+                 z=round(max(eng.ball_z, 0.0), 1))
         eng._announce("save", 1 - team, f"{kname} tips it behind for a corner!")
         eng.stats[team].corners += 1
         line_x = LENGTH if eng.attack_dir[team] > 0 else 0.0
         corner_y = 0.0 if float(eng.ball[1]) < MID_Y else 68.0
         eng.award_restart("corner", team, (line_x, corner_y))
         return
-    eng.emit("save", 1 - team, keeper, how="parry", teleported=0.0)
+    eng.emit("save", 1 - team, keeper, how="parry", teleported=0.0,
+             z=round(max(eng.ball_z, 0.0), 1))
     eng._announce("save", 1 - team, f"{kname} parries it away!")
     back = -eng.attack_dir[team]  # away from the goal being attacked
     side = 1.0 if float(eng.ball[1]) >= MID_Y else -1.0  # keepers push shots wide

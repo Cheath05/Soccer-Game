@@ -6,7 +6,9 @@ the viewer's commands, lets the session advance the match, and sends the new fra
 state. Matches live in memory until they finish, so a page reload reconnects to the same
 match (paused). A match belongs to the career loaded when it started (see CareerSession).
 
-Protocol v2 (JSON).
+Protocol v3 (JSON). v3 added what the viewer draws players from: ``kits`` (init,
+match/live/kits.py), ``venue`` (init: the ground's name and size) and ``actions`` (init and
+frames, match/live/actions.py).
   Server -> client: init | frames | ack | end | error.
   Client -> server: pause | resume | speed {value} | mode {value: full|highlights} |
     formation {key} | instruction {key, value} | sub {out, in} |
@@ -32,6 +34,7 @@ from sqlalchemy import select
 from footsim.api import sim
 from footsim.api.auth import registry, same_origin, signed_in
 from footsim.api.session import CareerSession
+from footsim.defs.match import VenueDef
 from footsim.match.live.session import LiveSession
 from footsim.persistence.schema import club, fixture
 from footsim.world.career import agent_match
@@ -93,10 +96,15 @@ def _open(session: CareerSession, fixture_id: int) -> LiveMatch:
         if fx.date != meta.current_date.isoformat():
             raise ValueError("this match isn't today")
         engine = agent_match(conn, world, meta, fx, meta.current_date, record=True)
-        names = {r.id: r.name for r in conn.execute(select(club.c.id, club.c.name).where(
-            club.c.id.in_([fx.home_club_id, fx.away_club_id])))}
+        clubs = {r.id: r for r in conn.execute(select(
+            club.c.id, club.c.name, club.c.reputation, club.c.stadium_name,
+            club.c.stadium_capacity).where(
+                club.c.id.in_([fx.home_club_id, fx.away_club_id])))}
+        names = {key: row.name for key, row in clubs.items()}
     user_team = 0 if fx.home_club_id in meta.user_teams else 1
-    playback = LiveSession(engine, world, world.defs.presentation, user_team)
+    playback = LiveSession(engine, world, world.defs.presentation, user_team,
+                           _venue(world.defs.presentation.venue, clubs[fx.home_club_id],
+                                  bool(fx.neutral)))
     live = LiveMatch(playback, fixture_id, meta.current_date,
                      (names[fx.home_club_id], names[fx.away_club_id]), generation)
     with session.lock:
@@ -104,6 +112,18 @@ def _open(session: CareerSession, fixture_id: int) -> LiveMatch:
             raise ValueError("the career changed while the match was being set up")
         session.live_matches[fixture_id] = live
     return live
+
+
+def _venue(rules: VenueDef, home: Any, neutral: bool) -> dict[str, Any]:
+    """The ground to draw: its name if it's known, and its size (0 a park, 1 the biggest) from
+    its capacity or, as most clubs' isn't known, from the club's reputation. A neutral ground
+    is a big one."""
+    if neutral:
+        return {"name": None, "size": rules.neutral}
+    low, high = rules.reputation
+    size = (home.stadium_capacity / rules.capacity if home.stadium_capacity
+            else (home.reputation - low) / (high - low))
+    return {"name": home.stadium_name, "size": round(min(max(size, rules.smallest), 1.0), 2)}
 
 
 def _belongs(session: CareerSession, live: LiveMatch) -> bool:

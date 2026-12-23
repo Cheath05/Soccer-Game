@@ -9,13 +9,13 @@ Event kinds and their data:
   restart_taken  kind, wait, teleported, box_attackers, box_defenders (corners)
   pass           kind, lofted, estimate, length, xa  (xa: passer's x in his attacking frame)
   pass_result    result (complete|intercepted|recovered), kind, xa
-  aerial         won (attack|defence|keeper)
-  clearance
+  aerial         won (attack|defence|keeper), rival (the man beaten to it, or None)
+  clearance      headed
   duel           outcome (won|beaten|foul), carrier, xa (tackler's attacking frame)
   foul           victim, card (none|yellow|second_yellow|red), penalty
   shot           xg, outcome, header, penalty, free_kick, distance, xa, ya, goal_side,
-                 nearest, blockers, cone, pressure
-  save           how (catch|tip|parry), teleported
+                 nearest, blockers, cone, pressure, aim ([y, z] on the goal line)
+  save           how (catch|tip|parry), teleported, z
   block          how (cleared|corner|loose)
   goal           own_goal, penalty, assist
   instruction    key, value, by (user|manager)

@@ -1,0 +1,52 @@
+# The clubs' colours in a watched match (defs/kits.py, match/live/kits.py). Pictures only: nothing
+# here changes how a match is played.
+#
+# A kit is "pattern shirt [second] | shorts | socks", in the colour names below. Patterns: plain
+# (a second colour is its trim), stripes, hoops, halves, sleeves, sash, band, pinstripes.
+# Clubs go by the name the game shows. A club that isn't here gets colours picked from its name.
+# How far apart two colours are is a CIE76 distance: 0 the same, about 100 black and white.
+clash: 34      # shirts closer than this are too alike to tell apart, so the visitors change
+readable: 45   # numbers are white if they're this far from every colour of the shirt, else black...
+colors:
+  white: "#f4f4f0"
+  cream: "#f0e6c8"
+  silver: "#b9bec7"
+  grey: "#7d838d"
+  charcoal: "#3a3d45"
+  black: "#16171b"
+  red: "#d11f2f"
+  scarlet: "#e8322b"
+  crimson: "#a3122a"
+  claret: "#7a1a33"
+  maroon: "#5c1424"
+  pink: "#f29ab8"
+  salmon: "#ff8a7a"
+  orange: "#f57c1f"
+  tangerine: "#ff9a1f"
+  amber: "#fdb913"
+  gold: "#c9a24a"
+  yellow: "#f9dd2e"
+  lime: "#b7e043"
+  green: "#138a4a"
+  emerald: "#0b9d63"
+  forest: "#0e5a34"
+  teal: "#14868c"
+  aqua: "#43c6d6"
+  sky: "#7cb9e8"
+  azure: "#2f8fe0"
+  blue: "#1f56c4"
+  royal: "#1a3fa8"
+  navy: "#142452"
+  violet: "#6a3fb0"
+  purple: "#4a2580"
+  brown: "#6b4226"
+keepers: [yellow, emerald, orange, pink, lime, violet, aqua, charcoal, silver]
+changes:   # for a visiting side whose home and away kits both clash
+  - plain white navy | white | white
+  - plain navy white | navy | navy
+  - plain yellow black | black | yellow
+  - plain red white | red | red
+palette: [red, royal, white, navy, green, amber, claret, sky, black, orange, blue, crimson, forest, violet, yellow]
+clubs:
+  Grimsby Town: {home: stripes white black | black | red, away: plain sky navy | navy | sky}
+  Liverpool: {home: plain red white | red | red, away: plain white black | black | white}

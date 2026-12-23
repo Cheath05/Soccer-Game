@@ -76,7 +76,7 @@ def test_live_match_over_websocket(client: TestClient) -> None:
 
     with client.websocket_connect(f"/api/fixtures/{stop['fixture_id']}/live") as ws:
         init = ws.receive_json()
-        assert init["type"] == "init" and init["protocol"] == 2
+        assert init["type"] == "init" and init["protocol"] == 3
         assert len(init["lineup"]) == 22 and init["paused"]
         assert init["clock"]["display"] == "00:00" and init["compression"] == 9
         assert {"ovr", "rating", "energy", "condition"} <= set(init["status"]["players"][0])

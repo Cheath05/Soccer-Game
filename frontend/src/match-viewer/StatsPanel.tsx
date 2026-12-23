@@ -1,6 +1,7 @@
 import { Group, Progress, Stack, Text } from '@mantine/core'
 
-import { TEAM_COLORS } from './draw'
+import { sideColor } from './colors'
+import type { Kit } from './protocol'
 
 const LABELS: Record<string, string> = {
   possession: 'Possession %',
@@ -13,7 +14,7 @@ const LABELS: Record<string, string> = {
   fouls: 'Fouls',
 }
 
-export default function StatsPanel({ stats }: { stats: Record<string, number[]> }) {
+export default function StatsPanel({ stats, kits }: { stats: Record<string, number[]>; kits: [Kit, Kit] }) {
   return (
     <Stack gap={8}>
       {Object.entries(LABELS).map(([key, label]) => {
@@ -33,8 +34,8 @@ export default function StatsPanel({ stats }: { stats: Record<string, number[]> 
               </Text>
             </Group>
             <Progress.Root size={6} radius="xl" style={{ gap: 2 }}>
-              <Progress.Section value={(100 * h) / total} color={TEAM_COLORS[0].shirt} />
-              <Progress.Section value={(100 * a) / total} color={TEAM_COLORS[1].shirt} />
+              <Progress.Section value={(100 * h) / total} color={sideColor(kits[0])} />
+              <Progress.Section value={(100 * a) / total} color={sideColor(kits[1])} />
             </Progress.Root>
           </div>
         )

@@ -1,8 +1,8 @@
 import { Box, CloseButton, Group, Paper, Progress, SimpleGrid, Stack, Text } from '@mantine/core'
 
-import { TEAM_COLORS } from './draw'
+import { swatch } from './colors'
 import { currentRoleKey } from './protocol'
-import type { PlayerStatus } from './protocol'
+import type { Kit, PlayerStatus } from './protocol'
 import { MatchRating, Ovr } from './SubsPanel'
 import { CardIcon, RoleSelect } from './SubsParts'
 
@@ -20,7 +20,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 }
 
 // A compact card for the player clicked on the pitch; small enough to leave the play visible.
-export default function PlayerCard({ player, onClose, onRole }: { player: PlayerStatus; onClose: () => void; onRole?: (roleKey: string) => void }) {
+export default function PlayerCard({ player, kit, onClose, onRole }: { player: PlayerStatus; kit?: Kit; onClose: () => void; onRole?: (roleKey: string) => void }) {
   const keeper = player.position === 'GK'
   return (
     <Paper
@@ -34,7 +34,7 @@ export default function PlayerCard({ player, onClose, onRole }: { player: Player
     >
       <Group justify="space-between" wrap="nowrap" mb={4}>
         <Group gap={6} wrap="nowrap">
-          <Box w={10} h={10} style={{ background: TEAM_COLORS[player.team].shirt, borderRadius: 2 }} />
+          <Box w={12} h={12} style={{ background: swatch(kit), borderRadius: 3 }} />
           <Text fw={700} size="sm" lineClamp={1}>
             {player.number}. {player.name}
           </Text>

@@ -2,7 +2,7 @@
 // any moment between them. At high speed the server thins the frames out; what players did says where
 // the ball was kicked and where it was met, so it still goes from boot to boot.
 
-import type { Snapshot } from './draw'
+import type { Snapshot } from './pitch'
 import type { Action } from './protocol'
 
 const TICK = 0.1 // the engine's step (match seconds): the ball reaches a man in the step after the action

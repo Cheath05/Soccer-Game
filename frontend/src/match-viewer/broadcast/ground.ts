@@ -1,7 +1,7 @@
 // The pitch as the camera sees it: mown stripes, wear in the goalmouths, and every line to the laws'
 // sizes. Drawn afresh for each picture (a few dozen shapes), with one small texture for the wear.
 
-import { PITCH_LENGTH, PITCH_WIDTH } from '../draw'
+import { PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
 import { chance } from '../rig/look'
 import type { Camera } from './camera'
 
@@ -87,6 +87,11 @@ export class Ground {
 
   constructor(seed: number) {
     this.tex = wear(seed)
+  }
+
+  /** The wear seen from straight above, drawn into a picture in metres. */
+  overhead(ctx: CanvasRenderingContext2D) {
+    ctx.drawImage(this.tex, -GRASS_X, -GRASS_Y, TW / TEX, TH / TEX)
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, light: Light, dpr: number) {

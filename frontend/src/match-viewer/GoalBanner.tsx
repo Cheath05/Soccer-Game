@@ -1,10 +1,10 @@
 import { Box, Text, Transition } from '@mantine/core'
 
-import { TEAM_COLORS } from './draw'
+import { sideColor } from './colors'
 import type { GoalInfo } from './protocol'
 import type { LiveState } from './protocol'
 
-// Shown over the top of the pitch once the ball is in the net (PitchView says when, from the
+// Shown over the top of the pitch once the ball is in the net (MatchView says when, from the
 // same clock that draws the ball) and until play moves on: who scored, who made it, and the
 // new score.
 export default function GoalBanner({ goal, live }: { goal: GoalInfo | null; live: LiveState | null }) {
@@ -27,7 +27,7 @@ export default function GoalBanner({ goal, live }: { goal: GoalInfo | null; live
                 background: 'rgba(11, 18, 30, 0.84)',
                 backdropFilter: 'blur(10px)',
                 borderRadius: 16,
-                borderLeft: `6px solid ${TEAM_COLORS[goal.team].shirt}`,
+                borderLeft: `6px solid ${sideColor(live.kits[goal.team])}`,
                 boxShadow: '0 10px 32px rgba(0,0,0,0.38)',
                 padding: '12px 24px 12px 20px',
                 textAlign: 'left',

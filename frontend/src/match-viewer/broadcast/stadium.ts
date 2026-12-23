@@ -4,18 +4,17 @@
 // steps; everything else is a few flat shapes, so it's drawn afresh as the camera moves and always
 // lines up with the grass.
 
-import { TALL, type Man } from '../bodies'
-import { PITCH_LENGTH, PITCH_WIDTH } from '../draw'
+import { TALL } from '../bodies'
+import { PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
 import type { Kit, Venue } from '../protocol'
 import { lightness, mix } from '../rig/kit'
 import { chance } from '../rig/look'
 import { clamp, lerp } from '../rig/pose'
+import { DUGOUT } from './bench'
 import type { Camera } from './camera'
-import { Crowd, JUMP, ROW_HIGH, SCARF, SIT, STRETCH, VERSIONS } from './crowd'
+import { Crowd, JUMP, RISER, ROW_HIGH, SCARF, SIT, SLICE, sliceHigh, SLICES, STRETCH, TREAD, VERSIONS } from './crowd'
 import type { Light } from './ground'
 
-const TREAD = 0.82 // a step's depth and height (metres)
-const RISER = 0.46
 const FRONT_Y = -9.2 // where the far stand starts, and the two ends (from the goal lines)
 const FRONT_X = 9
 const BOARD_Y = -4.6
@@ -32,6 +31,7 @@ interface Tier {
 
 interface Plan {
   far: Tier[]
+  wings: Tier[] // open terraces either side of it, at a small ground
   farFrom: number // along the pitch
   farTo: number
   ends: Tier[]
@@ -42,15 +42,15 @@ interface Plan {
 
 /** What a ground of this size looks like. */
 function plan(size: number): Plan {
-  if (size < 0.1) return { far: [], farFrom: 0, farTo: 0, ends: [], roof: 0, seats: false, fill: 0.3 }
+  if (size < 0.1) return { far: [], wings: [], farFrom: 0, farTo: 0, ends: [], roof: 0, seats: false, fill: 0.3 }
   if (size < 0.4) {
     const rows = Math.round(lerp(7, 13, (size - 0.1) / 0.3))
     const half = lerp(20, 40, (size - 0.1) / 0.3)
-    return { far: [{ from: 0, up: 1.1, rows }], farFrom: 52.5 - half, farTo: 52.5 + half, ends: [{ from: 0, up: 0.4, rows: Math.round(lerp(3, 9, (size - 0.1) / 0.3)) }], roof: rows * TREAD * 0.62, seats: true, fill: lerp(0.6, 0.82, (size - 0.1) / 0.3) }
+    return { far: [{ from: 0, up: 1.1, rows }], wings: [{ from: 0, up: 0.4, rows: Math.round(lerp(2, 6, (size - 0.1) / 0.3)) }], farFrom: 52.5 - half, farTo: 52.5 + half, ends: [{ from: 0, up: 0.4, rows: Math.round(lerp(3, 9, (size - 0.1) / 0.3)) }], roof: rows * TREAD * 0.62, seats: true, fill: lerp(0.6, 0.82, (size - 0.1) / 0.3) }
   }
   if (size < 0.65) {
     const rows = Math.round(lerp(16, 24, (size - 0.4) / 0.25))
-    return { far: [{ from: 0, up: 1.1, rows }], farFrom: -4, farTo: 109, ends: [{ from: 0, up: 1.1, rows: rows - 5 }], roof: rows * TREAD * 0.7, seats: true, fill: 0.88 }
+    return { far: [{ from: 0, up: 1.1, rows }], wings: [], farFrom: -4, farTo: 109, ends: [{ from: 0, up: 1.1, rows: rows - 5 }], roof: rows * TREAD * 0.7, seats: true, fill: 0.88 }
   }
   const low = Math.round(lerp(15, 20, (size - 0.65) / 0.35))
   const high = Math.round(lerp(13, 20, (size - 0.65) / 0.35))
@@ -58,7 +58,7 @@ function plan(size: number): Plan {
   far.push({ from: low * TREAD - 2.4, up: 1.1 + low * RISER + 2.4, rows: high })
   if (size > 0.88) far.push({ from: (low + high) * TREAD - 4.6, up: 1.1 + (low + high) * RISER + 5.2, rows: 12 })
   const last = far[far.length - 1]
-  return { far, farFrom: -26, farTo: 131, ends: far.slice(0, 2), roof: last.from + last.rows * TREAD * 0.62, seats: true, fill: 0.94 }
+  return { far, wings: [], farFrom: -26, farTo: 131, ends: far.slice(0, 2), roof: last.from + last.rows * TREAD * 0.62, seats: true, fill: 0.94 }
 }
 
 const ADS: readonly (readonly [string, string, string])[] = [
@@ -74,11 +74,7 @@ const ADS: readonly (readonly [string, string, string])[] = [
   ['Wick & Tallow Candles', '#f1ece2', '#7a4a1c'],
 ]
 
-interface Board {
-  canvas: HTMLCanvasElement
-}
-
-function boards(night: boolean): Board[] {
+function boards(night: boolean): HTMLCanvasElement[] {
   return ADS.map(([text, back, ink]) => {
     const canvas = document.createElement('canvas')
     canvas.width = 288
@@ -95,7 +91,7 @@ function boards(night: boolean): Board[] {
     do ctx.font = `800 ${font}px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif`
     while (ctx.measureText(text).width > 262 && font-- > 12)
     ctx.fillText(text, 144, 25)
-    return { canvas }
+    return canvas
   })
 }
 
@@ -149,7 +145,7 @@ export class Stadium {
   private readonly plan: Plan
   private readonly home: Crowd
   private readonly away: Crowd
-  private readonly boards: Board[]
+  private readonly boards: HTMLCanvasElement[]
   private readonly far: HTMLCanvasElement
   private readonly seat: string
   private readonly trim: string
@@ -167,13 +163,13 @@ export class Stadium {
     this.plan = plan(this.size)
     const keen = lerp(0.35, 0.62, this.size)
     const [h, a] = kits
-    this.home = new Crowd(loud(h), trimOf(h), this.plan.fill, keen, seed, light.night)
-    this.away = new Crowd(loud(a), trimOf(a), Math.max(0.55, this.plan.fill - 0.05), 0.78, seed + 5000, light.night)
-    this.boards = boards(light.night)
-    this.far = skyline(seed, light.night)
     const main = loud(h)
     this.seat = mix(main, light.night ? '#0b111d' : '#2a2f38', light.night ? 0.62 : 0.45)
     this.trim = main
+    this.home = new Crowd(loud(h), trimOf(h), this.seat, this.plan.fill, keen, seed, light.night)
+    this.away = new Crowd(loud(a), trimOf(a), this.seat, Math.max(0.55, this.plan.fill - 0.05), 0.78, seed + 5000, light.night)
+    this.boards = boards(light.night)
+    this.far = skyline(seed, light.night)
   }
 
   step(dt: number) {
@@ -183,9 +179,10 @@ export class Stadium {
     }
   }
 
-  /** The visitors' part of the far stand, by the corner on the right. */
+  /** The visitors' part of the far stand, by the corner on the right (a small ground puts them on the
+   * open terrace beyond it). */
   private isAway(x: number): boolean {
-    return x > this.plan.farTo - lerp(9, 22, this.size) - 12
+    return !this.plan.wings.length && x > this.plan.farTo - lerp(24, 34, this.size)
   }
 
   /** Everything beyond the grass: the sky, the skyline, the far stand. */
@@ -252,62 +249,74 @@ export class Stadium {
 
   private farStand(ctx: CanvasRenderingContext2D, cam: Camera) {
     const { plan: p, light } = this
+    const { night } = light
     const xa = p.farFrom
     const xb = p.farTo
     const last = p.far[p.far.length - 1]
     const backY = FRONT_Y - last.from - last.rows * TREAD
     const top = last.up + last.rows * RISER
-    // the back wall and the roof, from behind
-    if (p.roof) {
-      const roofZ = top + 4.2
-      const frontY = FRONT_Y - p.roof
-      this.wall(ctx, cam, xa, xb, backY, top - 1, roofZ - 0.4, light.night ? '#10151d' : '#565d66')
-      // rows first, then the roof over the back ones
-      this.rows(ctx, cam)
-      // posts holding it up
-      ctx.fillStyle = light.night ? '#39424f' : '#8a929b'
-      const n = Math.max(2, Math.round((xb - xa) / 15))
-      if (this.size < 0.65) {
-        for (let i = 0; i <= n; i++) {
-          const x = xa + 1 + ((xb - xa - 2) * i) / n
-          const k = cam.k(frontY, 4)
-          const foot = p.far[0].up + (p.roof / TREAD) * RISER
-          const sy = cam.sy(frontY, roofZ, cam.k(frontY, roofZ))
-          ctx.fillRect(cam.sx(x, k) - 0.11 * k, sy, 0.22 * k, cam.sy(frontY, foot, cam.k(frontY, foot)) - sy)
+    if (p.wings.length) {
+      this.bank(ctx, cam, p.wings, -7, xa - 1, 1)
+      this.bank(ctx, cam, p.wings, xb + 1, 112, 2)
+    }
+    const roofZ = top + 4.2
+    const frontY = FRONT_Y - p.roof
+    // the back wall, then everybody, then the roof over the back rows
+    this.wall(ctx, cam, xa, xb, backY, top - 1, roofZ - 0.4, night ? '#10151d' : '#565d66')
+    this.bank(ctx, cam, p.far, xa, xb, 0)
+    if (this.size < 0.65) {
+      // the side of the stand we can see, and the posts holding the roof up
+      const x = cam.x < xa ? xa : cam.x > xb ? xb : null
+      if (x !== null) {
+        ctx.fillStyle = night ? '#232c38' : '#aab2b8'
+        ctx.beginPath()
+        for (const [y, z] of [[FRONT_Y, 0], [FRONT_Y, 1.1], [frontY, roofZ], [backY, roofZ], [backY, 0]] as const) {
+          const k = cam.k(y, z)
+          ctx.lineTo(cam.sx(x, k), cam.sy(y, z, k))
         }
+        ctx.fill()
       }
-      // the roof's top, seen from above, and its front edge
-      const kf = cam.k(frontY, roofZ)
-      const kb = cam.k(backY - 2, roofZ - 0.8)
-      ctx.fillStyle = light.night ? '#1d2530' : '#9aa3ab'
-      ctx.beginPath()
-      ctx.moveTo(cam.sx(xa - 1, kf), cam.sy(frontY, roofZ, kf))
-      ctx.lineTo(cam.sx(xb + 1, kf), cam.sy(frontY, roofZ, kf))
-      ctx.lineTo(cam.sx(xb + 1, kb), cam.sy(backY - 2, roofZ - 0.8, kb))
-      ctx.lineTo(cam.sx(xa - 1, kb), cam.sy(backY - 2, roofZ - 0.8, kb))
-      ctx.fill()
-      // its ribs
-      ctx.strokeStyle = light.night ? 'rgba(255,255,255,0.05)' : 'rgba(40,50,60,0.16)'
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      for (let x = xa + 3; x < xb; x += 4) {
-        ctx.moveTo(cam.sx(x, kf), cam.sy(frontY, roofZ, kf))
-        ctx.lineTo(cam.sx(x, kb), cam.sy(backY - 2, roofZ - 0.8, kb))
-      }
-      ctx.stroke()
-      this.wall(ctx, cam, xa - 1, xb + 1, frontY, roofZ - 1.15, roofZ, light.night ? '#2a3442' : '#dfe4e8')
-      this.wall(ctx, cam, xa - 1, xb + 1, frontY, roofZ - 0.85, roofZ - 0.35, this.trim)
-      if (light.night && this.size >= 0.65) this.lamps(ctx, cam, xa, xb, frontY, roofZ)
-    } else this.rows(ctx, cam)
+      ctx.fillStyle = night ? '#39424f' : '#8a929b'
+      const n = Math.max(2, Math.round((xb - xa) / 15))
+      const foot = p.far[0].up + (p.roof / TREAD) * RISER
+      const k = cam.k(frontY, 4)
+      const sy = cam.sy(frontY, roofZ, cam.k(frontY, roofZ))
+      const sf = cam.sy(frontY, foot, cam.k(frontY, foot))
+      for (let i = 0; i <= n; i++) ctx.fillRect(cam.sx(xa + 1 + ((xb - xa - 2) * i) / n, k) - 0.11 * k, sy, 0.22 * k, sf - sy)
+    }
+    // the roof's top, seen from above, its ribs, and its front edge
+    const kf = cam.k(frontY, roofZ)
+    const kb = cam.k(backY - 2, roofZ - 0.8)
+    const sf = cam.sy(frontY, roofZ, kf)
+    if (sf < -2) return
+    const sb = cam.sy(backY - 2, roofZ - 0.8, kb)
+    ctx.fillStyle = night ? '#1d2530' : '#9aa3ab'
+    ctx.beginPath()
+    ctx.moveTo(cam.sx(xa - 1, kf), sf)
+    ctx.lineTo(cam.sx(xb + 1, kf), sf)
+    ctx.lineTo(cam.sx(xb + 1, kb), sb)
+    ctx.lineTo(cam.sx(xa - 1, kb), sb)
+    ctx.fill()
+    ctx.strokeStyle = night ? 'rgba(255,255,255,0.05)' : 'rgba(40,50,60,0.16)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    for (let x = xa + 3; x < xb; x += 4) {
+      ctx.moveTo(cam.sx(x, kf), sf)
+      ctx.lineTo(cam.sx(x, kb), sb)
+    }
+    ctx.stroke()
+    this.wall(ctx, cam, xa - 1, xb + 1, frontY, roofZ - 1.15, roofZ, night ? '#2a3442' : '#dfe4e8')
+    this.wall(ctx, cam, xa - 1, xb + 1, frontY, roofZ - 0.85, roofZ - 0.35, this.trim)
+    if (night && this.size >= 0.65) this.lamps(ctx, cam, xa, xb, frontY, roofZ)
   }
 
-  /** The steps of the far stand with everybody on them. */
-  private rows(ctx: CanvasRenderingContext2D, cam: Camera) {
-    const { plan: p, light } = this
-    const xa = p.farFrom
-    const xb = p.farTo
-    for (let q = p.far.length - 1; q >= 0; q--) {
-      const tier = p.far[q]
+  /** The steps of a bank along the far side with everybody on them, from ``xa`` to ``xb``. ``part``:
+   * 0 the main stand, 1 and 2 the open terraces to its left and right. */
+  private bank(ctx: CanvasRenderingContext2D, cam: Camera, tiers: Tier[], xa: number, xb: number, part: number) {
+    const { light } = this
+    const { night } = light
+    for (let q = tiers.length - 1; q >= 0; q--) {
+      const tier = tiers[q]
       const y0 = FRONT_Y - tier.from
       const y1 = y0 - tier.rows * TREAD
       const z1 = tier.up + tier.rows * RISER
@@ -315,20 +324,23 @@ export class Stadium {
       const kb = cam.k(y1, z1)
       const sa = cam.sy(y0, tier.up, ka)
       const sb = cam.sy(y1, z1, kb)
-      if (sa > -40) {
-        // the seats, darker toward the back under the roof
+      const ax = cam.sx(xa, ka)
+      const bx = cam.sx(xb, ka)
+      if (sa > -40 && bx > 0 && ax < cam.w) {
+        // the seats (or bare steps), darker toward the back
+        const base = part ? (night ? '#38424d' : '#a9aea9') : this.seat
         const g = ctx.createLinearGradient(0, sb, 0, sa)
-        g.addColorStop(0, mix(this.seat, '#000000', light.night ? 0.5 : 0.42))
-        g.addColorStop(1, this.seat)
+        g.addColorStop(0, mix(base, '#000000', part ? 0.16 : night ? 0.5 : 0.42))
+        g.addColorStop(1, base)
         ctx.fillStyle = g
         ctx.beginPath()
-        ctx.moveTo(cam.sx(xa, ka), sa)
-        ctx.lineTo(cam.sx(xb, ka), sa)
+        ctx.moveTo(ax, sa)
+        ctx.lineTo(bx, sa)
         ctx.lineTo(cam.sx(xb, kb), sb)
         ctx.lineTo(cam.sx(xa, kb), sb)
         ctx.fill()
         // the gangways
-        ctx.fillStyle = light.night ? 'rgba(130,140,155,0.35)' : 'rgba(205,208,205,0.55)'
+        ctx.fillStyle = night ? 'rgba(130,140,155,0.35)' : 'rgba(205,208,205,0.55)'
         ctx.beginPath()
         for (let x = Math.ceil(xa / STRETCH) * STRETCH; x <= xb; x += STRETCH) {
           ctx.moveTo(cam.sx(x - 0.45, ka), sa)
@@ -350,32 +362,41 @@ export class Stadium {
             const x0 = Math.max(left, n * STRETCH)
             const x1 = Math.min(right, (n + 1) * STRETCH)
             if (x1 - x0 < 0.05) continue
-            const who = this.isAway(n * STRETCH + 6) ? 1 : 0
-            const { mood, hop } = this.mood(who, r + q * 40, n)
-            const v = Math.floor(chance(this.seed + r * 13 + n * 101 + q * 7, 71) * VERSIONS)
-            ;(who ? this.away : this.home).draw(ctx, v, mood, x0 - n * STRETCH, x1 - n * STRETCH, cam.sx(x0, k), foot - high - hop * k, (x1 - x0) * k + 0.4, high)
+            const who = part === 2 || (part === 0 && this.isAway(n * STRETCH + 6)) ? 1 : 0
+            // nobody much on the open side of a small ground
+            if (part && chance(this.seed + r * 7 + n * 53, 78) > (who ? 0.85 : 0.6)) continue
+            const { mood, hop } = this.mood(who, r + q * 40 + part * 90, n)
+            const v = Math.floor(chance(this.seed + r * 13 + n * 101 + q * 7 + part, 71) * VERSIONS)
+            ;(who ? this.away : this.home).row(ctx, v, mood, x0 - n * STRETCH, x1 - n * STRETCH, cam.sx(x0, k), foot - high - hop * k, (x1 - x0) * k + 0.4, high)
           }
         }
         // light falling off toward the back
-        if (sb < cam.h) {
+        if (sb < cam.h && !part) {
           const d = ctx.createLinearGradient(0, sb, 0, sa)
-          d.addColorStop(0, light.night ? 'rgba(4,8,18,0.55)' : 'rgba(10,16,28,0.42)')
+          d.addColorStop(0, night ? 'rgba(4,8,18,0.55)' : 'rgba(10,16,28,0.42)')
           d.addColorStop(0.75, 'rgba(8,14,26,0.05)')
           d.addColorStop(1, 'rgba(8,14,26,0)')
           ctx.fillStyle = d
           ctx.beginPath()
-          ctx.moveTo(cam.sx(xa, ka), sa)
-          ctx.lineTo(cam.sx(xb, ka), sa)
+          ctx.moveTo(ax, sa)
+          ctx.lineTo(bx, sa)
           ctx.lineTo(cam.sx(xb, kb), sb - 1.2 * kb)
           ctx.lineTo(cam.sx(xa, kb), sb - 1.2 * kb)
           ctx.fill()
         }
       }
-      // the wall in front of it, with a band in the club's colours on an upper tier
-      this.wall(ctx, cam, xa, xb, y0, q ? tier.up - 1.5 : 0, tier.up, q ? (light.night ? '#1b222d' : '#d9dee2') : light.night ? '#39434f' : '#c9cdcf')
+      // the wall in front of it, with a band in the club's colours
+      this.wall(ctx, cam, xa, xb, y0, q ? tier.up - 1.5 : 0, tier.up, q ? (night ? '#1b222d' : '#d9dee2') : night ? '#39434f' : '#c9cdcf')
       if (q) this.wall(ctx, cam, xa, xb, y0, tier.up - 1.1, tier.up - 0.45, this.trim)
-      else this.wall(ctx, cam, xa, xb, y0, tier.up - 0.22, tier.up, this.trim)
+      else if (!part) this.wall(ctx, cam, xa, xb, y0, tier.up - 0.22, tier.up, this.trim)
+      else this.crush(ctx, cam, xa, xb, y0, tier.up)
     }
+  }
+
+  /** The rail along the front of an open terrace. */
+  private crush(ctx: CanvasRenderingContext2D, cam: Camera, xa: number, xb: number, y: number, z: number) {
+    this.wall(ctx, cam, xa, xb, y, z + 0.92, z + 1, this.light.night ? '#76828e' : '#f0f2f1')
+    this.wall(ctx, cam, xa, xb, y, z + 0.45, z + 0.51, this.light.night ? '#5b6671' : '#d5dad8')
   }
 
   /** An upright band along the pitch at depth ``y``, from height ``z0`` to ``z1``. */
@@ -489,33 +510,47 @@ export class Stadium {
       point(back, to, top, false)
       point(front, to, tier.up, false)
       ctx.fill()
-      for (let r = tier.rows - 1; r >= 0; r--) {
-        const x = front + o * (r + 0.5) * TREAD
-        const z = tier.up + r * RISER
-        for (let n = 0; from + n * STRETCH < to; n++) {
-          const ya = from + n * STRETCH
-          const yb = Math.min(to, ya + STRETCH)
-          const ka = cam.k(ya, z)
-          const kb = cam.k(yb, z)
-          const ax = cam.sx(x, ka)
-          const bx = cam.sx(x, kb)
-          if (end ? ax > cam.w + 30 : ax < -30) continue
-          const ay = cam.sy(ya, z, ka)
-          const by = cam.sy(yb, z, kb)
-          if (by < -4 || ay > cam.h + 60) continue
-          const who = end === 1 && this.size >= 0.1 && this.size < 0.65 && n < 2 ? 1 : 0
-          const { mood, hop } = this.mood(who, r + q * 40 + 300 * (end + 1), n)
-          const v = Math.floor(chance(this.seed + r * 17 + n * 103 + q * 11 + end * 5, 72) * VERSIONS)
-          const len = yb - ya
-          const k = (ka + kb) / 2
-          const high = ROW_HIGH * k * cam.cos * TALL
-          // along the row, and straight up: people stand upright however the row runs
+      // cut across into slices, the furthest first: each hides the one behind, as people do
+      const wide = tier.rows * TREAD
+      const high = sliceHigh(tier.rows)
+      const n = Math.ceil((to - from) / SLICE)
+      for (let i = 0; i < n; i++) {
+        const y = from + (i + 0.5) * SLICE
+        const k = cam.k(y, tier.up)
+        const sx = cam.sx(front, k)
+        const w = wide * k
+        if (end ? sx > cam.w : sx < 0) continue
+        const h = high * k * cam.cos * TALL
+        const foot = cam.sy(y, tier.up, k) + 0.62 * k * cam.cos * TALL
+        if (foot < 0 || foot - h > cam.h) continue
+        const part = Math.floor(i / 10)
+        const who = end === 1 && this.size >= 0.1 && this.size < 0.65 && part < 2 ? 1 : 0
+        const { mood, hop } = this.mood(who, i + q * 60 + 300 * (end + 1), part)
+        const aisle = i % 10 === 9
+        const v = aisle ? SLICES : Math.floor(chance(this.seed + i * 17 + q * 11 + end * 5, 72) * SLICES)
+        const crowd = who ? this.away : this.home
+        const top = foot - h - (aisle ? 0 : hop * k * 0.5)
+        if (end) crowd.slice(ctx, tier.rows, v, mood & 3, sx, top, w, h)
+        else {
+          // the left end rises the other way
           ctx.save()
-          ctx.transform((bx - ax) / len, (by - ay) / len, 0, 1, ax, ay - hop * k)
-          ;(who ? this.away : this.home).draw(ctx, v, mood, 0, len, 0, -high, len, high)
+          ctx.translate(sx, 0)
+          ctx.scale(-1, 1)
+          crowd.slice(ctx, tier.rows, v, mood & 3, 0, top, w, h)
           ctx.restore()
         }
       }
+      // the light goes toward the back
+      const shade = ctx.createLinearGradient(cam.sx(front, cam.k(20)), 0, cam.sx(back, cam.k(20)), 0)
+      shade.addColorStop(0, 'rgba(8,14,26,0)')
+      shade.addColorStop(1, light.night ? 'rgba(4,8,18,0.5)' : 'rgba(10,16,28,0.34)')
+      ctx.fillStyle = shade
+      ctx.beginPath()
+      point(front, from, tier.up, true)
+      point(back, from, top + 1, false)
+      point(back, to, top + 1, false)
+      point(front, to, tier.up, false)
+      ctx.fill()
       // the wall in front
       ctx.fillStyle = light.night ? '#333d49' : '#bfc5c7'
       ctx.beginPath()
@@ -581,8 +616,9 @@ export class Stadium {
     }
   }
 
+  /** What's on board ``i``: never the same as the one beside it. */
   private pick(i: number, turn: number): HTMLCanvasElement {
-    return this.boards[Math.floor(chance(this.seed + i * 3 + turn * 211, 73) * this.boards.length)].canvas
+    return this.boards[(i * 3 + turn * 4 + this.seed) % this.boards.length]
   }
 
   /** A park: a rail round the pitch, a hut, and whoever has turned up. */
@@ -625,7 +661,7 @@ export class Stadium {
       const { mood, hop } = this.mood(who, i, 3)
       ctx.fillStyle = 'rgba(0,0,0,0.25)'
       ctx.fillRect(cam.sx(x, k), foot - 0.05 * k, len * 1.2 * k, 0.16 * k)
-      ;(who ? this.away : this.home).draw(ctx, i % VERSIONS, mood, from, from + len, cam.sx(x, k), foot - high * 1.12 - hop * k, len * 1.2 * k, high)
+      ;(who ? this.away : this.home).row(ctx, i % VERSIONS, mood, from, from + len, cam.sx(x, k), foot - high * 1.12 - hop * k, len * 1.2 * k, high)
     }
     ctx.fillStyle = this.light.night ? '#9aa5ad' : '#f1f3f2'
     const rail = foot - 1.02 * k * cam.cos * TALL
@@ -655,45 +691,40 @@ export class Stadium {
     ctx.fill()
   }
 
-  /** The shelter over a bench of substitutes. */
-  shelter(ctx: CanvasRenderingContext2D, cam: Camera, side: number, front: boolean) {
-    if (this.size < 0.1) return
-    const xa = side ? 60.4 : 38.4
-    const xb = xa + 6.2
-    const y = front ? -6.1 : -7.7
+  /** The shelter over a bench of substitutes, its back or (``front``) its roof. */
+  shelter(ctx: CanvasRenderingContext2D, cam: Camera, side: number, size: number, front: boolean) {
+    const wide = 1.62 * size
+    const xa = DUGOUT[side] - wide
+    const xb = DUGOUT[side] + wide
+    const high = 1.24 * size
+    const y = front ? -5.6 : -7.4
     const k = cam.k(y)
     const foot = cam.sy(y, 0, k)
-    const top = cam.sy(y, 2.05, cam.k(y, 2.05))
-    if (foot < -6 || cam.sx(xb, k) < 0 || cam.sx(xa, k) > cam.w) return
+    const kt = cam.k(y, high)
+    const top = cam.sy(y, high, kt)
+    const night = this.light.night
     if (!front) {
-      ctx.fillStyle = this.light.night ? 'rgba(60,72,88,0.95)' : 'rgba(150,168,182,0.95)'
+      ctx.fillStyle = night ? '#3b4655' : '#9fb0bd'
       ctx.fillRect(cam.sx(xa, k), top, (xb - xa) * k, foot - top)
-      ctx.fillStyle = 'rgba(0,0,0,0.32)'
-      ctx.fillRect(cam.sx(xa, k), foot - 0.55 * k, (xb - xa) * k, 0.55 * k)
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'
+      ctx.fillRect(cam.sx(xa, k), foot - 0.5 * size * k, (xb - xa) * k, 0.5 * size * k)
       return
     }
-    const back = cam.k(-7.7, 2.05)
-    ctx.fillStyle = 'rgba(214,230,240,0.32)'
+    // a clear roof, its front edge in the club's colour
+    const back = cam.k(-7.4, high)
+    const by = cam.sy(-7.4, high, back)
+    ctx.fillStyle = night ? 'rgba(160,185,210,0.22)' : 'rgba(224,238,246,0.4)'
     ctx.beginPath()
-    ctx.moveTo(cam.sx(xa, k), top + 0.18 * k)
-    ctx.lineTo(cam.sx(xb, k), top + 0.18 * k)
-    ctx.lineTo(cam.sx(xb, back), cam.sy(-7.7, 2.05, back))
-    ctx.lineTo(cam.sx(xa, back), cam.sy(-7.7, 2.05, back))
+    ctx.moveTo(cam.sx(xa, kt), top)
+    ctx.lineTo(cam.sx(xb, kt), top)
+    ctx.lineTo(cam.sx(xb, back), by)
+    ctx.lineTo(cam.sx(xa, back), by)
     ctx.fill()
     ctx.fillStyle = loud(this.kits[side])
-    ctx.fillRect(cam.sx(xa, k), top + 0.1 * k, (xb - xa) * k, 0.2 * k)
-  }
-
-  /** Where the men on a bench sit, and the coach stands. */
-  static place(man: Man, side: number, n: number) {
-    const xa = side ? 60.4 : 38.4
-    if (n === 0) {
-      man.x = xa + (side ? 0.8 : 5.4)
-      man.y = -2.9
-    } else {
-      man.x = xa + 0.75 + (n - 1) * 1.15
-      man.y = -6.8
-    }
+    ctx.fillRect(cam.sx(xa, kt), top - 0.06 * k, (xb - xa) * kt, 0.2 * k)
+    ctx.fillStyle = night ? '#6b7887' : '#e4eaee'
+    ctx.fillRect(cam.sx(xa, k), top, 0.1 * k, foot - top)
+    ctx.fillRect(cam.sx(xb, k) - 0.1 * k, top, 0.1 * k, foot - top)
   }
 }
 

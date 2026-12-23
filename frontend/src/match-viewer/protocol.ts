@@ -1,6 +1,6 @@
 // Messages of the live match WebSocket (protocol v3, see backend/src/footsim/api/live.py).
 
-import type { PlayerInfo } from './draw'
+import type { PlayerInfo } from './pitch'
 
 export interface ClockInfo {
   period: number

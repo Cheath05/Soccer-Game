@@ -2,7 +2,7 @@ import { Box, Text } from '@mantine/core'
 
 import { aggText } from '../lib/format'
 import { formatClock, periodName } from './clock'
-import { TEAM_COLORS } from './draw'
+import { swatch } from './colors'
 import type { LiveMatch } from './useLiveMatch'
 
 const RESTART_NAMES: Record<string, string> = {
@@ -28,7 +28,7 @@ interface Props {
 }
 
 function Team({ name, color, side }: { name: string; color: string; side: 'home' | 'away' }) {
-  const bar = <Box w={5} h={30} style={{ background: color, borderRadius: 3, flex: 'none' }} />
+  const bar = <Box w={12} h={28} style={{ background: color, borderRadius: 3, flex: 'none', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.28)' }} />
   return (
     <Box style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, justifyContent: side === 'home' ? 'flex-end' : 'flex-start' }}>
       {side === 'away' && bar}
@@ -78,7 +78,7 @@ export default function ScoreBar({ match, competition, firstLeg = null, unseenGo
         </Text>
       )}
       <Box style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)', alignItems: 'center', columnGap: compact ? 8 : 14 }}>
-        <Team name={live.teams[0].name} color={TEAM_COLORS[0].shirt} side="home" />
+        <Team name={live.teams[0].name} color={swatch(live.kits[0])} side="home" />
         <Box style={{ textAlign: 'center' }}>
           <Text
             c="white"
@@ -119,7 +119,7 @@ export default function ScoreBar({ match, competition, firstLeg = null, unseenGo
             )}
           </Box>
         </Box>
-        <Team name={live.teams[1].name} color={TEAM_COLORS[1].shirt} side="away" />
+        <Team name={live.teams[1].name} color={swatch(live.kits[1])} side="away" />
       </Box>
       <Text ta="center" size="xs" mt={4} style={{ color: 'rgba(255,255,255,0.6)' }}>
         {status}

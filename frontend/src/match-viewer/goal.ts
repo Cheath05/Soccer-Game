@@ -7,8 +7,8 @@
 // Nothing here is a football decision: the goal, its time and the ball's last positions all
 // come from the engine.
 
-import { PITCH_LENGTH, PITCH_WIDTH } from './draw'
-import type { Snapshot } from './draw'
+import { PITCH_LENGTH, PITCH_WIDTH } from './pitch'
+import type { Snapshot } from './pitch'
 
 const MID_Y = PITCH_WIDTH / 2
 const GOAL_HALF = 3.66

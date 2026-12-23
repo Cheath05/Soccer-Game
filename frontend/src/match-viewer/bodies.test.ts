@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { Cast, MEN, PLAYERS, TALL, wrap, type Scene } from './bodies'
-import type { PlayerInfo, Snapshot } from './draw'
+import type { PlayerInfo, Snapshot } from './pitch'
 import type { Action, Kit } from './protocol'
 import { J } from './rig/skeleton'
 import { Tape } from './track'

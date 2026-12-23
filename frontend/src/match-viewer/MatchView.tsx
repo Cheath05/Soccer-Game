@@ -5,30 +5,36 @@ import { Box } from '@mantine/core'
 import { useEffect, useRef } from 'react'
 import type { MouseEvent } from 'react'
 
+import { getSettings, type ViewChoice } from './settings'
 import { Show, type Match } from './show'
+import { Tactical } from './tactical'
 import type { GoalView } from './timeline'
 import type { LiveMatch } from './useLiveMatch'
 
 interface Props {
   match: LiveMatch
   fixture: number
-  showNames: boolean
+  view: ViewChoice
+  debug: boolean
+  /** A phone held upright: the pitch from above stands on end. */
+  upright: boolean
   selected: number | null
   onSelect: (index: number | null) => void
   onGoalView?: (view: GoalView) => void
-  /** The picture's height for a width (CSS pixels). */
-  heightFor: (width: number) => number
+  /** The broadcast picture's height for a width, and the most the pitch from above may take (CSS
+   * pixels). */
+  heightFor: (width: number, view: ViewChoice) => number
 }
 
-export default function MatchView({ match, fixture, showNames, selected, onSelect, onGoalView, heightFor }: Props) {
+export default function MatchView({ match, fixture, view, debug, upright, selected, onSelect, onGoalView, heightFor }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const showRef = useRef<Show | null>(null)
-  const props = useRef({ showNames, selected, onGoalView, heightFor })
+  const props = useRef({ view, debug, upright, selected, onGoalView, heightFor })
 
   useEffect(() => {
-    props.current = { showNames, selected, onGoalView, heightFor }
-  }, [showNames, selected, onGoalView, heightFor])
+    props.current = { view, debug, upright, selected, onGoalView, heightFor }
+  }, [view, debug, upright, selected, onGoalView, heightFor])
 
   useEffect(() => {
     const show = new Show(match.tape, fixture)
@@ -37,7 +43,9 @@ export default function MatchView({ match, fixture, showNames, selected, onSelec
     let raf = 0
     let last = performance.now()
     let forgot = 0
-    let view: GoalView = { banner: null, unseenT: null }
+    let seen: GoalView = { banner: null, unseenT: null }
+    let live = true
+    void document.fonts?.ready.then(() => live && show.fonts())
     const render = (now: number) => {
       raf = requestAnimationFrame(render)
       const dt = Math.min(0.25, (now - last) / 1000)
@@ -48,7 +56,9 @@ export default function MatchView({ match, fixture, showNames, selected, onSelec
       const ctx = canvas?.getContext('2d', { alpha: false })
       if (!canvas || !box || !ctx || !state) return
       const width = box.clientWidth
-      const height = Math.round(props.current.heightFor(width))
+      const wants = props.current
+      const most = wants.heightFor(width, wants.view)
+      const height = Math.round(wants.view === 'broadcast' ? most : Tactical.height(width, most, wants.upright))
       const dpr = Math.min(3, window.devicePixelRatio || 1)
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr)
@@ -56,9 +66,13 @@ export default function MatchView({ match, fixture, showNames, selected, onSelec
         canvas.style.width = `${width}px`
         canvas.style.height = `${height}px`
       }
-      show.resize(width, height, dpr)
-      show.look.names = props.current.showNames
-      show.look.selected = props.current.selected
+      const settings = getSettings()
+      show.view = wants.view
+      show.debug = wants.debug ? match.debugBuffer.current : null
+      show.resize(width, height, dpr, wants.upright)
+      show.look.names = settings.names[wants.view]
+      show.look.radar = settings.radar
+      show.look.selected = wants.selected
       show.look.calm = calm.matches
       const { time } = show
       show.step(now, dt, match.sync.current, asMatch(state))
@@ -70,9 +84,9 @@ export default function MatchView({ match, fixture, showNames, selected, onSelec
       canvas.dataset.t = time.pt.toFixed(2)
       canvas.dataset.goal = time.goal ? `${time.goal.t}:${time.goal.u.toFixed(2)}${time.holding ? ':held' : ''}` : ''
       canvas.dataset.holding = state.holding ? String(state.holding.t) : ''
-      if (time.banner?.t !== view.banner?.t || time.unseenT !== view.unseenT) {
-        view = { banner: time.banner, unseenT: time.unseenT }
-        props.current.onGoalView?.(view)
+      if (time.banner?.t !== seen.banner?.t || time.unseenT !== seen.unseenT) {
+        seen = { banner: time.banner, unseenT: time.unseenT }
+        wants.onGoalView?.(seen)
       }
       if (now - forgot > 5000) {
         forgot = now
@@ -80,8 +94,11 @@ export default function MatchView({ match, fixture, showNames, selected, onSelec
       }
     }
     raf = requestAnimationFrame(render)
-    return () => cancelAnimationFrame(raf)
-  }, [match.tape, match.liveRef, match.sync, match.playhead, fixture])
+    return () => {
+      live = false
+      cancelAnimationFrame(raf)
+    }
+  }, [match.tape, match.liveRef, match.sync, match.playhead, match.debugBuffer, fixture])
 
   const onClick = (event: MouseEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()

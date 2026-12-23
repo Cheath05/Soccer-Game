@@ -1,7 +1,7 @@
 // The goals: posts, a bar and a net with real depth, in two parts so that men and the ball can be
 // inside. The net gives where the ball hits it and settles again.
 
-import { PITCH_LENGTH, PITCH_WIDTH } from '../draw'
+import { PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
 import type { Camera } from './camera'
 
 const HALF = 7.32 / 2

@@ -4,7 +4,7 @@
 // slowly, and pulls out to the whole pitch when it runs fast: a quick stretch reads as a time-lapse,
 // not as a camera being thrown about.
 
-import { PITCH_LENGTH, PITCH_WIDTH } from '../draw'
+import { PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
 import { TALL } from '../bodies'
 import { clamp, lerp, smooth } from '../rig/pose'
 
@@ -14,7 +14,7 @@ const FAR = 128 // metres from the camera to the middle of the picture
 function across(w: number, h: number): { close: number; wide: number } {
   if (w < 560) return { close: clamp(w / 15.5, 20, 36), wide: clamp(w / 5.6, 60, 96) } // a phone upright
   const wide = Math.max(PITCH_LENGTH + 9, ((PITCH_LENGTH - 8) * w) / Math.max(w, h * 1.7))
-  return { close: clamp(w / 21, 40, 56), wide }
+  return { close: clamp(w / 25, 36, 48), wide }
 }
 
 /** A value drawn toward a target smoothly, its speed never jumping. */
@@ -85,7 +85,7 @@ export class Camera {
     else this.ez.to(near, 1.1, 2, dt)
     const span = lerp(close * (1 - 0.15 * this.ez.v), wide, o)
     this.zoom = this.w / span
-    this.pitch = lerp(0.4, 0.56, o)
+    this.pitch = lerp(0.36, 0.56, o)
     this.sin = Math.sin(this.pitch)
     this.cos = Math.cos(this.pitch)
 

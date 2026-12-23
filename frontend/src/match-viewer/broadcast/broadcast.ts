@@ -1,57 +1,38 @@
 // The match as television shows it: the pitch from the side, the men drawn front to back with their
 // shadows, the ball, the goals, and the name of the man on the ball.
 
+import { BallPicture } from '../ball'
 import { MEN, PLAYERS, REFEREE, TALL, type Cast } from '../bodies'
-import { PITCH_LENGTH, PITCH_WIDTH } from '../draw'
+import { PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
 import type { Kit, Venue } from '../protocol'
-import { PANELLED } from '../rig/figure'
-import { M, tones, TONES, type Paint, rgb } from '../rig/kit'
+import { Labels } from '../labels'
 import { clamp, lerp } from '../rig/pose'
-import { Raster } from '../rig/raster'
+import { Bench, BENCHES } from './bench'
 import { Camera } from './camera'
 import { Goals } from './goals'
 import { DAY, Ground, NIGHT, type Light } from './ground'
-import { Labels } from './labels'
+import { Radar } from './radar'
 import { FLOODS, Sprites, SUN } from './sprites'
 import { Stadium } from './stadium'
 
 export interface Look {
   names: boolean
+  radar: boolean
   selected: number | null
   calm: boolean // reduced motion
 }
 
 const BALL = 0.118 // the ball's radius (metres, at the men's size)
-const BALL_CELL = 40
-
-/** A ball's own colours. */
-const BALL_PAINT: Paint = (() => {
-  const n = (Math.max(M.white, M.black) + 1) * TONES
-  const p: Paint = { r: new Uint8Array(n), g: new Uint8Array(n), b: new Uint8Array(n) }
-  for (const [mat, colour] of [[M.white, '#fbfbf8'], [M.black, '#23262e']] as const) {
-    const c = tones(colour, 0.2).map(rgb)
-    for (let i = 0; i < TONES; i++) {
-      const f = (i / (TONES - 1)) * 3
-      const a = Math.min(2, Math.floor(f))
-      p.r[mat * TONES + i] = c[a][0] + (c[a + 1][0] - c[a][0]) * (f - a)
-      p.g[mat * TONES + i] = c[a][1] + (c[a + 1][1] - c[a][1]) * (f - a)
-      p.b[mat * TONES + i] = c[a][2] + (c[a + 1][2] - c[a][2]) * (f - a)
-    }
-  }
-  return p
-})()
 
 export class Broadcast {
   readonly cam = new Camera()
   readonly goals = new Goals()
-  readonly sprites = new Sprites()
+  readonly sprites = new Sprites(MEN + BENCHES)
   readonly labels = new Labels()
+  private readonly radar = new Radar()
   readonly light: Light
-  private readonly ground: Ground
-  private readonly ballCell = document.createElement('canvas')
-  private readonly ballCtx = this.ballCell.getContext('2d')!
-  private readonly ballRaster = new Raster(BALL_CELL, BALL_CELL, 3)
-  private readonly axes = new Float64Array(9)
+  readonly ground: Ground
+  private readonly ballPicture = new BallPicture()
   // what's drawn, back to front: men by number, then the ball
   private readonly order = Int16Array.from({ length: MEN + 1 }, (_, i) => i)
   private readonly depth = new Float64Array(MEN + 1)
@@ -59,10 +40,14 @@ export class Broadcast {
   private readonly px = new Float64Array(MEN)
   private readonly py = new Float64Array(MEN)
   private dpr = 2
+  /** The man whose name shows: he's on the ball, or was a moment ago. */
+  private star = -1
+  private starFor = 0
   /** How much larger than life the men are drawn. */
   size = 1.3
 
   stadium: Stadium | null = null
+  bench: Bench | null = null
   private readonly seed: number
   private built = '' // what the stadium was built for
 
@@ -71,7 +56,6 @@ export class Broadcast {
     this.light = night ? NIGHT : DAY
     this.ground = new Ground(seed)
     this.sprites.lights = night ? FLOODS : SUN
-    this.ballCell.width = this.ballCell.height = BALL_CELL
   }
 
   /** Build the ground for the club at home (and its visitors), once. */
@@ -80,6 +64,8 @@ export class Broadcast {
     if (key === this.built) return
     this.built = key
     this.stadium = new Stadium(venue, kits, this.light, this.seed)
+    this.bench = venue.size >= 0.1 ? new Bench(this.seed, kits) : null
+    this.sprites.reset()
   }
 
   resize(w: number, h: number, dpr: number) {
@@ -94,8 +80,14 @@ export class Broadcast {
     const near = clamp((26 - end) / 12, 0, 1) * clamp(1 - Math.abs(ball.y - 34) / 34 + 0.35, 0, 1)
     this.cam.step(dt, rate, ball.x, ball.y, this.vx(cast, dt), this.vy(cast, dt), near, fresh, look.calm)
     this.size = clamp(1.3 + (16 - this.cam.zoom) * 0.055, 1.3, 1.95)
+    this.starFor -= dt
+    if (ball.man >= 0) {
+      this.star = ball.man
+      this.starFor = 0.8
+    } else if (this.starFor <= 0) this.star = -1
     this.goals.step(dt)
     this.stadium?.step(dt)
+    this.bench?.step(dt, cast)
   }
 
   private bx = 0
@@ -120,14 +112,16 @@ export class Broadcast {
     const { stadium } = this
     if (stadium) stadium.behind(ctx, cam)
     this.ground.draw(ctx, cam, light, dpr)
+    sprites.begin()
     if (stadium) {
+      this.bench?.draw(ctx, cam, stadium, sprites, size, dpr, now, false)
       stadium.around(ctx, cam)
+      this.bench?.draw(ctx, cam, stadium, sprites, size, dpr, now, true)
       for (const x of CORNERS) stadium.flag(ctx, cam, x, 0)
     }
 
     // --- who's where in the picture, back to front
     const { men, ball } = cast
-    sprites.begin()
     for (let i = 0; i < MEN; i++) {
       const man = men[i]
       depth[i] = man.y
@@ -171,6 +165,7 @@ export class Broadcast {
     while (next <= MEN) this.one(ctx, cast, order[next++], dpr)
     if (stadium) for (const x of CORNERS) stadium.flag(ctx, cam, x, PITCH_WIDTH)
     this.names(ctx, cast, look)
+    if (look.radar) this.radar.draw(ctx, cam, cast, look.selected, dpr)
   }
 
   private one(ctx: CanvasRenderingContext2D, cast: Cast, i: number, dpr: number) {
@@ -199,39 +194,14 @@ export class Broadcast {
 
   private drawBall(ctx: CanvasRenderingContext2D, cast: Cast) {
     const { ball } = cast
-    const { cam, axes, dpr } = this
-    const lift = (BALL * this.size) / TALL
+    const { cam } = this
     const k = cam.k(ball.y, ball.z)
     const x = cam.sx(ball.x, k)
-    const y = cam.sy(ball.y, ball.z + lift, k)
-    const r = Math.max(BALL * this.size * k, 1.7)
+    const y = cam.sy(ball.y, ball.z + (BALL * this.size) / TALL, k)
     if (x < -20 || x > cam.w + 20 || y < -20) return
     ctx.globalAlpha = ball.show
-    // rolling: the panels go over the way it's going
-    const c = Math.cos(ball.roll)
-    const s = Math.sin(ball.roll)
-    const dx = Math.cos(ball.way)
-    const dy = Math.sin(ball.way)
-    this.axis(0, dx * c, dy * c, -s)
-    this.axis(3, -dy, dx, 0)
-    this.axis(6, dx * s, dy * s, c)
-    const px = Math.min(r * dpr, BALL_CELL / 2 - 2)
-    const raster = this.ballRaster
-    raster.begin(px, BALL_CELL / 2, BALL_CELL / 2)
-    raster.ellipsoid(0, 0, 0, axes, 1, 1, 1, M.white, 1, PANELLED)
-    raster.end(BALL_PAINT, 0.9)
-    this.ballCtx.putImageData(raster.image(), 0, 0)
-    const w = (BALL_CELL * r) / px
-    ctx.drawImage(this.ballCell, x - w / 2, y - w / 2, w, w)
+    this.ballPicture.draw(ctx, ball, x, y, Math.max(BALL * this.size * k, 1.7), this.dpr, cam.sin, cam.cos)
     ctx.globalAlpha = 1
-  }
-
-  /** One of the ball's axes, from the pitch to the painter's right, down and toward us. */
-  private axis(i: number, x: number, y: number, z: number) {
-    const { cam, axes } = this
-    axes[i] = x
-    axes[i + 1] = y * cam.sin - z * cam.cos
-    axes[i + 2] = y * cam.cos + z * cam.sin
   }
 
   /** A ring on the grass round the man whose card is open. */
@@ -250,40 +220,42 @@ export class Broadcast {
   private names(ctx: CanvasRenderingContext2D, cast: Cast, look: Look) {
     const { cam } = this
     const small = cam.w < 560 ? 11 : 12
-    for (let n = 0; n <= MEN; n++) {
-      const i = this.order[n]
-      if (i >= PLAYERS || i === cast.ball.man) continue
-      if (!look.names && i !== look.selected) continue
-      this.name(ctx, cast, i, small, false)
+    this.labels.begin()
+    const on = this.star
+    if (on >= 0 && cast.men[on].on) {
+      const top = this.name(ctx, cast, on, small + 2, true)
+      // the marker, in the shirt's colour, over the name
+      const x = this.px[on]
+      const s = lerp(4.5, 3.6, cam.out)
+      ctx.fillStyle = cast.dots[on]
+      ctx.strokeStyle = 'rgba(8,14,12,0.8)'
+      ctx.lineWidth = 1.2
+      ctx.beginPath()
+      ctx.moveTo(x - s, top - s * 1.5)
+      ctx.lineTo(x + s, top - s * 1.5)
+      ctx.lineTo(x, top)
+      ctx.closePath()
+      ctx.stroke()
+      ctx.fill()
     }
-    const on = cast.ball.man
-    if (on < 0 || !cast.men[on].on) return
-    const man = cast.men[on]
-    const top = this.name(ctx, cast, on, small + 2, true)
-    // the marker, in the shirt's colour, over the name
-    const x = this.px[on]
-    const s = lerp(4.5, 3.6, cam.out)
-    ctx.fillStyle = cast.colour(man.team)
-    ctx.strokeStyle = 'rgba(8,14,12,0.8)'
-    ctx.lineWidth = 1.2
-    ctx.beginPath()
-    ctx.moveTo(x - s, top - s * 1.5)
-    ctx.lineTo(x + s, top - s * 1.5)
-    ctx.lineTo(x, top)
-    ctx.closePath()
-    ctx.stroke()
-    ctx.fill()
+    // the nearest to us first: a name that would lie over another is left out
+    for (let n = MEN; n >= 0; n--) {
+      const i = this.order[n]
+      if (i >= PLAYERS || i === on || !cast.men[i].on) continue
+      if (look.names || i === look.selected) this.name(ctx, cast, i, small, false)
+    }
   }
 
   /** ``i``'s name over his head; returns the top of it. */
   private name(ctx: CanvasRenderingContext2D, cast: Cast, i: number, font: number, strong: boolean): number {
     const x = this.px[i]
     const man = cast.men[i]
-    if (x < -40 || x > this.cam.w + 40) return this.py[i]
     const k = this.cam.k(man.y) * this.size
     const y = this.py[i] - Math.max(1.55, 1.95 + man.up) * k * this.cam.cos - 1
-    this.labels.draw(ctx, man, x, y, font, strong, this.dpr)
-    return y - font * 1.3
+    const top = y - font * 1.3
+    if (x < -40 || x > this.cam.w + 40) return top
+    this.labels.put(ctx, man, x, y, font, strong, this.dpr)
+    return top
   }
 
   /** The man under a tap at (``x``, ``y``) in the picture, or null. */

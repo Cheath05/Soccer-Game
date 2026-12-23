@@ -6,7 +6,7 @@
 
 import { sideOf, Script, tempo, isKick, type Act, type Call, type Dead, type Roles } from './acts'
 import { Party } from './celebrate'
-import type { PlayerInfo } from './draw'
+import type { PlayerInfo } from './pitch'
 import { goalBall, inNetAt, type GoalMoment } from './goal'
 import { KICK_F, KICK_S, meets, perform } from './perform'
 import type { Kit } from './protocol'
@@ -234,6 +234,8 @@ export class Cast implements Roles {
   private lineup: PlayerInfo[] | null = null
   private kits: [Kit, Kit] | null = null
   private refKit: Kit | null = null
+  /** Each player's colour as a dot: his side's shirt, or a keeper's own. */
+  readonly dots: string[] = Array.from({ length: PLAYERS }, () => '#ffffff')
   readonly party = new Party()
   readonly officials = new Officials()
   private taker = -1
@@ -276,6 +278,7 @@ export class Cast implements Roles {
       man.paint = paintFor(kit, keeper, man.look)
       man.beat = chance(p.player_id, 20) * 40
       man.stamp++
+      this.dots[p.index] = keeper ? kit.keeper.shirt : this.colour(p.team)
     }
     if (this.keepers[0] < 0) this.keepers[0] = 0
     if (this.keepers[1] < 0) this.keepers[1] = 11
@@ -293,6 +296,11 @@ export class Cast implements Roles {
         man.stamp++
       }
     }
+  }
+
+  /** What a side wears. */
+  kit(team: number): Kit | null {
+    return this.kits?.[team as 0 | 1] ?? null
   }
 
   /** A side's shirt colour (or its trim, if the shirt would be lost on the grass). */

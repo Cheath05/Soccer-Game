@@ -2,7 +2,7 @@
 // second (at once when he starts something new) at the size he's wanted, and copied from it for every
 // picture in between. His shadow is painted at the same time.
 
-import { MEN, type Man } from '../bodies'
+import type { Man } from '../bodies'
 import { drawMan, type Eye } from '../rig/figure'
 import { clamp } from '../rig/pose'
 import { Raster } from '../rig/raster'
@@ -57,11 +57,15 @@ const LIMBS: readonly (readonly [number, number, number])[] = [
 
 export class Sprites {
   private readonly raster = new Raster(Math.ceil(WIDE * MOST), Math.ceil(TALLEST * MOST))
-  private readonly cells = Array.from({ length: MEN }, () => new Cell())
+  private readonly cells: Cell[]
   private readonly eye: Eye = { yaw: 0, pitch: 0.4 }
   /** How many were painted for the last picture. */
   painted = 0
   lights = SUN
+
+  constructor(count: number) {
+    this.cells = Array.from({ length: count }, () => new Cell())
+  }
 
   /** Start a picture. */
   begin() {
@@ -150,9 +154,9 @@ export class Sprites {
     const cell = this.cells[man.i]
     if (!cell.ppm || !cell.sw) return
     const k = ppm / (cell.sppm * dpr)
-    const [lx, ly] = this.lights.length > 1 ? [0, 0] : this.lights[0]
-    const lift = (man.up * ppm) / dpr
-    ctx.drawImage(cell.shade, x - (cell.sw / 2) * k + lift * lx, y - (cell.sh / 2) * k + lift * ly * flat, cell.sw * k, cell.sh * k)
+    const lift = this.lights.length > 1 ? 0 : (man.up * ppm) / dpr
+    const light = this.lights[0]
+    ctx.drawImage(cell.shade, x - (cell.sw / 2) * k + lift * light[0], y - (cell.sh / 2) * k + lift * light[1] * flat, cell.sw * k, cell.sh * k)
   }
 
   /** Draw him, his feet at (``x``, ``y``). */

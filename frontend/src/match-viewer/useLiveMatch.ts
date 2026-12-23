@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 
-import { toSnapshot } from './draw'
+import { toSnapshot } from './pitch'
 import type { Action, DebugSnapshot, Kit, LiveState } from './protocol'
 import type { Sync } from './timeline'
 import { Tape } from './track'

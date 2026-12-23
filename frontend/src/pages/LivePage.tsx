@@ -9,13 +9,13 @@ import { useDevice } from '../lib/device'
 import GoalBanner from '../match-viewer/GoalBanner'
 import HalfTimePanel from '../match-viewer/HalfTimePanel'
 import MatchView from '../match-viewer/MatchView'
-import PitchView from '../match-viewer/PitchView'
 import PlaybackControls from '../match-viewer/PlaybackControls'
 import PlayerCard from '../match-viewer/PlayerCard'
 import ScoreBar from '../match-viewer/ScoreBar'
 import StatsPanel from '../match-viewer/StatsPanel'
 import SubsPanel from '../match-viewer/SubsPanel'
-import { TEAM_COLORS } from '../match-viewer/draw'
+import { swatch } from '../match-viewer/colors'
+import { useSettings, type ViewChoice } from '../match-viewer/settings'
 import type { GoalView } from '../match-viewer/timeline'
 import { useLiveMatch } from '../match-viewer/useLiveMatch'
 
@@ -26,9 +26,10 @@ export default function LivePage() {
   const navigate = useNavigate()
   const match = useLiveMatch(fixtureId)
   const { live, error, notice, ended, send } = match
-  const [showNames, setShowNames] = useState(true)
+  const settings = useSettings()
   const [debug, setDebug] = useState(false)
   const debugAvailable = new URLSearchParams(window.location.search).get('debug') === '1'
+  const view = debug ? 'tactical' : settings.view // the overlay is drawn over the pitch from above
   const [selected, setSelected] = useState<number | null>(null)
   // What the pitch shows of a goal (the ball in the net, or on its way): the banner and the
   // score and commentary follow it.
@@ -40,8 +41,9 @@ export default function LivePage() {
   const compact = phone || (touch && !!short) // phones, and phones on their side
   // The picture is the star: as tall as it can be with the controls still under it.
   const heightFor = useCallback(
-    (width: number) => {
+    (width: number, view: ViewChoice) => {
       const tall = window.innerHeight
+      if (view === 'tactical') return portrait ? tall * 0.72 : compact ? Math.max(220, tall - 96) : tall * 0.74
       if (portrait) return Math.max(300, Math.min(width * 0.96, tall * 0.48))
       if (compact) return Math.max(220, tall - 96)
       return Math.max(340, Math.min(width * 0.56, tall * 0.66))
@@ -81,16 +83,13 @@ export default function LivePage() {
       <Group align="start" gap={compact ? 'xs' : 'sm'} wrap="wrap">
         <Stack gap="xs" style={{ flex: compact ? '1 1 100%' : '3 1 560px', minWidth: 'min(320px, 100%)', maxWidth: '100%' }}>
           <Box pos="relative">
-            {debug ? (
-              <PitchView match={match} showNames={showNames} debug selected={selected} onSelect={setSelected} onGoalView={setGoalView} portrait={portrait} />
-            ) : (
-              <MatchView match={match} fixture={Number(fixtureId)} showNames={showNames} selected={selected} onSelect={setSelected} onGoalView={setGoalView} heightFor={heightFor} />
-            )}
+            <MatchView match={match} fixture={Number(fixtureId)} view={view} debug={debug} upright={portrait} selected={selected} onSelect={setSelected} onGoalView={setGoalView} heightFor={heightFor} />
             <GoalBanner goal={goalView.banner} live={live} />
             {selectedStatus && (
               <Box pos="absolute" top={8} left={8}>
                 <PlayerCard
                   player={selectedStatus}
+                  kit={live?.kits[selectedStatus.team]}
                   onClose={() => setSelected(null)}
                   onRole={(role) => send({ type: 'role', player: selectedStatus.player_id, role })}
                 />
@@ -103,7 +102,7 @@ export default function LivePage() {
               </Box>
             )}
           </Box>
-          <PlaybackControls match={match} showNames={showNames} onShowNames={setShowNames} />
+          <PlaybackControls match={match} view={view} />
           {debugAvailable && (
             <Checkbox
               size="xs"
@@ -156,7 +155,7 @@ export default function LivePage() {
                         {f.clock}{' '}
                       </Text>
                       {f.team !== null && (
-                        <Box component="span" display="inline-block" w={8} h={8} mr={6} style={{ background: TEAM_COLORS[f.team].shirt, borderRadius: 2 }} />
+                        <Box component="span" display="inline-block" w={8} h={8} mr={6} style={{ background: swatch(live?.kits[f.team]), borderRadius: 2 }} />
                       )}
                       {f.text}
                     </Text>
@@ -166,7 +165,7 @@ export default function LivePage() {
             </Tabs.Panel>
 
             <Tabs.Panel value="stats" pt="xs">
-              {live && <StatsPanel stats={live.stats} />}
+              {live && <StatsPanel stats={live.stats} kits={live.kits} />}
             </Tabs.Panel>
 
             <Tabs.Panel value="tactics" pt="xs">

@@ -1,18 +1,19 @@
 import { Button, Group, Paper, SegmentedControl, Switch, Tooltip } from '@mantine/core'
 
 import { useDevice } from '../lib/device'
+import { setSettings, useSettings, type ViewChoice } from './settings'
 import type { LiveMatch } from './useLiveMatch'
 
 interface Props {
   match: LiveMatch
-  showNames: boolean
-  onShowNames: (value: boolean) => void
+  view: ViewChoice
 }
 
 // Speed only changes how fast you watch: the match is the same at any speed.
-export default function PlaybackControls({ match, showNames, onShowNames }: Props) {
+export default function PlaybackControls({ match, view }: Props) {
   const { live, ended, send } = match
   const { phone, touch } = useDevice()
+  const { names } = useSettings()
   const big = touch || phone // tap targets of at least 44px
   const h = big ? 44 : undefined
   const over = !live || !!ended || live.finished
@@ -51,10 +52,22 @@ export default function PlaybackControls({ match, showNames, onShowNames }: Prop
             { value: 'highlights', label: 'Highlights' },
           ]}
         />
+        <SegmentedControl
+          size={big ? 'sm' : 'xs'}
+          radius="xl"
+          aria-label="View"
+          styles={big ? { root: { minHeight: 44 }, label: { minHeight: 36, display: 'flex', alignItems: 'center' } } : undefined}
+          value={view}
+          onChange={(v) => setSettings({ view: v as ViewChoice })}
+          data={[
+            { value: 'broadcast', label: 'Broadcast' },
+            { value: 'tactical', label: 'Tactical' },
+          ]}
+        />
         <Button variant="default" radius="xl" h={h} disabled={over} onClick={() => send({ type: 'finish' })}>
           Instant result
         </Button>
-        <Switch size={big ? 'md' : 'sm'} style={big ? { minHeight: 44, display: 'flex', alignItems: 'center' } : undefined} label="Names" checked={showNames} onChange={(e) => onShowNames(e.currentTarget.checked)} />
+        <Switch size={big ? 'md' : 'sm'} style={big ? { minHeight: 44, display: 'flex', alignItems: 'center' } : undefined} label="Names" checked={names[view]} onChange={(e) => setSettings({ names: { ...names, [view]: e.currentTarget.checked } })} />
       </Group>
     </Paper>
   )

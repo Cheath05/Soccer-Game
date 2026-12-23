@@ -22,7 +22,7 @@ export default function HalfTimePanel({ match, sheet = false }: { match: LiveMat
           {live.score[0]} – {live.score[1]}
         </Title>
       </Group>
-      <StatsPanel stats={live.stats} />
+      <StatsPanel stats={live.stats} kits={live.kits} />
       <SimpleGrid cols={2}>
         <Stack gap={2}>
           <Text size="xs" c="dimmed">

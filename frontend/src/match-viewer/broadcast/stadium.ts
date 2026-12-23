@@ -1,0 +1,715 @@
+// The ground around the pitch, sized by the club's: a rail and a few people in a park, a covered stand
+// with open terraces for a small league club, tiers all round for a big one. The far side is seen
+// from the front and the two ends from the side. Rows of people are stretches of Crowd laid along the
+// steps; everything else is a few flat shapes, so it's drawn afresh as the camera moves and always
+// lines up with the grass.
+
+import { TALL, type Man } from '../bodies'
+import { PITCH_LENGTH, PITCH_WIDTH } from '../draw'
+import type { Kit, Venue } from '../protocol'
+import { lightness, mix } from '../rig/kit'
+import { chance } from '../rig/look'
+import { clamp, lerp } from '../rig/pose'
+import type { Camera } from './camera'
+import { Crowd, JUMP, ROW_HIGH, SCARF, SIT, STRETCH, VERSIONS } from './crowd'
+import type { Light } from './ground'
+
+const TREAD = 0.82 // a step's depth and height (metres)
+const RISER = 0.46
+const FRONT_Y = -9.2 // where the far stand starts, and the two ends (from the goal lines)
+const FRONT_X = 9
+const BOARD_Y = -4.6
+const BOARD_X = 6.6
+const BOARD = 6 // a board's length and height (metres)
+const BOARD_HIGH = 0.95
+
+/** One bank of seats or terrace: rows going back and up from its front. */
+interface Tier {
+  from: number // how far back its front is from the stand's
+  up: number // how high its front row is
+  rows: number
+}
+
+interface Plan {
+  far: Tier[]
+  farFrom: number // along the pitch
+  farTo: number
+  ends: Tier[]
+  roof: number // how far back the roof's front edge is, 0 for none
+  seats: boolean
+  fill: number
+}
+
+/** What a ground of this size looks like. */
+function plan(size: number): Plan {
+  if (size < 0.1) return { far: [], farFrom: 0, farTo: 0, ends: [], roof: 0, seats: false, fill: 0.3 }
+  if (size < 0.4) {
+    const rows = Math.round(lerp(7, 13, (size - 0.1) / 0.3))
+    const half = lerp(20, 40, (size - 0.1) / 0.3)
+    return { far: [{ from: 0, up: 1.1, rows }], farFrom: 52.5 - half, farTo: 52.5 + half, ends: [{ from: 0, up: 0.4, rows: Math.round(lerp(3, 9, (size - 0.1) / 0.3)) }], roof: rows * TREAD * 0.62, seats: true, fill: lerp(0.6, 0.82, (size - 0.1) / 0.3) }
+  }
+  if (size < 0.65) {
+    const rows = Math.round(lerp(16, 24, (size - 0.4) / 0.25))
+    return { far: [{ from: 0, up: 1.1, rows }], farFrom: -4, farTo: 109, ends: [{ from: 0, up: 1.1, rows: rows - 5 }], roof: rows * TREAD * 0.7, seats: true, fill: 0.88 }
+  }
+  const low = Math.round(lerp(15, 20, (size - 0.65) / 0.35))
+  const high = Math.round(lerp(13, 20, (size - 0.65) / 0.35))
+  const far: Tier[] = [{ from: 0, up: 1.1, rows: low }]
+  far.push({ from: low * TREAD - 2.4, up: 1.1 + low * RISER + 2.4, rows: high })
+  if (size > 0.88) far.push({ from: (low + high) * TREAD - 4.6, up: 1.1 + (low + high) * RISER + 5.2, rows: 12 })
+  const last = far[far.length - 1]
+  return { far, farFrom: -26, farTo: 131, ends: far.slice(0, 2), roof: last.from + last.rows * TREAD * 0.62, seats: true, fill: 0.94 }
+}
+
+const ADS: readonly (readonly [string, string, string])[] = [
+  ['MIDDLING MOTORS', '#12305e', '#ffffff'],
+  ['Oakwhistle Tea', '#0f5b43', '#f6e7b8'],
+  ['SNODBURY PAINTS', '#d7352b', '#ffffff'],
+  ['Puddle & Sons Boots', '#f4d13a', '#23262d'],
+  ['GANTRY PIES', '#6d2a12', '#ffd99a'],
+  ['Larkbeck Windows', '#e9eef2', '#1f4f7a'],
+  ['THRUMLEY COACHES', '#26262b', '#f2b632'],
+  ['Dunnock Ales', '#7a1f3a', '#f5e9d6'],
+  ['BRACKENSIDE RADIO', '#4b2b86', '#ffffff'],
+  ['Wick & Tallow Candles', '#f1ece2', '#7a4a1c'],
+]
+
+interface Board {
+  canvas: HTMLCanvasElement
+}
+
+function boards(night: boolean): Board[] {
+  return ADS.map(([text, back, ink]) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 288
+    canvas.height = 46
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = night ? back : mix(back, '#ffffff', 0.04)
+    ctx.fillRect(0, 0, 288, 46)
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'
+    ctx.fillRect(0, 0, 288, 4)
+    ctx.fillStyle = ink
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    let font = 33
+    do ctx.font = `800 ${font}px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif`
+    while (ctx.measureText(text).width > 262 && font-- > 12)
+    ctx.fillText(text, 144, 25)
+    return { canvas }
+  })
+}
+
+/** What's on the skyline beyond a small ground: trees and rooftops. */
+function skyline(seed: number, night: boolean): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1600
+  canvas.height = 150
+  const ctx = canvas.getContext('2d')!
+  const tint = (c: string) => (night ? mix(c, '#0a1222', 0.68) : c)
+  // houses
+  for (let i = 0, x = -20; x < 1620; i++) {
+    const w = 46 + 40 * chance(seed + i, 51)
+    const h = 34 + 30 * chance(seed + i, 52)
+    if (chance(seed + i, 53) < 0.62) {
+      ctx.fillStyle = tint(['#8d6e5c', '#9c8b7a', '#a7a29a', '#7b5a4a'][i % 4])
+      ctx.fillRect(x, 150 - h, w, h)
+      ctx.fillStyle = tint(['#5a4a45', '#4b4f57', '#6a4a40'][i % 3])
+      ctx.beginPath()
+      ctx.moveTo(x - 4, 150 - h)
+      ctx.lineTo(x + w * 0.5, 150 - h - 20)
+      ctx.lineTo(x + w + 4, 150 - h)
+      ctx.fill()
+      ctx.fillStyle = night ? 'rgba(255,214,130,0.75)' : 'rgba(210,228,238,0.8)'
+      for (let q = 0; q < 3; q++) if (!night || chance(seed + i * 5 + q, 54) < 0.5) ctx.fillRect(x + 8 + q * (w / 3.4), 150 - h + 10, 7, 9)
+    }
+    x += w + 8
+  }
+  // trees in front
+  for (let i = 0; i < 64; i++) {
+    const x = i * 26 + 18 * chance(seed + i, 55)
+    const r = 13 + 17 * chance(seed + i, 56)
+    const y = 150 - r * 1.15
+    ctx.fillStyle = tint(['#3f6b3c', '#355f36', '#4a7543', '#2f5433'][i % 4])
+    for (let q = 0; q < 6; q++) {
+      const a = chance(seed + i * 7 + q, 57) * Math.PI * 2
+      ctx.beginPath()
+      ctx.arc(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.5, r * (0.5 + 0.25 * chance(seed + i * 7 + q, 58)), 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.fillRect(x - 2, y, 4, 150 - y)
+  }
+  return canvas
+}
+
+export class Stadium {
+  /** How worked up each end of the crowd is (0-1): the home side's, and the visitors'. */
+  readonly noise = [0, 0]
+  /** Scarves held up: 1 just after a goal, fading. */
+  scarves = [0, 0]
+  private readonly plan: Plan
+  private readonly home: Crowd
+  private readonly away: Crowd
+  private readonly boards: Board[]
+  private readonly far: HTMLCanvasElement
+  private readonly seat: string
+  private readonly trim: string
+  private readonly light: Light
+  private readonly seed: number
+  private readonly size: number
+  private readonly kits: [Kit, Kit]
+  private t = 0
+
+  constructor(venue: Venue, kits: [Kit, Kit], light: Light, seed: number) {
+    this.light = light
+    this.seed = seed
+    this.kits = kits
+    this.size = clamp(venue.size, 0, 1)
+    this.plan = plan(this.size)
+    const keen = lerp(0.35, 0.62, this.size)
+    const [h, a] = kits
+    this.home = new Crowd(loud(h), trimOf(h), this.plan.fill, keen, seed, light.night)
+    this.away = new Crowd(loud(a), trimOf(a), Math.max(0.55, this.plan.fill - 0.05), 0.78, seed + 5000, light.night)
+    this.boards = boards(light.night)
+    this.far = skyline(seed, light.night)
+    const main = loud(h)
+    this.seat = mix(main, light.night ? '#0b111d' : '#2a2f38', light.night ? 0.62 : 0.45)
+    this.trim = main
+  }
+
+  step(dt: number) {
+    this.t += dt
+    for (let i = 0; i < 2; i++) {
+      this.scarves[i] = Math.max(0, this.scarves[i] - dt / 5)
+    }
+  }
+
+  /** The visitors' part of the far stand, by the corner on the right. */
+  private isAway(x: number): boolean {
+    return x > this.plan.farTo - lerp(9, 22, this.size) - 12
+  }
+
+  /** Everything beyond the grass: the sky, the skyline, the far stand. */
+  behind(ctx: CanvasRenderingContext2D, cam: Camera) {
+    const { light, plan: p } = this
+    // --- the sky
+    const base = cam.sy(-26, 0, cam.k(-26))
+    if (base > -10) {
+      const g = ctx.createLinearGradient(0, Math.min(0, base - cam.h * 0.4), 0, Math.max(1, base))
+      g.addColorStop(0, light.sky[0])
+      g.addColorStop(1, light.sky[1])
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, cam.w, Math.max(0, base) + 2)
+      // beyond the ground, far off, moving less than the pitch does
+      const s = cam.zoom / 15
+      const w = 1600 * s
+      const h = 150 * s
+      const x = -((((cam.x * cam.zoom * 0.42) % w) + w) % w)
+      for (let q = x; q < cam.w; q += w) ctx.drawImage(this.far, q, base - h * 0.94, w, h)
+    }
+    const y0 = cam.sy(-26, 0, cam.k(-26))
+    ctx.fillStyle = light.night ? '#1a2027' : '#7d857f'
+    ctx.fillRect(0, y0, cam.w, Math.max(0, cam.sy(-5, 0, cam.k(-5)) - y0) + 2)
+    if (!p.far.length) {
+      this.park(ctx, cam)
+      return
+    }
+    this.pylons(ctx, cam)
+    this.farStand(ctx, cam)
+    // the way round the pitch, between the stand and the boards
+    ctx.fillStyle = light.night ? '#2c3a36' : '#6d8a63'
+    const a = cam.sy(FRONT_Y, 0, cam.k(FRONT_Y))
+    const b = cam.sy(-5.3, 0, cam.k(-5.3))
+    ctx.fillRect(0, a, cam.w, Math.max(0, b - a) + 1)
+  }
+
+  /** The two ends, and what stands on the grass's edge: drawn over it, under the men. */
+  around(ctx: CanvasRenderingContext2D, cam: Camera) {
+    const { plan: p } = this
+    if (p.ends.length) {
+      this.end(ctx, cam, 0)
+      this.end(ctx, cam, 1)
+    }
+    if (this.size >= 0.1) this.hoardings(ctx, cam)
+    else this.rail(ctx, cam)
+  }
+
+  // --- the far side ---------------------------------------------------------------------------
+
+  /** How the rows move: the version each shows, and how far they're off their seats. */
+  private mood(who: number, row: number, part: number): { mood: number; hop: number } {
+    const n = clamp(this.noise[who], 0, 1)
+    const id = row * 41 + part * 7
+    const beat = Math.floor(this.t * (0.6 + 0.5 * chance(id, 61)) + chance(id, 62) * 9)
+    const second = beat & 1
+    if (this.scarves[who] > 0.05 && chance(id, 63) < 0.5 + 0.5 * this.scarves[who]) {
+      return at(SCARF + (Math.floor(this.t * 2.4 + chance(id, 64) * 3) & 1), 0.05 * Math.sin(this.t * 5 + id))
+    }
+    if (n > 0.42 + 0.35 * chance(id, 65)) {
+      return at(JUMP + (Math.floor(this.t * 5 + chance(id, 66) * 4) & 1), 0.24 * n * Math.abs(Math.sin(this.t * 7.5 + chance(id, 67) * 6)))
+    }
+    return at(SIT + second, 0)
+  }
+
+  private farStand(ctx: CanvasRenderingContext2D, cam: Camera) {
+    const { plan: p, light } = this
+    const xa = p.farFrom
+    const xb = p.farTo
+    const last = p.far[p.far.length - 1]
+    const backY = FRONT_Y - last.from - last.rows * TREAD
+    const top = last.up + last.rows * RISER
+    // the back wall and the roof, from behind
+    if (p.roof) {
+      const roofZ = top + 4.2
+      const frontY = FRONT_Y - p.roof
+      this.wall(ctx, cam, xa, xb, backY, top - 1, roofZ - 0.4, light.night ? '#10151d' : '#565d66')
+      // rows first, then the roof over the back ones
+      this.rows(ctx, cam)
+      // posts holding it up
+      ctx.fillStyle = light.night ? '#39424f' : '#8a929b'
+      const n = Math.max(2, Math.round((xb - xa) / 15))
+      if (this.size < 0.65) {
+        for (let i = 0; i <= n; i++) {
+          const x = xa + 1 + ((xb - xa - 2) * i) / n
+          const k = cam.k(frontY, 4)
+          const foot = p.far[0].up + (p.roof / TREAD) * RISER
+          const sy = cam.sy(frontY, roofZ, cam.k(frontY, roofZ))
+          ctx.fillRect(cam.sx(x, k) - 0.11 * k, sy, 0.22 * k, cam.sy(frontY, foot, cam.k(frontY, foot)) - sy)
+        }
+      }
+      // the roof's top, seen from above, and its front edge
+      const kf = cam.k(frontY, roofZ)
+      const kb = cam.k(backY - 2, roofZ - 0.8)
+      ctx.fillStyle = light.night ? '#1d2530' : '#9aa3ab'
+      ctx.beginPath()
+      ctx.moveTo(cam.sx(xa - 1, kf), cam.sy(frontY, roofZ, kf))
+      ctx.lineTo(cam.sx(xb + 1, kf), cam.sy(frontY, roofZ, kf))
+      ctx.lineTo(cam.sx(xb + 1, kb), cam.sy(backY - 2, roofZ - 0.8, kb))
+      ctx.lineTo(cam.sx(xa - 1, kb), cam.sy(backY - 2, roofZ - 0.8, kb))
+      ctx.fill()
+      // its ribs
+      ctx.strokeStyle = light.night ? 'rgba(255,255,255,0.05)' : 'rgba(40,50,60,0.16)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      for (let x = xa + 3; x < xb; x += 4) {
+        ctx.moveTo(cam.sx(x, kf), cam.sy(frontY, roofZ, kf))
+        ctx.lineTo(cam.sx(x, kb), cam.sy(backY - 2, roofZ - 0.8, kb))
+      }
+      ctx.stroke()
+      this.wall(ctx, cam, xa - 1, xb + 1, frontY, roofZ - 1.15, roofZ, light.night ? '#2a3442' : '#dfe4e8')
+      this.wall(ctx, cam, xa - 1, xb + 1, frontY, roofZ - 0.85, roofZ - 0.35, this.trim)
+      if (light.night && this.size >= 0.65) this.lamps(ctx, cam, xa, xb, frontY, roofZ)
+    } else this.rows(ctx, cam)
+  }
+
+  /** The steps of the far stand with everybody on them. */
+  private rows(ctx: CanvasRenderingContext2D, cam: Camera) {
+    const { plan: p, light } = this
+    const xa = p.farFrom
+    const xb = p.farTo
+    for (let q = p.far.length - 1; q >= 0; q--) {
+      const tier = p.far[q]
+      const y0 = FRONT_Y - tier.from
+      const y1 = y0 - tier.rows * TREAD
+      const z1 = tier.up + tier.rows * RISER
+      const ka = cam.k(y0, tier.up)
+      const kb = cam.k(y1, z1)
+      const sa = cam.sy(y0, tier.up, ka)
+      const sb = cam.sy(y1, z1, kb)
+      if (sa > -40) {
+        // the seats, darker toward the back under the roof
+        const g = ctx.createLinearGradient(0, sb, 0, sa)
+        g.addColorStop(0, mix(this.seat, '#000000', light.night ? 0.5 : 0.42))
+        g.addColorStop(1, this.seat)
+        ctx.fillStyle = g
+        ctx.beginPath()
+        ctx.moveTo(cam.sx(xa, ka), sa)
+        ctx.lineTo(cam.sx(xb, ka), sa)
+        ctx.lineTo(cam.sx(xb, kb), sb)
+        ctx.lineTo(cam.sx(xa, kb), sb)
+        ctx.fill()
+        // the gangways
+        ctx.fillStyle = light.night ? 'rgba(130,140,155,0.35)' : 'rgba(205,208,205,0.55)'
+        ctx.beginPath()
+        for (let x = Math.ceil(xa / STRETCH) * STRETCH; x <= xb; x += STRETCH) {
+          ctx.moveTo(cam.sx(x - 0.45, ka), sa)
+          ctx.lineTo(cam.sx(x + 0.45, ka), sa)
+          ctx.lineTo(cam.sx(x + 0.45, kb), sb)
+          ctx.lineTo(cam.sx(x - 0.45, kb), sb)
+        }
+        ctx.fill()
+        for (let r = tier.rows - 1; r >= 0; r--) {
+          const y = y0 - (r + 0.5) * TREAD
+          const z = tier.up + r * RISER
+          const k = cam.k(y, z)
+          const foot = cam.sy(y, z, k)
+          const high = ROW_HIGH * k * cam.cos * TALL
+          if (foot < -2 || foot - high > cam.h) continue
+          const left = Math.max(xa, cam.x - cam.cx / k)
+          const right = Math.min(xb, cam.x + (cam.w - cam.cx) / k)
+          for (let n = Math.floor(left / STRETCH); n * STRETCH < right; n++) {
+            const x0 = Math.max(left, n * STRETCH)
+            const x1 = Math.min(right, (n + 1) * STRETCH)
+            if (x1 - x0 < 0.05) continue
+            const who = this.isAway(n * STRETCH + 6) ? 1 : 0
+            const { mood, hop } = this.mood(who, r + q * 40, n)
+            const v = Math.floor(chance(this.seed + r * 13 + n * 101 + q * 7, 71) * VERSIONS)
+            ;(who ? this.away : this.home).draw(ctx, v, mood, x0 - n * STRETCH, x1 - n * STRETCH, cam.sx(x0, k), foot - high - hop * k, (x1 - x0) * k + 0.4, high)
+          }
+        }
+        // light falling off toward the back
+        if (sb < cam.h) {
+          const d = ctx.createLinearGradient(0, sb, 0, sa)
+          d.addColorStop(0, light.night ? 'rgba(4,8,18,0.55)' : 'rgba(10,16,28,0.42)')
+          d.addColorStop(0.75, 'rgba(8,14,26,0.05)')
+          d.addColorStop(1, 'rgba(8,14,26,0)')
+          ctx.fillStyle = d
+          ctx.beginPath()
+          ctx.moveTo(cam.sx(xa, ka), sa)
+          ctx.lineTo(cam.sx(xb, ka), sa)
+          ctx.lineTo(cam.sx(xb, kb), sb - 1.2 * kb)
+          ctx.lineTo(cam.sx(xa, kb), sb - 1.2 * kb)
+          ctx.fill()
+        }
+      }
+      // the wall in front of it, with a band in the club's colours on an upper tier
+      this.wall(ctx, cam, xa, xb, y0, q ? tier.up - 1.5 : 0, tier.up, q ? (light.night ? '#1b222d' : '#d9dee2') : light.night ? '#39434f' : '#c9cdcf')
+      if (q) this.wall(ctx, cam, xa, xb, y0, tier.up - 1.1, tier.up - 0.45, this.trim)
+      else this.wall(ctx, cam, xa, xb, y0, tier.up - 0.22, tier.up, this.trim)
+    }
+  }
+
+  /** An upright band along the pitch at depth ``y``, from height ``z0`` to ``z1``. */
+  private wall(ctx: CanvasRenderingContext2D, cam: Camera, xa: number, xb: number, y: number, z0: number, z1: number, colour: string) {
+    const ka = cam.k(y, z0)
+    const kb = cam.k(y, z1)
+    const sa = cam.sy(y, z0, ka)
+    const sb = cam.sy(y, z1, kb)
+    if (sa < 0 || sb > cam.h) return
+    const left = Math.max(-10, cam.sx(xa, ka))
+    const right = Math.min(cam.w + 10, cam.sx(xb, ka))
+    if (right <= left) return
+    ctx.fillStyle = colour
+    ctx.fillRect(left, sb, right - left, sa - sb + 0.6)
+  }
+
+  /** Floodlights along a big ground's roof. */
+  private lamps(ctx: CanvasRenderingContext2D, cam: Camera, xa: number, xb: number, y: number, z: number) {
+    const k = cam.k(y, z)
+    const sy = cam.sy(y, z - 0.3, k)
+    if (sy < -20) return
+    ctx.fillStyle = 'rgba(235,245,255,0.95)'
+    for (let x = xa + 6; x < xb; x += 3.2) ctx.fillRect(cam.sx(x, k) - 0.5 * k, sy - 0.1 * k, k, 0.42 * k)
+    const g = ctx.createLinearGradient(0, sy - 3 * k, 0, sy + 5 * k)
+    g.addColorStop(0, 'rgba(200,225,255,0)')
+    g.addColorStop(0.4, 'rgba(210,232,255,0.22)')
+    g.addColorStop(1, 'rgba(200,225,255,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(cam.sx(xa, k), sy - 3 * k, (xb - xa) * k, 8 * k)
+  }
+
+  /** Floodlight pylons behind the corners of a smaller ground. */
+  private pylons(ctx: CanvasRenderingContext2D, cam: Camera) {
+    if (this.size >= 0.65) return
+    const y = -19
+    const high = lerp(17, 25, this.size)
+    for (const x of [-7, 112]) {
+      const k0 = cam.k(y)
+      const k1 = cam.k(y, high)
+      const x0 = cam.sx(x, k0)
+      const x1 = cam.sx(x, k1)
+      if (x1 < -80 || x1 > cam.w + 80) continue
+      const foot = cam.sy(y, 0, k0)
+      const head = cam.sy(y, high, k1)
+      ctx.strokeStyle = this.light.night ? '#46515f' : '#8b949c'
+      ctx.lineWidth = Math.max(1, 0.16 * k0)
+      ctx.beginPath()
+      ctx.moveTo(x0 - 0.8 * k0, foot)
+      ctx.lineTo(x1 - 0.35 * k1, head)
+      ctx.moveTo(x0 + 0.8 * k0, foot)
+      ctx.lineTo(x1 + 0.35 * k1, head)
+      for (let i = 0; i < 7; i++) {
+        const a = i / 7
+        const b = (i + 1) / 7
+        const s = i & 1 ? 1 : -1
+        ctx.moveTo(lerp(x0, x1, a) + s * lerp(0.8, 0.35, a) * k0, lerp(foot, head, a))
+        ctx.lineTo(lerp(x0, x1, b) - s * lerp(0.8, 0.35, b) * k0, lerp(foot, head, b))
+      }
+      ctx.stroke()
+      ctx.fillStyle = this.light.night ? '#f4fbff' : '#d5dadd'
+      ctx.fillRect(x1 - 1.9 * k1, head - 1.7 * k1, 3.8 * k1, 1.9 * k1)
+      ctx.fillStyle = this.light.night ? '#aebccc' : '#7a838b'
+      for (let i = 1; i < 4; i++) ctx.fillRect(x1 - 1.9 * k1 + i * 0.95 * k1 - 0.05 * k1, head - 1.7 * k1, 0.1 * k1, 1.9 * k1)
+      if (this.light.night) {
+        const g = ctx.createRadialGradient(x1, head - 0.8 * k1, 0, x1, head - 0.8 * k1, 9 * k1)
+        g.addColorStop(0, 'rgba(225,240,255,0.6)')
+        g.addColorStop(0.3, 'rgba(200,225,255,0.18)')
+        g.addColorStop(1, 'rgba(200,225,255,0)')
+        ctx.fillStyle = g
+        ctx.fillRect(x1 - 9 * k1, head - 10 * k1, 18 * k1, 18 * k1)
+      }
+    }
+  }
+
+  // --- the ends -------------------------------------------------------------------------------
+
+  /** The bank behind a goal, seen from the side: each row runs away from the camera. */
+  private end(ctx: CanvasRenderingContext2D, cam: Camera, end: number) {
+    const { plan: p, light } = this
+    const o = end ? 1 : -1
+    const x0 = end ? PITCH_LENGTH + FRONT_X : -FRONT_X
+    // is any of it in the picture
+    const kFar = cam.k(-7)
+    const edge = cam.sx(x0, kFar)
+    if (end ? edge > cam.w + 4 : edge < -4) return
+    const from = -7
+    const to = PITCH_WIDTH + 9
+    const point = (x: number, y: number, z: number, move: boolean) => {
+      const k = cam.k(y, z)
+      if (move) ctx.moveTo(cam.sx(x, k), cam.sy(y, z, k))
+      else ctx.lineTo(cam.sx(x, k), cam.sy(y, z, k))
+    }
+    // the ground it stands on
+    ctx.fillStyle = light.night ? '#26302f' : '#7f8a80'
+    ctx.beginPath()
+    point(x0 - o * 2.2, from - 3, 0, true)
+    point(x0 + o * 60, from - 3, 0, false)
+    point(x0 + o * 60, to + 20, 0, false)
+    point(x0 - o * 2.2, to + 20, 0, false)
+    ctx.fill()
+    for (let q = p.ends.length - 1; q >= 0; q--) {
+      const tier = p.ends[q]
+      const front = x0 + o * tier.from
+      const back = front + o * tier.rows * TREAD
+      const top = tier.up + tier.rows * RISER
+      // the far side wall, then the slope itself
+      ctx.fillStyle = mix(this.seat, '#000000', light.night ? 0.32 : 0.16)
+      ctx.beginPath()
+      point(front, from, tier.up, true)
+      point(back, from, top, false)
+      point(back, to, top, false)
+      point(front, to, tier.up, false)
+      ctx.fill()
+      for (let r = tier.rows - 1; r >= 0; r--) {
+        const x = front + o * (r + 0.5) * TREAD
+        const z = tier.up + r * RISER
+        for (let n = 0; from + n * STRETCH < to; n++) {
+          const ya = from + n * STRETCH
+          const yb = Math.min(to, ya + STRETCH)
+          const ka = cam.k(ya, z)
+          const kb = cam.k(yb, z)
+          const ax = cam.sx(x, ka)
+          const bx = cam.sx(x, kb)
+          if (end ? ax > cam.w + 30 : ax < -30) continue
+          const ay = cam.sy(ya, z, ka)
+          const by = cam.sy(yb, z, kb)
+          if (by < -4 || ay > cam.h + 60) continue
+          const who = end === 1 && this.size >= 0.1 && this.size < 0.65 && n < 2 ? 1 : 0
+          const { mood, hop } = this.mood(who, r + q * 40 + 300 * (end + 1), n)
+          const v = Math.floor(chance(this.seed + r * 17 + n * 103 + q * 11 + end * 5, 72) * VERSIONS)
+          const len = yb - ya
+          const k = (ka + kb) / 2
+          const high = ROW_HIGH * k * cam.cos * TALL
+          // along the row, and straight up: people stand upright however the row runs
+          ctx.save()
+          ctx.transform((bx - ax) / len, (by - ay) / len, 0, 1, ax, ay - hop * k)
+          ;(who ? this.away : this.home).draw(ctx, v, mood, 0, len, 0, -high, len, high)
+          ctx.restore()
+        }
+      }
+      // the wall in front
+      ctx.fillStyle = light.night ? '#333d49' : '#bfc5c7'
+      ctx.beginPath()
+      point(front, from, q ? tier.up - 1.5 : 0, true)
+      point(front, from, tier.up, false)
+      point(front, to, tier.up, false)
+      point(front, to, q ? tier.up - 1.5 : 0, false)
+      ctx.fill()
+      ctx.fillStyle = this.trim
+      ctx.beginPath()
+      point(front, from, tier.up - (q ? 1 : 0.25), true)
+      point(front, from, tier.up, false)
+      point(front, to, tier.up, false)
+      point(front, to, tier.up - (q ? 1 : 0.25), false)
+      ctx.fill()
+    }
+  }
+
+  // --- at the edge of the grass ---------------------------------------------------------------
+
+  /** The advertising boards along the far touchline and behind the goals. */
+  private hoardings(ctx: CanvasRenderingContext2D, cam: Camera) {
+    const k = cam.k(BOARD_Y)
+    const kt = cam.k(BOARD_Y, BOARD_HIGH)
+    const foot = cam.sy(BOARD_Y, 0, k)
+    const top = cam.sy(BOARD_Y, BOARD_HIGH, kt)
+    // a big ground's boards change together now and then
+    const turn = this.size > 0.6 ? Math.floor(this.t / 14) : 0
+    if (foot > 0) {
+      for (let i = 0; i < 18; i++) {
+        const x = -1.5 + i * BOARD
+        // left open in front of the dugouts
+        if (i === 6 || i === 7 || i === 10 || i === 11) continue
+        const sx = cam.sx(x, k)
+        if (sx > cam.w || sx + BOARD * k < 0) continue
+        ctx.drawImage(this.pick(i, turn), sx, top, BOARD * k - 0.6, foot - top)
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'
+      ctx.fillRect(Math.max(0, cam.sx(-1.5, k)), foot, Math.min(cam.w, cam.sx(106.5, k)) - Math.max(0, cam.sx(-1.5, k)), Math.max(1, 0.12 * k))
+    }
+    for (let end = 0; end < 2; end++) {
+      const x = end ? PITCH_LENGTH + BOARD_X : -BOARD_X
+      for (let i = 0; i < 12; i++) {
+        const ya = -2 + i * BOARD
+        const yb = ya + BOARD
+        const ka = cam.k(ya)
+        const kb = cam.k(yb)
+        const ax = cam.sx(x, ka)
+        const bx = cam.sx(x, kb)
+        if ((ax < -20 && bx < -20) || (ax > cam.w + 20 && bx > cam.w + 20)) continue
+        const ay = cam.sy(ya, 0, ka)
+        const by = cam.sy(yb, 0, kb)
+        if (by < 0 || ay > cam.h + 30) continue
+        const high = BOARD_HIGH * ((ka + kb) / 2) * cam.cos * TALL
+        const img = this.pick(i + 20 + end * 7, turn)
+        ctx.save()
+        // read from the pitch: from the far end on the right, from the near end on the left
+        if (end) ctx.transform((bx - ax) / img.width, (by - ay) / img.width, 0, 1, ax, ay)
+        else ctx.transform((ax - bx) / img.width, (ay - by) / img.width, 0, 1, bx, by)
+        ctx.drawImage(img, 0, -high, img.width, high)
+        ctx.restore()
+      }
+    }
+  }
+
+  private pick(i: number, turn: number): HTMLCanvasElement {
+    return this.boards[Math.floor(chance(this.seed + i * 3 + turn * 211, 73) * this.boards.length)].canvas
+  }
+
+  /** A park: a rail round the pitch, a hut, and whoever has turned up. */
+  private park(ctx: CanvasRenderingContext2D, cam: Camera) {
+    const night = this.light.night
+    // the field goes on past the rail
+    const y0 = cam.sy(-26, 0, cam.k(-26))
+    const y1 = cam.sy(-5, 0, cam.k(-5))
+    ctx.fillStyle = night ? '#1f3a26' : '#5f9455'
+    ctx.fillRect(0, y0, cam.w, y1 - y0 + 2)
+    const k = cam.k(-15)
+    const x = cam.sx(61, k)
+    const foot = cam.sy(-15, 0, k)
+    ctx.fillStyle = night ? '#3a3f45' : '#c7b9a0'
+    ctx.fillRect(x, foot - 3.2 * k, 17 * k, 3.2 * k)
+    ctx.fillStyle = night ? '#22272e' : '#6e5146'
+    ctx.beginPath()
+    ctx.moveTo(x - 0.7 * k, foot - 3.1 * k)
+    ctx.lineTo(x + 1.6 * k, foot - 5 * k)
+    ctx.lineTo(x + 15.4 * k, foot - 5 * k)
+    ctx.lineTo(x + 17.7 * k, foot - 3.1 * k)
+    ctx.fill()
+    ctx.fillStyle = night ? '#ffd98a' : '#5b7f99'
+    for (let i = 0; i < 4; i++) ctx.fillRect(x + (1.6 + i * 3.9) * k, foot - 2.3 * k, 1.9 * k, 1.1 * k)
+  }
+
+  private rail(ctx: CanvasRenderingContext2D, cam: Camera) {
+    const y = -3.4
+    const k = cam.k(y)
+    const foot = cam.sy(y, 0, k)
+    if (foot < -40) return
+    // people along it, in knots
+    const high = ROW_HIGH * 1.25 * k * cam.cos * TALL
+    for (let i = 0; i < 9; i++) {
+      const x = -2 + i * 12 + 5 * chance(this.seed + i, 74)
+      if (chance(this.seed + i, 75) < 0.25) continue
+      const from = 6 * chance(this.seed + i, 76)
+      const len = 2 + 3.4 * chance(this.seed + i, 77)
+      const who = i > 6 ? 1 : 0
+      const { mood, hop } = this.mood(who, i, 3)
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'
+      ctx.fillRect(cam.sx(x, k), foot - 0.05 * k, len * 1.2 * k, 0.16 * k)
+      ;(who ? this.away : this.home).draw(ctx, i % VERSIONS, mood, from, from + len, cam.sx(x, k), foot - high * 1.12 - hop * k, len * 1.2 * k, high)
+    }
+    ctx.fillStyle = this.light.night ? '#9aa5ad' : '#f1f3f2'
+    const rail = foot - 1.02 * k * cam.cos * TALL
+    ctx.fillRect(0, rail, cam.w, Math.max(1, 0.08 * k))
+    for (let x = Math.ceil((cam.x - cam.cx / k) / 2.5) * 2.5; cam.sx(x, k) < cam.w; x += 2.5) ctx.fillRect(cam.sx(x, k) - 0.05 * k, rail, 0.1 * k, foot - rail)
+  }
+
+  /** A corner flag at (``x``, ``y``). */
+  flag(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number) {
+    const k = cam.k(y)
+    const sx = cam.sx(x, k)
+    if (sx < -40 || sx > cam.w + 40) return
+    const foot = cam.sy(y, 0, k)
+    const top = cam.sy(y, 1.5, cam.k(y, 1.5))
+    ctx.strokeStyle = '#f4f1dc'
+    ctx.lineWidth = Math.max(1, 0.05 * k)
+    ctx.beginPath()
+    ctx.moveTo(sx, foot)
+    ctx.lineTo(sx, top)
+    ctx.stroke()
+    const wave = (u: number) => Math.sin(this.t * 6 + x + u * 4) * 0.07 * k * u
+    ctx.fillStyle = this.trim
+    ctx.beginPath()
+    ctx.moveTo(sx, top)
+    for (let i = 1; i <= 4; i++) ctx.lineTo(sx + (i / 4) * 0.55 * k, top + 0.03 * k * i + wave(i / 4))
+    for (let i = 4; i >= 0; i--) ctx.lineTo(sx + (i / 4) * 0.55 * k, top + 0.42 * k - 0.03 * k * i + wave(i / 4))
+    ctx.fill()
+  }
+
+  /** The shelter over a bench of substitutes. */
+  shelter(ctx: CanvasRenderingContext2D, cam: Camera, side: number, front: boolean) {
+    if (this.size < 0.1) return
+    const xa = side ? 60.4 : 38.4
+    const xb = xa + 6.2
+    const y = front ? -6.1 : -7.7
+    const k = cam.k(y)
+    const foot = cam.sy(y, 0, k)
+    const top = cam.sy(y, 2.05, cam.k(y, 2.05))
+    if (foot < -6 || cam.sx(xb, k) < 0 || cam.sx(xa, k) > cam.w) return
+    if (!front) {
+      ctx.fillStyle = this.light.night ? 'rgba(60,72,88,0.95)' : 'rgba(150,168,182,0.95)'
+      ctx.fillRect(cam.sx(xa, k), top, (xb - xa) * k, foot - top)
+      ctx.fillStyle = 'rgba(0,0,0,0.32)'
+      ctx.fillRect(cam.sx(xa, k), foot - 0.55 * k, (xb - xa) * k, 0.55 * k)
+      return
+    }
+    const back = cam.k(-7.7, 2.05)
+    ctx.fillStyle = 'rgba(214,230,240,0.32)'
+    ctx.beginPath()
+    ctx.moveTo(cam.sx(xa, k), top + 0.18 * k)
+    ctx.lineTo(cam.sx(xb, k), top + 0.18 * k)
+    ctx.lineTo(cam.sx(xb, back), cam.sy(-7.7, 2.05, back))
+    ctx.lineTo(cam.sx(xa, back), cam.sy(-7.7, 2.05, back))
+    ctx.fill()
+    ctx.fillStyle = loud(this.kits[side])
+    ctx.fillRect(cam.sx(xa, k), top + 0.1 * k, (xb - xa) * k, 0.2 * k)
+  }
+
+  /** Where the men on a bench sit, and the coach stands. */
+  static place(man: Man, side: number, n: number) {
+    const xa = side ? 60.4 : 38.4
+    if (n === 0) {
+      man.x = xa + (side ? 0.8 : 5.4)
+      man.y = -2.9
+    } else {
+      man.x = xa + 0.75 + (n - 1) * 1.15
+      man.y = -6.8
+    }
+  }
+}
+
+const result = { mood: 0, hop: 0 }
+function at(mood: number, hop: number) {
+  result.mood = mood
+  result.hop = Math.max(0, hop)
+  return result
+}
+
+/** The colour a side's supporters wear: its shirt, unless that's white or near it. */
+function loud(kit: Kit): string {
+  return lightness(kit.shirt) > 0.82 && lightness(kit.second) < 0.82 ? kit.second : kit.shirt
+}
+
+function trimOf(kit: Kit): string {
+  return loud(kit) === kit.shirt ? kit.second : kit.shirt
+}
+

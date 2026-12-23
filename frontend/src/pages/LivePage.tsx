@@ -1,21 +1,22 @@
 import { Alert, Box, Button, Card, Checkbox, Group, ScrollArea, SegmentedControl, Select, Stack, Tabs, Text } from '@mantine/core'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useMediaQuery } from '@mantine/hooks'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import { useCareer } from '../api/hooks'
 import { useDevice } from '../lib/device'
 
 import GoalBanner from '../match-viewer/GoalBanner'
 import HalfTimePanel from '../match-viewer/HalfTimePanel'
+import MatchView from '../match-viewer/MatchView'
 import PitchView from '../match-viewer/PitchView'
-import type { GoalView } from '../match-viewer/PitchView'
 import PlaybackControls from '../match-viewer/PlaybackControls'
 import PlayerCard from '../match-viewer/PlayerCard'
 import ScoreBar from '../match-viewer/ScoreBar'
 import StatsPanel from '../match-viewer/StatsPanel'
 import SubsPanel from '../match-viewer/SubsPanel'
 import { TEAM_COLORS } from '../match-viewer/draw'
+import type { GoalView } from '../match-viewer/timeline'
 import { useLiveMatch } from '../match-viewer/useLiveMatch'
 
 const IMPORTANT = new Set(['goal', 'red', 'yellow', 'penalty', 'sub', 'injury', 'half_time', 'full_time', 'penalties', 'added_time', 'period_start'])
@@ -37,6 +38,16 @@ export default function LivePage() {
   const short = useMediaQuery('(max-height: 31.25em)', false, { getInitialValueInEffect: false })
   const portrait = phone && !!upright // a phone held upright: the pitch is drawn vertically
   const compact = phone || (touch && !!short) // phones, and phones on their side
+  // The picture is the star: as tall as it can be with the controls still under it.
+  const heightFor = useCallback(
+    (width: number) => {
+      const tall = window.innerHeight
+      if (portrait) return Math.max(300, Math.min(width * 0.96, tall * 0.48))
+      if (compact) return Math.max(220, tall - 96)
+      return Math.max(340, Math.min(width * 0.56, tall * 0.66))
+    },
+    [portrait, compact],
+  )
   const career = useCareer()
   const fixture = career.data?.next_fixture
   const competition = fixture && String(fixture.id) === fixtureId ? (fixture.stage_name ? `${fixture.competition_name} · ${fixture.stage_name}` : fixture.competition_name) : null
@@ -70,7 +81,11 @@ export default function LivePage() {
       <Group align="start" gap={compact ? 'xs' : 'sm'} wrap="wrap">
         <Stack gap="xs" style={{ flex: compact ? '1 1 100%' : '3 1 560px', minWidth: 'min(320px, 100%)', maxWidth: '100%' }}>
           <Box pos="relative">
-            <PitchView match={match} showNames={showNames} debug={debug} selected={selected} onSelect={setSelected} onGoalView={setGoalView} portrait={portrait} />
+            {debug ? (
+              <PitchView match={match} showNames={showNames} debug selected={selected} onSelect={setSelected} onGoalView={setGoalView} portrait={portrait} />
+            ) : (
+              <MatchView match={match} fixture={Number(fixtureId)} showNames={showNames} selected={selected} onSelect={setSelected} onGoalView={setGoalView} heightFor={heightFor} />
+            )}
             <GoalBanner goal={goalView.banner} live={live} />
             {selectedStatus && (
               <Box pos="absolute" top={8} left={8}>

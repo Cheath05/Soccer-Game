@@ -295,6 +295,13 @@ export class Cast implements Roles {
     }
   }
 
+  /** A side's shirt colour (or its trim, if the shirt would be lost on the grass). */
+  colour(team: number): string {
+    const kit = this.kits?.[team as 0 | 1]
+    if (!kit) return '#ffffff'
+    return distance(kit.shirt, '#46984a') > 0.14 ? kit.shirt : kit.second
+  }
+
   /** Everyone to the moment ``s``. */
   step(s: Scene) {
     const { track, script, men, ball } = this
@@ -840,8 +847,11 @@ export class Cast implements Roles {
       man.mix = Math.min(1, man.mix + s.dt / MIX)
       pose.blend(man.from, p, smooth(man.mix), p)
     }
+    // his joints from the ground up: a jump moves the whole of him
     man.up = p[P.lift]
+    p[P.lift] = 0
     man.bones.solve(p)
+    p[P.lift] = man.up
   }
 
   /** What his body does with nothing in particular on. */
@@ -1183,7 +1193,7 @@ export class Cast implements Roles {
     const { at: j } = man.bones
     const f = (j[J.handL * 3] + j[J.handR * 3]) / 2
     const r = (j[J.handL * 3 + 1] + j[J.handR * 3 + 1]) / 2
-    const h = (j[J.handL * 3 + 2] + j[J.handR * 3 + 2]) / 2
+    const h = (j[J.handL * 3 + 2] + j[J.handR * 3 + 2]) / 2 + man.up
     const c = Math.cos(man.face)
     const n = Math.sin(man.face)
     out[0] = man.x + (c * f - n * r) * s.size

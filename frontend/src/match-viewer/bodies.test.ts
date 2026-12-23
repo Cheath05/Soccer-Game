@@ -88,7 +88,7 @@ function joint(cast: Cast, i: number, j: number): [number, number, number] {
   const man = cast.men[i]
   const [f, s, h] = [0, 1, 2].map((k) => man.bones.at[j * 3 + k] * SIZE)
   const [c, n] = [Math.cos(man.face), Math.sin(man.face)]
-  return [man.x + c * f - n * s, man.y + n * f + c * s, h]
+  return [man.x + c * f - n * s, man.y + n * f + c * s, h + man.up * SIZE]
 }
 
 const gap = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1])

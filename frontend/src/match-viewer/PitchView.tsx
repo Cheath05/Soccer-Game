@@ -10,14 +10,8 @@ import type { Snapshot } from './draw'
 import { findRelease, goalBall, inNetAt, restAt, startGoal } from './goal'
 import type { GoalMoment } from './goal'
 import type { GoalInfo } from './protocol'
+import type { GoalView } from './timeline'
 import type { LiveMatch } from './useLiveMatch'
-
-// What the picture is showing of a goal, for the banner and the scoreboard: the goal whose
-// ball is in the net (the banner's), and the goal on its way that must not be counted yet.
-export interface GoalView {
-  banner: GoalInfo | null
-  unseenT: number | null
-}
 
 interface Props {
   match: LiveMatch
@@ -66,7 +60,7 @@ export default function PitchView({ match, showNames, debug = false, selected, o
       const canvas = canvasRef.current
       const box = boxRef.current
       const state = match.liveRef.current
-      const frames = match.buffer.current
+      const frames = match.tape.frames
       if (canvas && box && state) {
         const boxWidth = box.clientWidth
         const turned = portraitRef.current
@@ -191,7 +185,7 @@ export default function PitchView({ match, showNames, debug = false, selected, o
           // For the browser tests: the goal on screen and how long the picture has been on it.
           canvas.dataset.goal = goal ? `${goal.t}:${goal.u.toFixed(2)}${nearGoal ? ':held' : ''}` : ''
           canvas.dataset.holding = state.holding ? String(state.holding.t) : ''
-          if (k > 60) match.buffer.current = frames.slice(k - 20) // keep a little history
+          if (k > 60) match.tape.forget(frames[k - 20].t) // keep a little history
           backdrop()
           drawFrame(ctx, scale, pad, snap, state.lineup, namesRef.current, selectedRef.current, turned ? PORTRAIT_TURN : 0)
           if (nearGoal) drawNetOverlay(ctx, scale, pad)

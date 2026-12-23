@@ -13,18 +13,20 @@ export class Tape {
   actions: Action[] = []
   /** How many actions have been let go of, so a reader can keep its place. */
   gone = 0
-  /** Goes up when the picture starts again somewhere else. */
+  /** Goes up when the picture starts again somewhere else, and where (null: at the first frame). */
   cut = 0
+  start: number | null = null
 
   add(frames: Snapshot[], actions: Action[]) {
     for (const f of frames) this.frames.push(f)
     for (const a of actions) this.actions.push(a)
   }
 
-  /** Start again from here (a highlight, a jump). */
-  restart(frames: Snapshot[], actions: Action[]) {
+  /** Start again from here (a highlight, a jump), with ``start`` on screen. */
+  restart(frames: Snapshot[], actions: Action[], start: number | null = null) {
     this.gone += this.actions.length
     this.cut++
+    this.start = start
     this.frames = frames
     this.actions = actions
   }

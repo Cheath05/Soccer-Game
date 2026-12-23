@@ -1,28 +1,19 @@
-// Connection to a live match: keeps the latest state and a buffer of engine frames that the
-// pitch view plays back at the match's rate (see PitchView).
+// Connection to a live match: keeps the latest state, and a tape of the engine's frames and of what
+// the players did, which the picture plays back at the match's rate (see show.ts).
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 
 import { toSnapshot } from './draw'
-import type { Snapshot } from './draw'
-import type { DebugSnapshot, LiveState } from './protocol'
-
-// The server's word on what should be on screen: match time ``shown`` at ``wall``
-// (performance.now()), moving on at ``rate`` match seconds per real second unless stopped.
-export interface Sync {
-  shown: number
-  wall: number
-  rate: number
-  moving: boolean
-  holdAt: number | null // the picture stops here (a goal) until the server moves it on
-}
+import type { Action, DebugSnapshot, Kit, LiveState } from './protocol'
+import type { Sync } from './timeline'
+import { Tape } from './track'
 
 export interface LiveMatch {
   live: LiveState | null
   liveRef: MutableRefObject<LiveState | null>
-  buffer: MutableRefObject<Snapshot[]>
+  tape: Tape
   debugBuffer: MutableRefObject<DebugSnapshot[]> // only while the debug overlay is on
   playhead: MutableRefObject<number | null>
   sync: MutableRefObject<Sync | null>
@@ -34,6 +25,10 @@ export interface LiveMatch {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Message = Record<string, any>
+
+// What the sides wear if the server doesn't say (an older one).
+const PLAIN = (shirt: string, keeper: string): Kit => ({ pattern: 'plain', shirt, second: '#ffffff', shorts: '#ffffff', socks: shirt, number: '#ffffff', keeper: { shirt: keeper, number: '#111111' } })
+const KITS: [Kit, Kit] = [PLAIN('#2f6fed', '#c8e645'), PLAIN('#f4731c', '#facc15')]
 
 function fromInit(msg: Message): LiveState {
   return {
@@ -56,6 +51,8 @@ function fromInit(msg: Message): LiveState {
     pendingSubs: msg.pending_subs,
     subsLeft: msg.subs_left,
     lineup: msg.lineup,
+    kits: msg.kits ? [msg.kits.home ?? msg.kits[0], msg.kits.away ?? msg.kits[1]] : KITS,
+    venue: msg.venue ?? { name: null, size: 0.4 },
     formation: msg.formation,
     formations: msg.formations,
     instructions: msg.instructions,
@@ -86,7 +83,7 @@ export function useLiveMatch(fixtureId: string): LiveMatch {
   const queryClient = useQueryClient()
   const wsRef = useRef<WebSocket | null>(null)
   const liveRef = useRef<LiveState | null>(null)
-  const buffer = useRef<Snapshot[]>([])
+  const [tape] = useState(() => new Tape())
   const debugBuffer = useRef<DebugSnapshot[]>([])
   const playhead = useRef<number | null>(null)
   const sync = useRef<Sync | null>(null)
@@ -147,11 +144,11 @@ export function useLiveMatch(fixtureId: string): LiveMatch {
       }
       if (msg.type === 'init') {
         const state = fromInit(msg)
-        buffer.current = (msg.frames as number[][]).map(toSnapshot)
+        const frames = (msg.frames as number[][]).map(toSnapshot)
         debugBuffer.current = []
         sync.current = toSync(msg, clockOffset.current)
-        playhead.current =
-          sync.current?.shown ?? (buffer.current.length ? buffer.current[buffer.current.length - 1].t : null)
+        playhead.current = sync.current?.shown ?? (frames.length ? frames[frames.length - 1].t : null)
+        tape.restart(frames, (msg.actions as Action[] | undefined) ?? [], playhead.current)
         commit(state)
         return
       }
@@ -195,23 +192,26 @@ export function useLiveMatch(fixtureId: string): LiveMatch {
         if (debugBuffer.current.length > 400) debugBuffer.current.splice(0, debugBuffer.current.length - 400)
       }
       const frames = (msg.frames as number[][]).map(toSnapshot)
-      if (frames.length) {
-        const last = buffer.current[buffer.current.length - 1]
+      const actions = (msg.actions as Action[] | undefined) ?? []
+      if (!frames.length) tape.add([], actions)
+      else {
+        const last = tape.frames[tape.frames.length - 1]
         const fresh = last ? frames.filter((f) => f.t > last.t) : frames
         if (msg.highlight || (last && fresh.length && fresh[0].t - last.t > 3)) {
-          buffer.current = fresh // a highlight or a jump: play on from it
-          playhead.current = fresh.length ? fresh[0].t : playhead.current
           const from = fresh.length ? fresh[0].t : Infinity
+          // a highlight or a jump: play on from it
+          tape.restart(fresh, actions.filter((a) => a.t >= from - 1))
+          playhead.current = fresh.length ? from : playhead.current
           debugBuffer.current = debugBuffer.current.filter((d) => d.t >= from)
         } else {
-          buffer.current.push(...fresh)
+          tape.add(fresh, actions)
         }
       }
       commit(next)
     }
     ws.onerror = () => setError('Lost connection to the match.')
     return () => ws.close()
-  }, [fixtureId, queryClient])
+  }, [fixtureId, queryClient, tape])
 
-  return { live, liveRef, buffer, debugBuffer, playhead, sync, error, notice, ended, send }
+  return { live, liveRef, tape, debugBuffer, playhead, sync, error, notice, ended, send }
 }

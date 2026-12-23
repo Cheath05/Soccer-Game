@@ -176,6 +176,8 @@ export interface LiveState {
   pendingSubs: PendingSub[][]
   subsLeft: [number, number]
   lineup: PlayerInfo[]
+  kits: [Kit, Kit]
+  venue: Venue
   formation: string[]
   formations: { key: string; name: string; slots?: { id: string; position: string; x: number; y: number }[] }[]
   instructions: Record<string, string>[]

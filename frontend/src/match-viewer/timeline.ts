@@ -59,6 +59,8 @@ export class Timeline {
     const { frames } = tape
     if (!frames.length) return
     const newest = frames[frames.length - 1].t
+    // the tape has been changed for another: straight to where it starts
+    if (tape.cut !== this.cut) this.pt = tape.start ?? frames[0].t
     let pt = this.pt ?? frames[0].t
     const was = pt
     const first = this.pt === null

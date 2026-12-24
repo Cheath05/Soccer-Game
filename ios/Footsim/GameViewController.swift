@@ -1,3 +1,4 @@
+// The taps (Haptics, at the foot) are adapted from CFB Coach's GameViewController.swift.
 import UIKit
 import WebKit
 
@@ -33,6 +34,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         """
         config.userContentController.addUserScript(
             WKUserScript(source: quiet, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        config.userContentController.add(Haptics(), name: "haptic")
         webView = WKWebView(frame: view.bounds, configuration: config)
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
@@ -207,5 +209,22 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             completionHandler(alert.textFields?.first?.text)
         })
         present(alert, animated: true)
+    }
+}
+
+/// Taps for the big moments of a watched match: a shot, a save, a goal for you or against. The
+/// pages ask for one by name (frontend/src/match-viewer/haptics.ts) unless the player has turned
+/// Vibration off. An object of its own, as the web view holds on to whatever listens to it.
+private final class Haptics: NSObject, WKScriptMessageHandler {
+    func userContentController(_ controller: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        switch message.body as? String {
+        case "light": UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.7)
+        case "medium": UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.8)
+        case "heavy": UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case "warning": UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        default: break  // a newer page's word for something: no tap
+        }
     }
 }

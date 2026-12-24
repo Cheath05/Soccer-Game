@@ -204,7 +204,7 @@ export default function Layout() {
       </AppShell.Main>
       {tabBar && (
         <AppShell.Footer>
-          <TabBar items={tabs} moreActive={opened || more.some((g) => g.items.some((i) => i.active))} onPick={go} onMore={toggle} />
+          <TabBar items={tabs} moreActive={opened || path === '/settings' || more.some((g) => g.items.some((i) => i.active))} onPick={go} onMore={toggle} />
         </AppShell.Footer>
       )}
       {phone && (

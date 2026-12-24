@@ -7,7 +7,7 @@
 import { sideOf, Script, tempo, isKick, type Act, type Call, type Dead, type Flight, type Roles } from './acts'
 import { Party } from './celebrate'
 import { onGrass, sideColors } from './colors'
-import type { PlayerInfo } from './pitch'
+import { PITCH_LENGTH, type PlayerInfo } from './pitch'
 import { goalBall, inNetAt, type GoalMoment } from './goal'
 import { KICK_F, KICK_S, meets, perform } from './perform'
 import type { Kit } from './protocol'
@@ -108,6 +108,9 @@ export class Man {
   /** Where he stands off the ball before a free kick. */
   sx = 0
   sy = 0
+  /** Sent off: real seconds since, and the match time it was. -1: he's playing. */
+  offFor = -1
+  offAt = 0
 
   doing: Doing = Do.free
   since = 0 // seconds he's been doing it
@@ -224,6 +227,8 @@ const spot = new Float64Array(3)
 const other = pose.newPose()
 const m: Motion = { phase: 0, speed: 0, mf: 1, ms: 0, leanF: 0, leanS: 0, beat: 0 }
 
+const TUNNEL_Y = -3.4 // where a man sent off goes out of the picture, half way along the far side
+
 /** A referee's shirt that neither side is wearing. */
 const REFS = ['#17191f', '#f3e14a', '#4fd1c5', '#e35fa0', '#f28c28']
 
@@ -275,8 +280,8 @@ export class Cast implements Roles {
     this.keepers[0] = this.keepers[1] = -1
     for (const p of lineup) {
       const man = this.men[p.index]
-      const keeper = p.position === 'GK' && p.active
-      if (p.active && keeper) this.keepers[p.team] = p.index
+      const keeper = p.position === 'GK'
+      if (keeper && p.active) this.keepers[p.team] = p.index
       if (man.id === p.player_id && man.keeper === keeper && !again) continue
       const kit = kits[p.team]
       man.id = p.player_id
@@ -347,6 +352,8 @@ export class Cast implements Roles {
       const man = men[i]
       track.man(i, s.pt, at)
       const was = man.on
+      if (at[0] > -5) man.offFor = -1
+      else if (was && !s.fresh) this.walkOff(man, s)
       man.on = at[0] > -5
       if (!man.on) continue
       const jump = s.fresh || over || !was || Math.abs(at[0] - man.ex) + Math.abs(at[1] - man.ey) > 3 + 16 * Math.max(0, s.dm)
@@ -372,8 +379,12 @@ export class Cast implements Roles {
     for (let i = 0; i < PLAYERS; i++) {
       const man = men[i]
       if (!man.on) continue
-      const party = this.party.on ? this.party.job(this, man) : NaN
-      this.turn(man, Number.isNaN(party) ? this.job(man, s, flight !== null && flight.to === i) : party, s, k)
+      let want = NaN
+      if (man.offFor >= 0) {
+        this.doing(man, Do.down)
+        want = man.speed > 0.6 ? Math.atan2(man.vy, man.vx) : man.face
+      } else if (this.party.on) want = this.party.job(this, man)
+      this.turn(man, Number.isNaN(want) ? this.job(man, s, flight !== null && flight.to === i) : want, s, k)
       this.live(man, s, k)
     }
     this.moveBall(s)
@@ -382,6 +393,23 @@ export class Cast implements Roles {
     this.ahead.ball(s.goal ? s.pt : Math.max(s.pt, Math.min(s.pt + 0.3 * s.rate, this.ahead.newest)), b3)
     ball.nx = b3[0]
     ball.ny = b3[1]
+  }
+
+  /** A man sent off, whom the engine has taken off at once: he waits for the card, then goes off between
+   * the dugouts. Puts where he is into ``at``. */
+  private walkOff(man: Man, s: Scene) {
+    if (man.offFor < 0) {
+      man.offFor = 0
+      man.offAt = s.pt
+    }
+    man.offFor += s.dt
+    const waits = man.offFor < 2 && s.pt < man.offAt + 9
+    const dx = PITCH_LENGTH / 2 - man.ex
+    const dy = TUNNEL_Y - man.ey
+    const far = Math.hypot(dx, dy)
+    const go = waits ? 0 : Math.min(far, 2.4 * s.dm)
+    at[0] = far - go < 0.3 ? -10 : man.ex + (dx / far) * go
+    at[1] = man.ey + (dy / Math.max(far, 0.1)) * go
   }
 
   /** What has just been seen: the officials act on it, and so do the men it happened to. */

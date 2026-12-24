@@ -277,6 +277,38 @@ describe('the men on the pitch', () => {
     watch(nobody, 9, () => expect(Number.isFinite(nobody.ball.x)).toBe(true))
   })
 
+  it('keeps a man who is sent off on the pitch for the card, then walks him off', () => {
+    const frames = Array.from({ length: 700 }, (_, k): Snapshot => {
+      const players = new Float32Array(44)
+      for (let i = 0; i < 22; i++) players.set(i === 14 && k > 50 ? [-10, 34] : BASE(i), i * 2)
+      return { t: k / 10, ball: [50, 34, 0], owner: -1, players }
+    })
+    const red: Action = { t: 5, k: 'foul', p: 14, o: 7, x: 60, y: 30, card: 'red', penalty: false }
+    const tape = new Tape()
+    tape.add(frames, [red])
+    const cast = new Cast(tape)
+    cast.dress(LINEUP, [KIT('#111188'), KIT('#c01020')])
+    const [x, y] = BASE(14)
+    const at = (seconds: number, rate: number) => {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        const fresh = pt === 4
+        if (!fresh) pt += rate / 60
+        cast.step({ pt, dm: fresh ? 0 : rate / 60, dt: 1 / 60, rate, still: false, held: 0, size: SIZE, fresh, goal: null, holding: false })
+        if (fresh) pt += 1e-6
+      }
+      return cast.men[14]
+    }
+    let pt = 4
+    let man = at(1.6, 2.5) // the card has just come out
+    expect(cast.men[22].prop).toBe('card')
+    expect([man.on, Math.hypot(man.x - x, man.y - y) < 0.5]).toEqual([true, true])
+    man = at(2.5, 6)
+    expect(man.on).toBe(true)
+    expect(Math.hypot(man.x - x, man.y - y)).toBeGreaterThan(5)
+    man = at(2, 18)
+    expect(man.on).toBe(false)
+  })
+
   it('knows which way a side is going with a keeper sent off and nobody in his place', () => {
     // the sides as they are after the change of ends: home on the right
     const frames = Array.from({ length: 40 }, (_, k): Snapshot => {

@@ -33,6 +33,7 @@ export interface Going {
 }
 
 const STEER = 4 // per second: how quickly the picture closes a gap to the server's timeline
+const LEAST = 0.3 // of the match's pace: as slow as it goes while the server catches up with it
 
 export class Timeline {
   /** The match time on screen, or null before there's anything to show. */
@@ -79,8 +80,13 @@ export class Timeline {
       }
       const gap = target - pt
       // Far out (a highlight, or a tab that was hidden): go straight there.
-      if (Math.abs(gap) > Math.max(3, 2 * sync.rate)) pt = target
-      else pt += gap * Math.min(1, dt * STEER)
+      if (gap > Math.max(3, 2 * sync.rate) || gap < -Math.max(8, 2 * sync.rate)) pt = target
+      else {
+        pt += gap * Math.min(1, dt * STEER)
+        // Ahead of the server, which has slowed down or stopped since it last said: never backwards.
+        const least = was + (sync.moving ? dt * sync.rate * LEAST : 0)
+        if (pt < least) pt = sync.holdAt === null ? least : Math.max(was, Math.min(least, sync.holdAt))
+      }
       this.rate += (sync.rate - this.rate) * (first ? 1 : Math.min(1, dt * 5))
     } else {
       // An older server: play on at the match's rate, staying a little behind the newest

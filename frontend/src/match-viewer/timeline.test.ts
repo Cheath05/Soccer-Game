@@ -13,7 +13,7 @@ const LATE = [0, 0.02, 0.06, 0.01, 0.09, 0.04, 0, 0.12, 0.03, 0.07]
 /** Watch a server whose pace is ``rate(real seconds)``: it says where it is 30 times a second, and the
  * page knows when each message was sent, not how the pace has changed since. ``see`` gets each picture's
  * step and how far it is from where the server is. */
-function watch(seconds: number, rate: (t: number) => number, see: (now: number, dm: number, off: number, fresh: boolean) => void, moving = (_: number) => true) {
+function watch(seconds: number, rate: (t: number) => number, see: (now: number, dm: number, off: number, fresh: boolean) => void, moving: (t: number) => boolean = () => true) {
   const tape = new Tape()
   tape.add(Array.from({ length: 20000 }, (_, i) => frame(i / 10)), [])
   const time = new Timeline()

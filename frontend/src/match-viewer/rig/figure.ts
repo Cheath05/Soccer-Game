@@ -3,8 +3,9 @@
 // boots, hair of his own, and whatever he's holding.
 
 import type { Kit } from '../protocol'
-import { M, distance, type Paint } from './kit'
+import { M, distance } from './kit'
 import type { Look } from './look'
+import { lerp } from './pose'
 import type { Raster, Skin } from './raster'
 import { J, JOINTS, type Skeleton } from './skeleton'
 
@@ -314,7 +315,6 @@ export function drawMan(r: Raster, sk: Skeleton, look: Look, suit: Suit, eye: Ey
 }
 const cloth = new Float64Array(9)
 
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 
 /** A length of limb between two joints, from ``p`` to ``q`` of the way along. */
 function limb(r: Raster, a: number, b: number, p: number, q: number, ra: number, rb: number, mat: number, part: number, tip = 0, cut = 1) {
@@ -364,6 +364,3 @@ function drawHair(r: Raster, look: Look, h: number) {
     for (const s of [-0.8, 0.8]) on(r, -0.35, s, 0.15, -0.55, s, -1.05, 0.042, 0.032, M.hair, 22)
   }
 }
-
-/** A man's colours are worked out once (kit.ts ``paintFor``) and kept. */
-export type { Paint }

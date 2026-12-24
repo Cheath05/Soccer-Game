@@ -797,9 +797,9 @@ const RISE_UP: Clip = {
     [B + 2, -0.16, -0.26, -0.3, -0.48],
   ],
 }
-export const GET_UP = 0.85 // seconds
 
-/** Getting up off the ground, ``a`` seconds in: onto his hands and knees, a foot under him, and up. */
+/** Getting up off the ground, ``a`` seconds in: onto his hands and knees, a foot under him, and up by
+ * 0.85. */
 export function rise(p: Pose, a: number, w = 1): Pose {
   play(p, RISE_UP, a, w)
   return p
@@ -933,7 +933,6 @@ const DIVE: Clip = {
     [B + 2, -0.28, 0.16, 0.55, 0.5, -0.02, -0.22, -0.48],
   ],
 }
-export const DIVE_UP = 1.5 // seconds from the ball until he's on his feet
 
 /** A dive to his right, ``a`` seconds from the ball reaching him. ``high`` (metres) is how far off
  * the ground he is then; ``far`` (0-1) how stretched. He lands, and is up again by 1.5. */
@@ -1169,9 +1168,8 @@ const KNEES: Clip = {
     [B + 2, -0.4, 0.05, 0.16, 0.3, -0.38, -0.5],
   ],
 }
-export const KNEES_UP = 2.5 // seconds from dropping to being up again
 
-/** A slide on his knees, his arms spread, ``a`` seconds in. */
+/** A slide on his knees, his arms spread, ``a`` seconds in. He's up again by 2.5. */
 export function kneeSlide(p: Pose, a: number, beat: number): Pose {
   blank(p)
   play(p, KNEES, a)

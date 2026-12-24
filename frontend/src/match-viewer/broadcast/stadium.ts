@@ -5,7 +5,7 @@
 // lines up with the grass.
 
 import { TALL } from '../bodies'
-import { PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
+import { BOARDS_X, BOARDS_Y, PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
 import type { Kit, Venue } from '../protocol'
 import { lightness, mix } from '../rig/kit'
 import { chance } from '../rig/look'
@@ -17,8 +17,7 @@ import type { Light } from './ground'
 
 const FRONT_Y = -9.2 // where the far stand starts, and the two ends (from the goal lines)
 const FRONT_X = 9
-const BOARD_Y = -4.6
-const BOARD_X = 6.6
+const BOARD_Y = -BOARDS_Y
 const BOARD = 6 // a board's length and height (metres)
 const BOARD_HIGH = 0.95
 
@@ -621,7 +620,7 @@ export class Stadium {
       ctx.fillRect(Math.max(0, cam.sx(-1.5, k)), foot, Math.min(cam.w, cam.sx(106.5, k)) - Math.max(0, cam.sx(-1.5, k)), Math.max(1, 0.12 * k))
     }
     for (let end = 0; end < 2; end++) {
-      const x = end ? PITCH_LENGTH + BOARD_X : -BOARD_X
+      const x = end ? PITCH_LENGTH + BOARDS_X : -BOARDS_X
       for (let i = 0; i < 12; i++) {
         const ya = -2 + i * BOARD
         const yb = ya + BOARD

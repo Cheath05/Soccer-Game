@@ -3,6 +3,9 @@
 
 export const PITCH_LENGTH = 105 // metres
 export const PITCH_WIDTH = 68
+/** How far behind the goal line and the touchline the advertising boards stand (metres). */
+export const BOARDS_X = 6.6
+export const BOARDS_Y = 4.6
 
 export interface PlayerInfo {
   index: number

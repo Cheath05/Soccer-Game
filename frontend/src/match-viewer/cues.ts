@@ -2,6 +2,7 @@
 // SAVED over the keeper, the phone's tap for a goal. Pure: show.ts asks as the picture reaches each
 // thing the engine recorded, then draws and plays the answer. The crowd is the home side's.
 
+import { sideOf } from './acts'
 import type { HapticKind } from './haptics'
 import type { Action } from './protocol'
 
@@ -29,7 +30,6 @@ export interface Cue {
 }
 
 type Shot = Action & { k: 'shot' }
-const side = (p: number) => (p < 11 ? 0 : 1)
 
 /** The cue for action ``a``, or null for one nobody would notice. ``shot``: the last shot before it.
  * ``mine``: the side the player manages. */
@@ -48,14 +48,14 @@ export function cueOf(a: Action, shot: Shot | null, mine: number): Cue | null {
     case 'shot':
       say('kick', a.header ? 0.3 : 0.8)
       cue.turf = a.header ? 0 : 6
-      cue.haptic = side(a.p) === mine || a.xg >= 0.15 ? 'light' : null
+      cue.haptic = sideOf(a.p) === mine || a.xg >= 0.15 ? 'light' : null
       return cue
     case 'header':
       say('kick', 0.18)
       return cue
     case 'save': {
       const xg = shot?.xg ?? 0
-      const saver = side(a.p)
+      const saver = sideOf(a.p)
       say('thud', 0.35)
       say(saver === 0 ? 'cheer' : 'ooh', Math.min(0.75, 0.3 + xg * 1.4), 0.1)
       if (a.how !== 'catch' || xg >= 0.08) pop(a.how === 'tip' ? 'TIPPED OVER' : xg >= 0.25 ? 'WHAT A SAVE' : 'SAVED', 'small', saver)
@@ -71,19 +71,19 @@ export function cueOf(a: Action, shot: Shot | null, mine: number): Cue | null {
         return cue
       }
       say('thud', 0.4)
-      say(side(a.p) === 0 ? 'clap' : 'ooh', 0.3, 0.1)
-      pop('BLOCKED', 'small', side(a.p))
+      say(sideOf(a.p) === 0 ? 'clap' : 'ooh', 0.3, 0.1)
+      pop('BLOCKED', 'small', sideOf(a.p))
       cue.haptic = 'light'
       return cue
     case 'duel':
       if (a.outcome === 'beaten') return null
       say('thud', a.slide ? 0.34 : 0.2)
-      if (a.outcome === 'won' && a.slide && side(a.p) === 0) say('clap', 0.25, 0.15)
+      if (a.outcome === 'won' && a.slide && sideOf(a.p) === 0) say('clap', 0.25, 0.15)
       cue.turf = a.slide ? 14 : 4
       return cue
     case 'foul': {
       say('whistle', 1)
-      const off = side(Math.max(0, a.p))
+      const off = sideOf(Math.max(0, a.p))
       if (a.penalty) {
         say(off === 0 ? 'groan' : 'cheer', 0.8, 0.25)
         pop('PENALTY', 'big', 1 - off, { late: 0.25 })
@@ -103,7 +103,7 @@ export function cueOf(a: Action, shot: Shot | null, mine: number): Cue | null {
     }
     case 'offside':
       say('whistle', 0.8)
-      pop('OFFSIDE', 'small', side(Math.max(0, a.p)), { late: 0.15 })
+      pop('OFFSIDE', 'small', sideOf(Math.max(0, a.p)), { late: 0.15 })
       return cue
     case 'goal': {
       const home = a.team === 0
@@ -142,8 +142,8 @@ export function missOf(shot: Shot): Cue {
   const big = shot.xg >= 0.1
   const over = z > 2.44 && Math.abs(y - 34) < 4.6
   return {
-    sounds: [{ sound: side(shot.p) === 0 ? 'ooh' : 'clap', level: Math.min(0.8, 0.25 + shot.xg * 1.8), late: 0 }],
-    pop: big ? { text: over ? 'OVER THE BAR' : 'WIDE', size: 'small', team: side(shot.p), who: -1, card: null, x: shot.x > 52.5 ? 105 : 0, y, late: 0 } : null,
+    sounds: [{ sound: sideOf(shot.p) === 0 ? 'ooh' : 'clap', level: Math.min(0.8, 0.25 + shot.xg * 1.8), late: 0 }],
+    pop: big ? { text: over ? 'OVER THE BAR' : 'WIDE', size: 'small', team: sideOf(shot.p), who: -1, card: null, x: shot.x > 52.5 ? 105 : 0, y, late: 0 } : null,
     shake: 0,
     haptic: null,
     turf: 0,

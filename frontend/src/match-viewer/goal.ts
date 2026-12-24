@@ -9,6 +9,7 @@
 
 import { PITCH_LENGTH, PITCH_WIDTH } from './pitch'
 import type { Snapshot } from './pitch'
+import { clamp } from './rig/pose'
 
 const MID_Y = PITCH_WIDTH / 2
 const GOAL_HALF = 3.66
@@ -27,8 +28,6 @@ export interface GoalMoment {
   dead: [number, number] | null // the dead ball's spot in the frames after the goal
   releaseT: number | null // the first match time at which the engine's ball has left that spot
 }
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 /** Real seconds from the picture reaching the goal until the ball is in the net (the banner
  * comes up then). */

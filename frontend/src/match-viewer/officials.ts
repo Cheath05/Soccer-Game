@@ -3,7 +3,7 @@
 // cards; each assistant stays level with the last defender but one in his half, and flags.
 
 import { REFEREE, type Cast, type Man, type Scene } from './bodies'
-import type { Call } from './acts'
+import { sideOf, type Call } from './acts'
 import { clamp } from './rig/pose'
 
 const at = new Float64Array(2)
@@ -59,7 +59,7 @@ export class Officials {
     const ref = men[REFEREE]
     this.busy = Math.max(0, this.busy - s.dt)
     if (this.card > 0 && (this.card -= s.dt) <= 0) ref.sign(7, 2)
-    const on = cast.right === (ball.man >= 0 ? (ball.man < 11 ? 0 : 1) : cast.right) ? 1 : -1
+    const on = cast.right === (ball.man >= 0 ? sideOf(ball.man) : cast.right) ? 1 : -1
     let tx = ball.x - on * 7
     let ty = ball.y + (ball.y > 36 ? -9 : 8.5)
     if (this.busy > 0) {

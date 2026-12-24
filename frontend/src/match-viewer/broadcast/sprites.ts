@@ -181,13 +181,6 @@ export class Sprites {
     ctx.drawImage(cell.canvas, cell.x0, cell.y0, w, h, dx, dy, (w * k) / dpr, (h * k) / dpr)
   }
 
-  /** The top of his head in the picture, for a name over it: pixels over his feet. */
-  headroom(man: Man, ppm: number, dpr: number): number {
-    const cell = this.cells[man.i]
-    if (!cell.ppm) return 0
-    return ((FEET_Y * cell.ppm - cell.y0) * (ppm / cell.ppm)) / dpr
-  }
-
   /** Paint everyone afresh (the light has changed). */
   reset() {
     for (const c of this.cells) c.ppm = 0

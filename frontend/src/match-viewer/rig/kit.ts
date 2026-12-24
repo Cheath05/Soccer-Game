@@ -98,12 +98,6 @@ function lay(p: Paint, m: number, run: readonly [string, string, string, string]
   }
 }
 
-/** What an outfield player, a keeper or an official wears. */
-export interface Dress {
-  kit: Kit
-  keeper: boolean
-}
-
 /** Every material for a man in ``kit`` who looks like ``look``. */
 export function paintFor(kit: Kit, keeper: boolean, look: Look): Paint {
   const n = MATERIALS * TONES

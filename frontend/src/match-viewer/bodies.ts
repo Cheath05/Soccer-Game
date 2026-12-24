@@ -7,7 +7,7 @@
 import { sideOf, Script, tempo, isKick, type Act, type Call, type Dead, type Flight, type Roles } from './acts'
 import { Party } from './celebrate'
 import { onGrass, sideColors } from './colors'
-import { PITCH_LENGTH, type PlayerInfo } from './pitch'
+import { BOARDS_X, BOARDS_Y, PITCH_LENGTH, type PlayerInfo } from './pitch'
 import { goalBall, inNetAt, type GoalMoment } from './goal'
 import { KICK_F, KICK_S, meets, perform } from './perform'
 import type { Kit } from './protocol'
@@ -29,9 +29,6 @@ export const TALL = 1.2
 const MIX = 0.16 // seconds from one thing to the next
 const TURN = 9 // the fastest a man turns, radians a second
 const CADENCE = 2.6 // the most strides his legs go through in a second
-/** How far behind the goal line and the touchline the advertising boards stand (metres). */
-export const BOARDS_X = 6.5
-export const BOARDS_Y = 4.4
 
 /** What a man's body is doing when no act has hold of it. */
 export const Do = {

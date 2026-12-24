@@ -1,6 +1,7 @@
 // The match as television shows it: the pitch from the side, the men drawn front to back with their
 // shadows, the ball, the goals, and the name of the man on the ball.
 
+import { sideOf } from '../acts'
 import { BallPicture } from '../ball'
 import { MEN, PLAYERS, REFEREE, TALL, type Cast } from '../bodies'
 import { PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
@@ -102,7 +103,7 @@ export class Broadcast {
     const near = clamp((26 - end) / 12, 0, 1) * clamp(1 - Math.abs(ball.y - 34) / 34 + 0.35, 0, 1)
     const star = held && party.u > 0.75 && party.star >= 0 ? cast.men[party.star] : null
     // an attack's last third: the goal is in the picture as well as the ball
-    const side = ball.man >= 0 ? (ball.man < 11 ? 0 : 1) : cast.dead ? cast.dead.team : -1
+    const side = ball.man >= 0 ? sideOf(ball.man) : cast.dead ? cast.dead.team : -1
     if (side >= 0) this.goes = side === cast.right ? 1 : -1
     const left = Math.max(0, this.goes > 0 ? PITCH_LENGTH - ball.x : ball.x)
     const ahead = this.goes * left * 0.36 * smooth((40 - left) / 14)

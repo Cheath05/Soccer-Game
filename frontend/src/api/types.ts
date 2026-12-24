@@ -678,6 +678,7 @@ export interface PlayingStyle {
   instructions: Record<string, string>
   verdict: 'good' | 'fair' | 'poor'
   needs: { name: string; points: number }[] // better or worse than usual for a side this good
+  known: number // 0-1: how well the side knows it, from the manager's coaches
 }
 
 export interface Tactics {

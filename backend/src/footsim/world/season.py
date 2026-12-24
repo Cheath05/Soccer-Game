@@ -88,6 +88,8 @@ from footsim.world.international.windows import FRIENDLY, international_day
 from footsim.world.investment import invest_surplus
 from footsim.world.lifecycle import free_agents_leave, season_turnover
 from footsim.world.loans import end_loans
+from footsim.world.managing.coaches import coaches_day
+from footsim.world.managing.coaches import training as coaches_training
 from footsim.world.managing.jobs import college_standing, manager_day, season_review
 from footsim.world.managing.profile import growth_factors as coached_growth
 from footsim.world.market import run_market
@@ -350,6 +352,7 @@ def after_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> li
     messages += draft_day(conn, world, meta, day)
     messages += end_loans(conn, meta, day)
     messages += manager_day(conn, world, meta, day)  # his own career, after the boards' month
+    messages += coaches_day(conn, world, meta, day)  # paid after he is
     messages += run_market(conn, world, meta, day,
                            season_calendar(world, meta, meta.season_id).season_end)
     return messages
@@ -776,6 +779,10 @@ def develop_players(conn: Connection, world: World, meta: CareerMeta, day: date,
     # So does the user's skill as a coach, for his own club's (world/managing).
     for pid, factor in coached_growth(conn, world, meta).items():
         factors[pid] = factors.get(pid, 1.0) * factor
+    coached = coaches_training(conn, world, meta, ids, groups)
+    growth = np.array([factors.get(i, 1.0) for i in ids], dtype=float) if factors else None
+    if coached is not None:
+        growth = coached.factor if growth is None else growth * coached.factor
     inp = DevelopmentInput(
         attrs=matrix,
         ages=ages,
@@ -783,8 +790,8 @@ def develop_players(conn: Connection, world: World, meta: CareerMeta, day: date,
         groups=groups,
         minutes=minutes,
         bench_minutes=np.array([r.bench_minutes for r in rows], dtype=float),
-        growth_factor=(np.array([factors.get(i, 1.0) for i in ids], dtype=float)
-                       if factors else None),
+        growth_factor=growth,
+        focus=coached.focus if coached is not None else None,
     )
     new, progress, moves = apply_month(rules, world.model, inp, traits, progress,
                                        derive_rng(meta.seed, "development", day.isoformat()))

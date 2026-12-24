@@ -1,6 +1,7 @@
 import { Badge, Card, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core'
 
 import { useManager } from '../api/manager'
+import Coaches from '../components/manager/Coaches'
 import JobMarket from '../components/manager/JobMarket'
 import Offers from '../components/manager/Offers'
 import Record from '../components/manager/Record'
@@ -45,12 +46,13 @@ export default function ManagerPage() {
         <SimpleGrid cols={3} spacing="sm">
           <Figure label="Reputation" value={`${me.reputation}`} note={me.club ? `Club: ${me.club.reputation}` : 'Out of 99'} />
           <Figure label="Salary a year" value={money(pay)} note={me.contract_until ? `Until summer ${me.contract_until}` : 'From your country'} />
-          <Figure label="Savings" value={money(me.savings_eur)} note="Pays for courses" />
+          <Figure label="Savings" value={money(me.savings_eur)} note="Pays for courses and coaches" />
         </SimpleGrid>
       </Card>
       <Tabs value={tab} onChange={(v) => setTab(v ?? 'skills')} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="skills">Coaching skills</Tabs.Tab>
+          <Tabs.Tab value="coaches">Coaches</Tabs.Tab>
           <Tabs.Tab value="jobs" rightSection={reach > 0 ? <Badge size="sm" variant="light">{reach}</Badge> : undefined}>
             Job market
           </Tabs.Tab>
@@ -58,6 +60,9 @@ export default function ManagerPage() {
         </Tabs.List>
         <Tabs.Panel value="skills">
           <Skills me={me} />
+        </Tabs.Panel>
+        <Tabs.Panel value="coaches">
+          <Coaches />
         </Tabs.Panel>
         <Tabs.Panel value="jobs">
           <JobMarket me={me} />

@@ -48,6 +48,11 @@ export default function StylePicker({ styles, current, onPick }: { styles: Playi
               {style.about}
               {on && style.risk && ` ${style.risk}`}
             </Text>
+            {style.known > 0 && (
+              <Text size="xs" mt={2} c="var(--fs-accent-text)">
+                Your side knows it {Math.round(100 * style.known)}%
+              </Text>
+            )}
             {because(style) && (
               <Text size="xs" mt={2}>
                 {because(style)}

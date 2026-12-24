@@ -105,3 +105,53 @@ export function useSign() {
     onSuccess: () => client.invalidateQueries(),
   })
 }
+
+// The coaches he hires (world/managing/coaches.py).
+
+export interface Coach {
+  id: string
+  name: string
+  nation: string | null
+  tier: number // from 1
+  tier_name: string
+  style: string
+  style_name: string
+  second: string | null
+  second_name: string | null
+  pay_eur: number // a year
+  fee_eur: number // to sign him, or to let him go once he's hired
+  limit: number // 0-1: how well a side can learn his style from him
+  second_limit: number
+  growth: number
+  reputation: number // what the manager's must be
+  would_come: boolean
+}
+
+export interface Coaches {
+  hired: Coach[]
+  places: number
+  market: Coach[]
+  known: { style: string; name: string; known: number; limit: number; weeks: number | null }[]
+  tiers: string[]
+  savings_eur: number
+  pay_eur: number
+  income_eur: number
+}
+
+const COACHES = [...KEY, 'coaches']
+
+export const useCoaches = () => useQuery({ queryKey: COACHES, queryFn: () => api.get<Coaches>('/manager/coaches') })
+
+function useStaffChange(change: (id: string) => Promise<Coaches>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: change,
+    onSuccess: (data) => {
+      client.setQueryData(COACHES, data)
+      return client.invalidateQueries({ queryKey: KEY, exact: true }) // his savings
+    },
+  })
+}
+
+export const useHireCoach = () => useStaffChange((id) => api.post<Coaches>('/manager/coaches', { coach_id: id }))
+export const useLetCoachGo = () => useStaffChange((id) => api.delete<Coaches>(`/manager/coaches/${id}`))

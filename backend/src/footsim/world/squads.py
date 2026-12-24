@@ -12,6 +12,7 @@ from footsim.importers.generate import age_on
 from footsim.match.teams import SquadPlayer, TeamSheet
 from footsim.persistence.schema import club, player_attr, player_position, tactic
 from footsim.world.context import World, default_instructions
+from footsim.world.managing.drills import drills_of
 
 # In a fixed order: who's picked when ratings tie, and so every match, mustn't depend on how
 # SQLite happens to walk the playing view (player-id order is what the squads came in before it).
@@ -121,7 +122,9 @@ def team_sheet(conn: Connection, world: World, club_id: int, day: date) -> TeamS
         roles = json.loads(row.roles)
         lineup = {k: int(v) for k, v in json.loads(row.lineup).items()} if row.lineup else None
         instructions.update(json.loads(row.instructions))
-    return world.picker.pick(
+    sheet = world.picker.pick(
         club_id, club_name(conn, club_id), squad, world.defs.formations[formation_key],
         roles=roles, fixed=lineup, instructions=instructions,
     )
+    sheet.drills = drills_of(conn, club_id)
+    return sheet

@@ -65,6 +65,21 @@ def _points(need: NeedDef, sheet: TeamSheet, overall: float) -> float:
     return float(np.mean(gaps)) if gaps else 0.0
 
 
+def drilled(defs: GameDefinitions, sheet: TeamSheet, instructions: Mapping[str, str]) -> float:
+    """How well a side knows the way it's playing (0-1): the style it has been drilled in that's
+    nearest to ``instructions``, less the further they are from it (rules/coaches.yaml close)."""
+    best = 0.0
+    for key, known in sheet.drills.items():
+        style = defs.styles.get(key)
+        if style is None:
+            continue
+        changed = sum(instructions.get(k, defs.instructions[k].default) != v
+                      for k, v in style.instructions.items())
+        close = (1.0, *defs.coaches.match.close)
+        best = max(best, known * close[min(changed, len(close) - 1)])
+    return best
+
+
 def playing_style(defs: GameDefinitions, instructions: Mapping[str, str]) -> str | None:
     """The style these instructions are, if they're one."""
     now = {key: instructions.get(key, d.default) for key, d in defs.instructions.items()}

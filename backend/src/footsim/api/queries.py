@@ -1640,13 +1640,14 @@ def tactics(conn: Connection, world: World, meta: CareerMeta | None = None,
         instruction_options=[InstructionOut(key=d.key, label=d.label, options=d.options,
                                             default=d.default)
                              for d in defs.instructions.values()],
-        styles=[_style(defs.styles[fit.key], fit) for fit in style_fits(defs, world.model, sheet)],
+        styles=[_style(defs.styles[fit.key], fit, sheet.drills.get(fit.key, 0.0))
+                for fit in style_fits(defs, world.model, sheet)],
         style=playing_style(defs, sheet.instructions),
     )
 
 
-def _style(style: StyleDef, fit: StyleFit) -> StyleOut:
+def _style(style: StyleDef, fit: StyleFit, known: float) -> StyleOut:
     return StyleOut(key=style.key, name=style.name, about=style.about, risk=style.risk,
                     instructions=dict(style.instructions), verdict=fit.verdict,
                     needs=[StyleNeedOut(name=n.name, points=round(n.points, 1))
-                           for n in fit.needs])
+                           for n in fit.needs], known=round(known, 3))

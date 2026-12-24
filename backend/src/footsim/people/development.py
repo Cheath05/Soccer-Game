@@ -56,6 +56,8 @@ class DevelopmentInput:
     bench_minutes: FloatArray | None = None
     # A per-player factor on growth (the program builder's training facilities, W9d); None: 1.
     growth_factor: FloatArray | None = None
+    # (players, attributes): x how often a point a player gains goes there (his coaches); None: 1.
+    focus: FloatArray | None = None
 
     @property
     def growth_minutes(self) -> FloatArray:
@@ -189,7 +191,8 @@ def apply_month(rules: DevelopmentDef, model: RatingModel, inp: DevelopmentInput
             every[_GOALKEEPING] = False
         specific = rules.specific_share * change[i]
         if specific > 0:  # a few attributes his position values pick up a point
-            pick = w / w.sum()
+            pick = w if inp.focus is None else w * inp.focus[i]
+            pick = pick / pick.sum()
             per_point = float((w * pick).sum())
         else:  # physical attributes go first
             pick = decline_pick * every

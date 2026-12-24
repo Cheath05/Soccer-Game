@@ -1,0 +1,34 @@
+# Coaches the manager hires for himself (world/managing/coaches.py): specialists in a way of playing
+# (match/styles.yaml), each with a second one he knows less well. He pays them out of his own savings,
+# so they go with him from job to job. Money is in EUR a year.
+#
+# What a coach does:
+# - drills his side in his two styles: how well it knows each (0 to 1) climbs to a limit his tier sets,
+#   and falls back slowly without him;
+# - trains the players his own style leans on, who grow a little faster and more at what it asks for.
+staff: 2                  # how many he can have at once
+tiers:                    # from the first up. known: how well a side can learn his own style from him, and
+                          # his second; weeks: from nothing to that; growth: how much faster the players
+                          # his style leans on grow; reputation: what the manager's must be for him to come
+  - {name: Local,       pay: 12_000,    known: [0.35, 0.15], weeks: 7,  growth: 0.01, reputation: 1}
+  - {name: Established, pay: 60_000,    known: [0.55, 0.30], weeks: 8,  growth: 0.02, reputation: 32}
+  - {name: Elite,       pay: 350_000,   known: [0.80, 0.45], weeks: 9,  growth: 0.03, reputation: 55}
+  - {name: World-class, pay: 1_500_000, known: [1.0, 0.65],  weeks: 10, growth: 0.05, reputation: 72}
+pay_range: [0.85, 1.25]   # x his tier's pay: coaches differ
+signing: 0.25             # of a year's pay, when he signs...
+leaving: 0.0833           # ...and when he's let go (a month)
+forgets: 0.02             # what a side loses of a style a week, above what its coaches can teach
+market:                   # who's looking for work: a new list on the first of each month
+  size: 12
+  tiers: [0.4, 0.35, 0.25]  # how many are of the best tier that would come, the one below, and the one
+                          # above it (to aim for)
+  second: 0.85            # how many have a second style
+focus: 3.0                # x how often a point a player gains is in one of the ratings the style asks for
+# On the pitch: a side playing a style it knows thinks quicker, because everybody knows where the others
+# will be. Knowing it perfectly is worth this many points on these ratings, for as long as it plays that
+# way. With some of its six instructions changed it knows it less: `close` is the share left with one
+# changed, two, and more.
+match:
+  points: 8.0
+  ratings: [decisions, anticipation, composure, concentration, off_ball, teamwork]
+  close: [0.7, 0.35, 0.0]

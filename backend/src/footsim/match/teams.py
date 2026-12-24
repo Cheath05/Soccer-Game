@@ -82,6 +82,7 @@ class TeamSheet:
     starters: list[SheetPlayer]
     bench: list[SheetPlayer]
     instructions: dict[str, str] = field(default_factory=dict)
+    drills: dict[str, float] = field(default_factory=dict)  # how well they know each style, 0-1
 
     def instruction(self, key: str, default: str = "normal") -> str:
         return self.instructions.get(key, default)

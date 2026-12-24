@@ -2,9 +2,9 @@
 
 Everything is one JSON value in game_meta (``manager``), made the first time it's needed, so a
 save from before it needs no migration: he starts at his club's reputation, on the pay it would
-offer, with every skill at 1. Nothing about him reaches a match: his skills speed his players'
-growth, bring better youngsters and recruits, lower what players ask and sharpen what he sees of
-their potential.
+offer, with every skill at 1. Nothing about him reaches a match (what his coaches teach does:
+coaches.py): his skills speed his players' growth, bring better youngsters and recruits, lower what
+players ask and sharpen what he sees of their potential.
 """
 
 from dataclasses import asdict, dataclass, field
@@ -205,10 +205,10 @@ def growth_factors(conn: Connection, world: World, meta: CareerMeta) -> dict[int
     if meta.user_club_id is None or not levels:
         return {}
     factor = 1 + levels * world.defs.manager.skills.training.growth
-    return dict.fromkeys(_players(conn, meta.user_club_id), factor)
+    return dict.fromkeys(own_players(conn, meta.user_club_id), factor)
 
 
-def _players(conn: Connection, club_id: int) -> list[int]:
+def own_players(conn: Connection, club_id: int) -> list[int]:
     return [int(r.person_id) for r in conn.execute(text(
         "SELECT DISTINCT person_id FROM contract WHERE club_id = :c AND is_active = 1 "
         "AND kind != 'loan' ORDER BY person_id"), {"c": club_id})]
@@ -219,7 +219,7 @@ def position_factors(conn: Connection, world: World, meta: CareerMeta) -> dict[i
     levels = above_first(conn, meta, "training")
     if meta.user_club_id is None or not levels:
         return {}
-    return dict.fromkeys(_players(conn, meta.user_club_id),
+    return dict.fromkeys(own_players(conn, meta.user_club_id),
                          1 + levels * world.defs.manager.skills.training.positions)
 
 

@@ -852,6 +852,7 @@ class StyleOut(BaseModel):
     instructions: dict[str, str]
     verdict: str  # good, fair or poor
     needs: list[StyleNeedOut]
+    known: float = 0.0  # 0-1: how well the side knows it, from the manager's coaches
 
 
 class TacticsOut(BaseModel):

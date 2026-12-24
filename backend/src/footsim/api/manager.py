@@ -14,6 +14,7 @@ from footsim.api.schemas import ClubRef
 from footsim.api.session import CareerSession
 from footsim.world.college.common import is_college_club
 from footsim.world.context import World, get_world
+from footsim.world.managing import coaches as staff
 from footsim.world.managing import jobs
 from footsim.world.managing import profile as pf
 from footsim.world.meta import CareerMeta, read_meta
@@ -98,6 +99,50 @@ class ManagerOut(BaseModel):
     rises: list[int]  # the percentages he may ask for on an offer
     spells: list[SpellOut]  # the latest first
     ledger: list[MoneyOut]  # the latest first
+
+
+class CoachOut(BaseModel):
+    id: str
+    name: str
+    nation: str | None
+    tier: int  # from 1
+    tier_name: str
+    style: str
+    style_name: str
+    second: str | None
+    second_name: str | None
+    pay_eur: int  # a year
+    fee_eur: int  # to sign him, or to let him go once he's yours
+    limit: float  # 0-1: how well a side can learn his style from him...
+    second_limit: float  # ...and his second
+    growth: float  # how much faster the players his style leans on grow (0.02: 2%)
+    reputation: int  # what yours must be for him to come
+    would_come: bool
+
+
+class KnownOut(BaseModel):
+    """How well the side knows a style."""
+
+    style: str
+    name: str
+    known: float  # 0-1
+    limit: float  # how far his coaches can take it
+    weeks: int | None  # until it's there (None: it is, or it's fading)
+
+
+class CoachesOut(BaseModel):
+    hired: list[CoachOut]
+    places: int
+    market: list[CoachOut]
+    known: list[KnownOut]  # the best known first
+    tiers: list[str]
+    savings_eur: int
+    pay_eur: int  # a year, for all of them
+    income_eur: int  # what he earns himself
+
+
+class HireIn(BaseModel):
+    coach_id: str
 
 
 class ApplyIn(BaseModel):
@@ -289,3 +334,56 @@ def sign(club_id: int, session: Session) -> ManagerOut:
 def decline(club_id: int, session: Session) -> ManagerOut:
     _change(session, lambda c, w, m: jobs.decline(c, w, m, club_id, m.current_date))
     return manager(session)
+
+
+def _coach(world: World, coach: staff.Coach, fee: int, reputation: float) -> CoachOut:
+    tier, styles = world.defs.coaches.tiers[coach.tier], world.defs.styles
+    return CoachOut(
+        id=coach.id, name=coach.name, nation=coach.nation, tier=coach.tier + 1,
+        tier_name=tier.name, style=coach.style, style_name=styles[coach.style].name,
+        second=coach.second, second_name=styles[coach.second].name if coach.second else None,
+        pay_eur=coach.pay, fee_eur=fee, limit=tier.known[0], second_limit=tier.known[1],
+        growth=tier.growth, reputation=round(tier.reputation),
+        would_come=reputation >= tier.reputation)
+
+
+@router.get("/coaches")
+def coaches(session: Session) -> CoachesOut:
+    world = get_world()
+    with session.read() as conn:
+        meta = read_meta(conn)
+        p = pf.load(conn, world, meta)
+        if p is None:
+            raise HTTPException(404, "watching only: you have no team to coach")
+        has = staff.load(conn)
+        known = has.known if has.team == staff.side_of(meta) else {}
+        limits = staff.limits(world, has.hired)
+        rows = []
+        for style in sorted(set(known) | set(limits), key=lambda s: (-known.get(s, 0.0),
+                                                                     -limits.get(s, 0.0), s)):
+            now = known.get(style, 0.0)
+            days = staff.days_to_learn(world, now, has.hired, style)
+            rows.append(KnownOut(style=style, name=world.defs.styles[style].name,
+                                 known=round(now, 3), limit=limits.get(style, 0.0),
+                                 weeks=max(1, round(days / 7)) if days else None))
+        return CoachesOut(
+            hired=[_coach(world, c, staff.leaving_fee(world, c), p.reputation) for c in has.hired],
+            places=world.defs.coaches.staff,
+            market=[_coach(world, c, staff.signing_fee(world, c), p.reputation)
+                    for c in staff.market(conn, world, meta, p.reputation)],
+            known=rows, tiers=[t.name for t in world.defs.coaches.tiers],
+            savings_eur=p.savings, pay_eur=sum(c.pay for c in has.hired),
+            income_eur=(p.salary if meta.user_club_id is not None else 0)
+            + pf.nation_pay(conn, world, meta, p.reputation))
+
+
+@router.post("/coaches")
+def hire_coach(body: HireIn, session: Session) -> CoachesOut:
+    _change(session, lambda c, w, m: staff.hire(c, w, m, body.coach_id, m.current_date))
+    return coaches(session)
+
+
+@router.delete("/coaches/{coach_id}")
+def let_coach_go(coach_id: str, session: Session) -> CoachesOut:
+    _change(session, lambda c, w, m: staff.let_go(c, w, m, coach_id, m.current_date))
+    return coaches(session)

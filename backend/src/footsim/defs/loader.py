@@ -16,6 +16,7 @@ from footsim.core.paths import config_dir
 from footsim.defs.attack import AttackDef
 from footsim.defs.calendar import SeasonCalendarDef
 from footsim.defs.choosing import ChoosingDef
+from footsim.defs.coaches import CoachesDef
 from footsim.defs.college import CollegeDef, ProgramsFile
 from footsim.defs.competitions import LeagueDef
 from footsim.defs.cups import CupDef
@@ -122,6 +123,7 @@ class GameDefinitions:
     season_before: SeasonBeforeFile  # how the season before the career really finished
     college: CollegeDef  # US college soccer: the NCAA season and its programs (W9a)
     mls: MlsRulesDef  # MLS's roster rules (world/mls.py)
+    coaches: CoachesDef  # the coaches he can hire (world/managing/coaches.py)
     manager: ManagerCareerDef  # the user's own career: pay, skills, jobs (world/managing)
     international: InternationalDef  # national teams (W8, world/international)
 
@@ -258,6 +260,7 @@ def load_definitions(root: Path | None = None) -> GameDefinitions:
         college=load_college(root),
         international=load_international(root),
         mls=_parse(MlsRulesDef, root / "rules" / "mls.yaml"),
+        coaches=_parse(CoachesDef, root / "rules" / "coaches.yaml"),
         manager=_parse(ManagerCareerDef, root / "rules" / "manager.yaml"),
     )
     _cross_validate(defs)

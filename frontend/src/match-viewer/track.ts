@@ -6,6 +6,7 @@ import type { Snapshot } from './pitch'
 import type { Action } from './protocol'
 
 const TICK = 0.1 // the engine's step (match seconds): the ball reaches a man in the step after the action
+const FASTEST = 40 // metres a second: no ball is kicked harder than this
 
 /** The frames and actions to hand, oldest first. */
 export class Tape {
@@ -117,8 +118,8 @@ export class Track {
     let x1 = b.ball[0]
     let y1 = b.ball[1]
     let z1 = b.ball[2]
+    const list = this.tape.actions
     if (b.t - a.t > TICK * 1.1) {
-      const list = this.tape.actions
       for (let i = this.since(a.t - TICK); i < list.length && list[i].t < b.t; i++) {
         const act = list[i]
         if (!onBall(act)) continue
@@ -135,8 +136,27 @@ export class Track {
           z1 = height(act)
         }
       }
+    } else {
+      // A save is made between two of the engine's steps, and the second has the ball on its way off
+      // his gloves: it goes up to them first.
+      for (let i = this.since(a.t - TICK * 1.6); i < list.length && list[i].t < b.t; i++) {
+        const act = list[i]
+        if (act.k !== 'save') continue
+        const when = contact(act)
+        if (Math.abs(when - a.t) < TICK / 2) {
+          x0 = act.x
+          y0 = act.y
+          z0 = act.z
+        } else if (Math.abs(when - b.t) < TICK / 2) {
+          x1 = act.x
+          y1 = act.y
+          z1 = act.z
+        }
+      }
     }
-    const s = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 1
+    let s = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 1
+    // carried to where play starts again: it's put down there, and doesn't slide across the pitch
+    if (s < 1 && Math.hypot(x1 - x0, y1 - y0) > 1.5 + FASTEST * (t1 - t0)) s = 0
     out[0] = x0 + (x1 - x0) * s
     out[1] = y0 + (y1 - y0) * s
     out[2] = z0 + (z1 - z0) * s

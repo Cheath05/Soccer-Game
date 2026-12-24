@@ -27,6 +27,14 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.225"
+  date: "2026-12-24"
+  title: The ball goes where it should
+  changes:
+    - "Goals go in under the bar. The ball used to rise toward the hands of the keeper it had beaten, over the goal, and then drop into the net."
+    - "Shots, penalties and free kicks leave from the ball. It no longer trails behind a man in full stride, or jumps to his foot as he shoots."
+    - "Headers and saves meet the ball at its real height, a blocked shot reaches the man who blocks it, and a ball put down for a restart no longer slides across the pitch."
+
 - version: "1.223"
   date: "2026-12-24"
   title: Your own career, and menus made for it

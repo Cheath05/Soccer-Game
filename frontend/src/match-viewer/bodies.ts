@@ -28,6 +28,7 @@ export const TALL = 1.2
 
 const MIX = 0.16 // seconds from one thing to the next
 const TURN = 9 // the fastest a man turns, radians a second
+const FRONT = 1.15 // how far round to the side of him the ball gets at his feet (radians)
 const CADENCE = 2.6 // the most strides his legs go through in a second
 
 /** What a man's body is doing when no act has hold of it. */
@@ -105,6 +106,8 @@ export class Man {
   /** Where he stands off the ball before a free kick. */
   sx = 0
   sy = 0
+  /** How much of that is left as he runs up: 0 at the kick. */
+  back = 1
   /** Sent off: real seconds since, and the match time it was. -1: he's playing. */
   offFor = -1
   offAt = 0
@@ -207,6 +210,8 @@ export class Ball {
   dy = 0
   dz = 0
   t0 = 0
+  round = 0 // how far round from the way he faces it is at a man's feet (radians)
+  straight = false // a header at goal: from his head to where it's going, and not up and over
   over = 0 // match seconds it takes to wear off in the air; 0: quickly, by the clock on the wall
   /** Out of play and still going: the engine has it lying where it went out. */
   loose = false
@@ -215,6 +220,9 @@ export class Ball {
   readonly lv = new Float64Array(3)
   lx = 0
   ly = 0
+  /** Where the engine had it in the last picture. */
+  ex = 52.5
+  ey = 34
 }
 
 const at = new Float64Array(2)
@@ -611,6 +619,8 @@ export class Cast implements Roles {
         act.face = null
     }
     act.ox = act.oy = 0
+    act.hx = rx
+    act.hy = ry
     if (act.reach <= 0 && !act.own) return
     // the part of him that meets the ball, from his feet, turned the way he faces
     const height = act.z
@@ -630,6 +640,8 @@ export class Cast implements Roles {
     }
     act.ox = ox
     act.oy = oy
+    act.hx = rx + ox
+    act.hy = ry + oy
   }
 
   /** Put him on the pitch: where the engine has him, moved a step for the ball if need be. */
@@ -668,15 +680,20 @@ export class Cast implements Roles {
       const lead = run / 3.6 + 0.35
       const q = act ? clamp(-act.a / lead, 0, 1) : 1
       if (q < 1) {
-        const g = 1 - (1 - q) * (1 - q)
-        ox += man.sx * g
-        oy += man.sy * g
+        man.back = 1 - (1 - q) * (1 - q)
+        ox += man.sx * man.back
+        oy += man.sy * man.back
         sx = sy = NaN
       } else {
+        man.back = 1
         ox += man.sx
         oy += man.sy
       }
     } else if (man.sx || man.sy) {
+      // he has run up to it: he doesn't go back to where he started from
+      man.sx *= man.back
+      man.sy *= man.back
+      man.back = 1
       ox += man.sx
       oy += man.sy
     }
@@ -1074,6 +1091,10 @@ export class Cast implements Roles {
           side += (KICK_S * act.side - side) * q
           way += wrap(man.face - way) * q
         }
+        // however sharply he turns, it's never behind him
+        const round = clamp(wrap(way - man.face), -FRONT, FRONT)
+        ball.round = s.fresh || this.lastContact !== 1e6 + has ? round : ball.round + (round - ball.round) * (1 - Math.exp(-s.dt * 14))
+        way = man.face + ball.round
         tx = man.x + (Math.cos(way) * f - Math.sin(way) * side) * s.size
         ty = man.y + (Math.sin(way) * f + Math.cos(way) * side) * s.size
         tz = 0
@@ -1081,9 +1102,11 @@ export class Cast implements Roles {
     }
     // how it was last met or kicked: from there it goes on along the engine's path
     const last = this.lastMet(s.pt)
+    const ex = b3[0]
+    const ey = b3[1]
     const key = has >= 0 ? 1e6 + has : last ? Math.round(last.t * 10) : 0
     const moved = Math.hypot(tx - px, ty - py)
-    const jumped = moved > 4 + 45 * Math.max(0, s.dm)
+    const jumped = moved > 1.5 + 45 * Math.max(0, s.dm)
     if (jumped) ball.hop = moved
     if (s.fresh || (jumped && has < 0)) {
       ball.dx = ball.dy = ball.dz = 0
@@ -1092,24 +1115,21 @@ export class Cast implements Roles {
     } else if (key !== this.lastContact) {
       this.lastContact = key
       if (has >= 0) {
-        ball.dx = clamp(px - tx, -3, 3)
-        ball.dy = clamp(py - ty, -3, 3)
+        // it comes to him as it was going, not after him from where it was in the last picture
+        ball.dx = clamp(px + ex - ball.ex - tx, -3, 3)
+        ball.dy = clamp(py + ey - ball.ey - ty, -3, 3)
         ball.dz = pz - tz
         ball.over = 0
       } else if (last) {
         // it leaves the place he met it, which may be a step from where the engine has it
-        const man = men[last.p]
-        meets(last, spot)
-        const c = Math.cos(man.face)
-        const n = Math.sin(man.face)
-        const kicked = isKick(last)
-        ball.dx = clamp(man.x + (c * spot[0] - n * spot[1]) * s.size - last.x, -2, 2)
-        ball.dy = clamp(man.y + (n * spot[0] + c * spot[1]) * s.size - last.y, -2, 2)
-        const high = (spot[2] * s.size) / TALL
-        ball.dz = last.kind === 'throw' || last.kind === 'bowl' || last.kind === 'header' ? high : kicked ? last.z : 0
+        this.offPath(last, s, spot)
+        ball.dx = spot[0]
+        ball.dy = spot[1]
+        ball.dz = spot[2]
         const f = script.sent(last.t + 0.05)
         const time = f && f.until < Infinity && f.t >= last.t - 0.15 ? f.until - last.t : 0.9
         ball.t0 = last.t
+        ball.straight = f !== null && f.shot && last.kind === 'header'
         ball.over = clamp(time * (ball.dz > 0.5 ? 0.9 : 0.55), 0.15, 1.2)
       }
     }
@@ -1119,7 +1139,7 @@ export class Cast implements Roles {
       const xy = 1 - smooth(w)
       tx += ball.dx * xy
       ty += ball.dy * xy
-      tz += ball.dz * (1 - w * w)
+      tz += ball.dz * (ball.straight ? 1 - w : 1 - w * w)
     } else {
       w = Math.exp(-s.dt * 13)
       ball.dx *= w
@@ -1130,15 +1150,16 @@ export class Cast implements Roles {
       tz += ball.dz
     }
     if (has < 0) {
-      // up to a man's head for a header: the engine has it down by then
+      // to the next man's head, his hands or his boot, which may not be quite where the engine has it
       const next = this.nextMet(s.pt)
-      if (next && next.known && (next.kind === 'header' || next.kind === 'dive' || next.kind === 'gather' || next.kind === 'tip')) {
-        const lead = 0.75
-        const q = smooth((s.pt - next.t + lead) / lead)
+      if (next && next.known && !next.own) {
+        const lead = Math.min(0.75, last ? next.t - last.t : 0.75)
+        const q = lead > 0 ? smooth((s.pt - next.t + lead) / lead) : 1
         if (q > 0) {
-          meets(next, spot)
-          track.ball(next.t - 0.02, c3)
-          tz += ((spot[2] * s.size) / TALL - c3[2]) * q
+          this.offPath(next, s, spot)
+          tx += spot[0] * q
+          ty += spot[1] * q
+          tz += spot[2] * q
           if (tz < 0) tz = 0
         }
       }
@@ -1152,6 +1173,29 @@ export class Cast implements Roles {
     ball.x = tx
     ball.y = ty
     ball.z = Math.max(0, tz)
+    ball.ex = ex
+    ball.ey = ey
+  }
+
+  /** How far the part of him that meets the ball in ``act`` is from where the engine has the ball then
+   * (x, y and height), into ``out``. */
+  private offPath(act: Act, s: Scene, out: Float64Array) {
+    const man = this.men[act.p]
+    const height = act.z
+    if (act.kind === 'control' || act.kind === 'gather') act.z = Math.max(0.11, (height * TALL) / s.size)
+    meets(act, out)
+    act.z = height
+    this.track.ball(act.t, c3)
+    const yet = act.t > s.pt // he's still on his way to it
+    const face = yet ? (act.face ?? man.face) : man.face
+    const c = Math.cos(face)
+    const n = Math.sin(face)
+    const x = (yet ? act.hx : man.x) + (c * out[0] - n * out[1]) * s.size - c3[0]
+    const y = (yet ? act.hy : man.y) + (n * out[0] + c * out[1]) * s.size - c3[1]
+    out[0] = clamp(x, -2, 2)
+    out[1] = clamp(y, -2, 2)
+    // off the ground: a ball at his feet lies on it
+    out[2] = isKick(act) && act.kind !== 'throw' && act.kind !== 'bowl' && act.kind !== 'roll' ? act.z : (out[2] * s.size) / TALL - c3[2]
   }
 
   /** Put the ball straight at (``x``, ``y``, ``z``). */
@@ -1166,6 +1210,8 @@ export class Cast implements Roles {
     ball.y = y
     ball.z = Math.max(0, z)
     ball.dx = ball.dy = ball.dz = 0
+    ball.ex = x
+    ball.ey = y
     this.lastContact = -2
   }
 
@@ -1179,12 +1225,13 @@ export class Cast implements Roles {
     }
     const { lp, lv } = ball
     if (ball.lt !== d.t) {
+      const last = this.lastMet(d.t + 0.15)
+      if (last && last.t > s.pt && !s.fresh) return false // it's on its way to the man it goes out off
       ball.lt = d.t
       ball.loose = false
       if (s.fresh || s.pt > d.t + 1.2) return false
       track.ball(d.t, b3)
       track.ball(d.t - 0.1, c3)
-      const last = this.lastMet(d.t + 0.15)
       let vx = (b3[0] - c3[0]) / 0.1
       let vy = (b3[1] - c3[1]) / 0.1
       let vz = (b3[2] - c3[2]) / 0.1
@@ -1299,7 +1346,7 @@ export class Cast implements Roles {
 }
 
 /** Whether the ball is met in ``act`` (and not just gone for). */
-const touches = (act: Act) => act.kind !== 'stumble' && act.kind !== 'fall' && act.kind !== 'tackle' && act.kind !== 'slide' && !(act.kind === 'header' && act.reach < 1)
+const touches = (act: Act) => !act.beaten && act.kind !== 'stumble' && act.kind !== 'fall' && act.kind !== 'tackle' && act.kind !== 'slide'
 
 /** How far a colour is from both sides' shirts. */
 const clear = (c: string, kits: [Kit, Kit]) => Math.min(distance(c, kits[0].shirt), distance(c, kits[1].shirt), distance(c, kits[0].keeper.shirt) + 0.08, distance(c, kits[1].keeper.shirt) + 0.08)

@@ -46,11 +46,15 @@ export class Act {
   /** How far it has to move him, once worked out. */
   ox = 0
   oy = 0
+  /** Where he's drawn when he meets it. */
+  hx = 0
+  hy = 0
   set = false // worked out for good
   known = false // ...or at least for now
   /** How far into it he is (seconds from its moment), kept by the bodies: it only ever goes on. */
   a = -Infinity
   hands = false // the ball is in his hands after it
+  beaten = false // he goes for the ball and doesn't get there: it goes by untouched
   own = false // a kick from a restart
 
   constructor(kind: ActKind, p: number, t: number, from: number, to: number, x: number, y: number) {
@@ -307,6 +311,7 @@ export class Script {
         if (a.o !== null && a.o >= 0) {
           // the man he beat to it goes up too, and doesn't get there
           const other = this.add('header', a.o, t + 0.05, a.x, a.y)
+          other.beaten = true
           other.high = 0.26
           other.reach = 0.9
           other.from -= climb(0.26)
@@ -356,8 +361,10 @@ export class Script {
           if (before && before.kind === 'control' && a.t - before.t < 0.25) this.drop(a.p, before)
           const act = this.add('shot', a.p, a.t, a.x, a.y)
           this.foot(act)
-          act.own = a.penalty || a.free_kick
-          act.run = a.penalty ? RUNS.penalty : a.free_kick ? 3 : 0
+          // straight from a restart, whatever sort of shot it's counted as
+          const d = this.deads[this.deads.length - 1]
+          act.own = a.penalty || a.free_kick || (d !== undefined && Math.abs(d.until - a.t) < 0.05)
+          act.run = a.penalty ? RUNS.penalty : act.own ? 3 : 0
         }
         // the keeper sees it late, and goes the way it's going
         const line = a.x > 52.5 ? 105 : 0
@@ -369,7 +376,8 @@ export class Script {
         if (a.outcome === 'off') this.call({ t: arrives + 0.1, kind: 'miss', p: a.p, team: sideOf(a.p), x: a.x, y: a.y })
         // well wide or over the top: he watches it
         if (a.outcome === 'off' && (wide > 4.8 || a.aim[1] > 3.3)) break
-        this.shot.act = this.save(keeper, arrives, line, a.aim[0], a.aim[1], 0.9)
+        // (if he does get to it, the save says so)
+        this.shot.act = this.beaten(keeper, arrives, line, a.aim[0], a.aim[1])
         break
       }
       case 'save': {
@@ -402,7 +410,7 @@ export class Script {
         if (s?.act) {
           const { p, y, z } = { p: s.act.p, y: s.y, z: s.z }
           this.drop(p, s.act)
-          this.save(p, a.t + 0.16, a.x > 52.5 ? 105 : 0, y, z, 0.9)
+          this.beaten(p, a.t + 0.16, a.x > 52.5 ? 105 : 0, y, z)
         }
         this.shot = null
         this.call({ t: a.t, kind: 'goal', p: a.p, team: a.team, x: a.x, y: a.y })
@@ -450,6 +458,13 @@ export class Script {
       act.far = clamp(off / 1.9, 0.45, 1)
       act.high = clamp(z * 0.9 - 0.45, 0.03, 1.15)
     } else act.high = z > 2 ? 0.35 : 0
+    return act
+  }
+
+  /** How he goes for one that he doesn't reach. */
+  private beaten(p: number, t: number, x: number, y: number, z: number): Act | null {
+    const act = this.save(p, t, x, y, z, 0.9)
+    if (act) act.beaten = true
     return act
   }
 

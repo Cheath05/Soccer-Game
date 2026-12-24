@@ -64,6 +64,11 @@ export function cueOf(a: Action, shot: Shot | null, mine: number): Cue | null {
       return cue
     }
     case 'block':
+      // a pass that came off somebody: it happens all the time, so it's heard and no more
+      if (a.how === 'pass') {
+        say('thud', 0.26)
+        return cue
+      }
       say('thud', 0.4)
       say(side(a.p) === 0 ? 'clap' : 'ooh', 0.3, 0.1)
       pop('BLOCKED', 'small', side(a.p))

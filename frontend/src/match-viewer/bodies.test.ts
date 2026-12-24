@@ -217,6 +217,66 @@ describe('the men on the pitch', () => {
     }
   })
 
+  // Number 7 crosses from the right at 5.0 and number 14, two metres off, gets something on it.
+  const crossed = (how: string, by: number, restart: { kind: string; x: number; y: number } | null): Cast => {
+    const frames: Snapshot[] = []
+    for (let k = 0; k <= 140; k++) {
+      const t = k / 10
+      const players = new Float32Array(44)
+      for (let i = 0; i < 22; i++) players.set(i === 7 ? [88, 9] : i === 14 ? [90.2, 9.6] : BASE(i), i * 2)
+      // the engine leaves it where it was hit until it's put down for the restart
+      const ball: [number, number, number] = restart && t > 7.5 ? [restart.x, restart.y, 0] : restart || t <= 5 ? [88.5, 9, 0] : [88.5 - (t - 5) * 3, 9, 0]
+      frames.push({ t, ball, owner: t <= 5 ? 7 : -1, players })
+    }
+    const tape = new Tape()
+    tape.add(frames, [
+      { t: 5, k: 'pass', p: 7, x: 88.5, y: 9, to: 9, kind: 'cross', lofted: true, restart: null },
+      { t: 5, k: 'block', p: by, x: 88.5, y: 9, how },
+      ...(restart ? [{ t: 5, k: 'restart', p: -1, x: restart.x, y: restart.y, kind: restart.kind, variant: restart.kind, team: 0 } as Action] : []),
+    ])
+    const cast = new Cast(tape)
+    cast.dress(LINEUP, [KIT('#111188'), KIT('#c01020')])
+    return cast
+  }
+  const watch = (cast: Cast, to: number, see: (t: number) => void) => {
+    const rate = 3
+    for (let k = 0, t = 3; t < to; k++, t += rate / 60) {
+      cast.step({ pt: t, dm: k ? rate / 60 : 0, dt: 1 / 60, rate, still: false, held: 0, size: SIZE, fresh: k === 0, goal: null, holding: false })
+      see(t)
+    }
+  }
+
+  it('a cross blocked for a throw-in runs out at the side; one blocked for a corner, over the goal line', () => {
+    let side = 99
+    let line = 0
+    const thrown = crossed('throw', 14, { kind: 'throw_in', x: 88.5, y: 0 })
+    watch(thrown, 7.3, () => {
+      side = Math.min(side, thrown.ball.y)
+      line = Math.max(line, thrown.ball.x)
+    })
+    expect(side).toBeLessThan(0)
+    expect(line).toBeLessThan(104)
+    let over = 0
+    const corner = crossed('corner', 14, { kind: 'corner', x: 105, y: 0 })
+    watch(corner, 7.3, () => (over = Math.max(over, corner.ball.x)))
+    expect(over).toBeGreaterThan(105)
+  })
+
+  it('draws a block it has never heard of as an ordinary one, and leaves out one by nobody', () => {
+    for (const how of ['pass', 'loose', 'something new']) {
+      const cast = crossed(how, 14, null)
+      let blocked = false
+      watch(cast, 9, () => {
+        const man = cast.men[14]
+        blocked ||= man.act?.kind === 'block'
+        for (const v of [cast.ball.x, cast.ball.y, cast.ball.z, man.x, man.y, man.face, ...man.pose]) expect(Number.isFinite(v)).toBe(true)
+      })
+      expect(blocked).toBe(true)
+    }
+    const nobody = crossed('loose', -1, null)
+    watch(nobody, 9, () => expect(Number.isFinite(nobody.ball.x)).toBe(true))
+  })
+
   it('has a referee on the pitch and an assistant on each touchline', () => {
     play(3, (cast, t) => {
       if (t < 4) return

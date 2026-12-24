@@ -128,6 +128,9 @@ export interface Call {
   y: number
 }
 
+/** What takes a man to do it. */
+const BY_A_MAN = new Set<Action['k']>(['pass', 'receive', 'touch', 'header', 'claim', 'clear', 'duel', 'foul', 'shot', 'save', 'block', 'taken'])
+
 const RUNS: Record<string, number> = { goal_kick: 2.6, corner: 2.2, free_kick: 2.2, penalty: 3.4, kickoff: 0 }
 
 /** The script of a match so far, read from the tape as it comes in. */
@@ -242,6 +245,8 @@ export class Script {
   }
 
   private take(a: Action) {
+    // something somebody did, with nobody to do it: there's nothing to draw
+    if (BY_A_MAN.has(a.k) && !this.acts[a.p]) return
     const t = contact(a)
     const { roles } = this
     switch (a.k) {

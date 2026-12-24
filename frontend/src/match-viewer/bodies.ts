@@ -1163,9 +1163,19 @@ export class Cast implements Roles {
         track.ball(last.t - 0.05, b3)
         track.ball(last.t - 0.15, c3)
         const line = d.x > 52.5 ? 1 : -1
-        vx = line * Math.max(5, Math.abs(b3[0] - c3[0]) * 3.5)
+        // enough to be over the line from where it was met
+        const left = Math.max(0, line > 0 ? 105 - last.x : last.x)
+        vx = line * Math.max(4.5 + left * 0.85, Math.abs(b3[0] - c3[0]) * 3.5)
         vy = (b3[1] - c3[1]) * 3 + (last.y > 34 ? 3.4 : -3.4)
         vz = last.kind === 'block' ? 3.5 : 5.2
+        if (d.kind === 'throw_in') {
+          // off him and out to the side, where it'll be thrown in from
+          const far = Math.max(0.5, Math.hypot(d.x - last.x, d.y - last.y))
+          const v = 7 + far * 0.5
+          vx = ((d.x - last.x) / far) * v
+          vy = ((d.y - last.y) / far) * v
+          vz = 2.6
+        }
         b3[0] = last.x
         b3[1] = last.y
         b3[2] = Math.max(last.z, 0.3)

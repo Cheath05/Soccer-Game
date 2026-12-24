@@ -31,6 +31,13 @@ describe('what a moment sounds like and says', () => {
     expect(cueOf(save(0, 'catch'), shot(20, 0.03), 0)!.pop).toBeNull()
   })
 
+  it('says BLOCKED for a shot or a cross, whatever became of it, and not for a pass that came off somebody', () => {
+    const block = (how: string): Action => ({ t: 11, k: 'block', p: 14, x: 88, y: 12, how }) as Action
+    for (const how of ['cleared', 'corner', 'throw', 'loose', 'something new']) expect(cueOf(block(how), null, 0)!.pop).toMatchObject({ text: 'BLOCKED', team: 1 })
+    expect(cueOf(block('pass'), null, 0)!.pop).toBeNull()
+    expect(sounds(block('pass'))).toEqual(['thud'])
+  })
+
   it('shows the right card for the man who fouled, and the penalty for the side that won it', () => {
     expect(cueOf(foul(16, { card: 'yellow' }), null, 0)!.pop).toMatchObject({ card: 'yellow', team: 1, who: 16 })
     expect(cueOf(foul(3, { card: 'red' }), null, 0)!.pop).toMatchObject({ card: 'red', team: 0, who: 3 })

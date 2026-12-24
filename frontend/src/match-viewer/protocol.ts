@@ -146,6 +146,8 @@ export type Action = Did &
         xg: number
       }
     | { k: 'save'; how: 'catch' | 'tip' | 'parry'; z: number }
+    // a shot or a cross: cleared, corner, throw, loose; or a pass that came off him: pass. The engine may
+    // add more, so anything else is an ordinary block
     | { k: 'block'; how: string }
     | { k: 'goal'; team: number; own_goal: boolean; penalty: boolean; assist: number | null }
     | { k: 'offside' }

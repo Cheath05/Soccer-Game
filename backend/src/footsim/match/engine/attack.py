@@ -306,6 +306,11 @@ def _send_runners(eng: "MatchEngine", team: int, players: list[int], layout: Lay
     on = [rules.runs[run].when.on for run in RUN_TYPES]
     places = place.tolist()
     low, high = rules.off_ball
+    low_x, high_x = rules.behind.start
+    rushes = passing.behind
+    if countering:  # from further back, and all of them at once
+        high_x = max(high_x, rules.breaks.start)
+        rushes *= rules.breaks.rate * eng.effect(team, "tempo").breaks
     # The furthest forward first: they're who a side with one runner wants running.
     for k in sorted(layout.outfield, key=lambda k: -places[k][0]):
         i = players[k]
@@ -318,10 +323,9 @@ def _send_runners(eng: "MatchEngine", team: int, players: list[int], layout: Lay
         chances: list[tuple[float, int]] = []
         covered = at_home - (x < bx - 1.0) >= mentality.rest
         if room > 0:
-            low_x, high_x = rules.behind.start
             if (taste[BEHIND] and low_x < line - x < high_x and space_behind > rules.behind.room
-                    and on[BEHIND](*where)):
-                chances.append((taste[BEHIND] * passing.behind, BEHIND))
+                    and (x - bx > -rules.breaks.behind if countering else on[BEHIND](*where))):
+                chances.append((taste[BEHIND] * rushes, BEHIND))
             if covered:
                 if (taste[OVERLAP] and layout.flank[k] == int(side) and k in layout.full_backs
                         and on[OVERLAP](*where)):

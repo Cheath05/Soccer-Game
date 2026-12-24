@@ -180,6 +180,14 @@ class SeeingDef(DefModel):
     tight: float = Field(ge=0)
 
 
+class BreaksDef(DefModel):
+    """Runs in behind while the side is on a counter."""
+
+    start: float = Field(gt=0)
+    behind: float = Field(ge=0)
+    rate: float = Field(gt=0)
+
+
 class AttackDef(DefModel):
     think_every: int = Field(ge=1)
     shape: AttackShapeDef
@@ -194,6 +202,7 @@ class AttackDef(DefModel):
     off_ball: tuple[float, float]
     counter: float = Field(gt=0)
     counter_runners: int = Field(ge=0)
+    breaks: BreaksDef
     pressed: float = Field(ge=0, le=1)
     pressed_within: float = Field(ge=0)
     taste: dict[PositionGroup, dict[RunType, Unit]]

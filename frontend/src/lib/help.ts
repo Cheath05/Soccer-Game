@@ -115,6 +115,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Ratings: the number on each position is the player’s rating there. Hover a starter in the list (or look under his name) for the steps: his overall, then role, familiarity and fitness.',
         'Bench: you choose the substitutes; everyone else is a reserve. Bench (auto) means the game picks them. Injured and suspended players can’t be picked.',
       ],
+      'Playing style sets all six team instructions at once: Balanced, Tiki-taka, Gegenpress, Counter-attack, Low block, Direct or Wing play. A style is only as good as the players you have for it. Each card says what it asks for (Tiki-taka wants passers with a good first touch, Gegenpress wants stamina and work rate, Counter-attack wants pace up front) and how well your starting XI fits, next to other sides as good as yours. Played by the wrong men, a style costs you more than it gives. You can change any instruction afterwards, and computer-run clubs pick a style that suits their players too.',
       'Team instructions are Mentality, Pressing, Defensive line, Width, Tempo and Passing. They change what your players do (where they stand, what they try, how hard they run), never how good they are, and each has a cost. Attacking leaves fewer players behind the ball. High pressing tires players and leaves gaps behind. A high line squeezes space but leaves room in behind. Wide stretches the opponent but spreads your own players. Fast tempo hurries passes. Direct passing gets the ball forward quickly but loses more long balls.',
       'Saved tactics: the Saved tactics menu stores the current tactic under a name (its formation, roles and instructions, and the line-up too if you tick it). Load or delete one from the same menu. You can keep up to 20, and saving under an existing name replaces it.',
     ],
@@ -136,7 +137,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Click or tap a player on the pitch for his card: energy, rating, cards, role (which you can change there) and match stats.',
         'The tabs beside the pitch are Commentary (key moments in bold), Stats, Tactics and Subs. When a goal is scored the picture holds for a few seconds with the scorer shown.',
       ],
-      'Tactics tab: change the formation and the instructions while you watch, and they apply straight away. Assistant adjusts tactics to the score and the opponent hands the tactics to the assistant: your settings become its plan and it adjusts from there. It is off for your side until you tick it.',
+      'Tactics tab: change the formation, the playing style and the instructions while you watch, and they apply straight away. Assistant adjusts tactics to the score and the opponent hands the tactics to the assistant: your settings become its plan and it adjusts from there. It is off for your side until you tick it.',
       [
         'Subs tab: you can make up to five substitutions. Assistant makes subs is on to begin with and makes changes from about the hour mark; untick it to do them all yourself.',
         'On the pitch view, drag a substitute onto the player he replaces (on a phone, tap one and then the other). Drag one player onto another to swap their positions. The List view does the same with rows and a button.',

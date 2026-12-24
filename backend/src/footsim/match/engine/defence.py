@@ -60,7 +60,7 @@ def lines(eng: "MatchEngine", bx: float, line: "LineEffect", tired: float = 0.0,
     instruction's share of the ball's distance, moved by its ``step`` up or back, and the other
     two at their gaps in front of it, which open up on a ``tired`` side (shape.yaml fatigue)."""
     rules = eng.defs.shape.defending
-    loosen = 1 + eng.defs.shape.fatigue.gap * tired
+    loosen = line.gaps * (1 + eng.defs.shape.fatigue.gap * tired)
     back = max(min(rules.back_base + line.share * bx, line.most) + step, rules.back_least)
     mid = back + rules.mid_gap.at(bx) * loosen
     return back, mid, mid + rules.front_gap.at(bx) * loosen

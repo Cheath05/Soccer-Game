@@ -34,10 +34,11 @@ pressing:     # starts: m from our goal the ball must be within before anybody g
            fatigue: 1.9, hunt: 5.0, hunters: 3}
 line:         # share: how high the back line stands, as a share of the ball's distance from our
               # goal, up to this many m from it (most); drop: m it falls back from a man with time
-              # on the ball; step: m it steps up when he's shut down
-  deep:   {share: 0.57, most: 46.0, drop: 1.5, step: 0.5}
-  normal: {share: 0.63, most: 58.0, drop: 2.0, step: 1.5}
-  high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5}
+              # on the ball; step: m it steps up when he's shut down; gaps: how far apart our three
+              # lines are (x): a side that sits deep packs them together
+  deep:   {share: 0.57, most: 46.0, drop: 1.5, step: 0.5, gaps: 0.8}
+  normal: {share: 0.63, most: 58.0, drop: 2.0, step: 1.5, gaps: 1.0}
+  high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5, gaps: 1.0}
 width:        # width: m the shape is spread over; touch: m from the touchline the man holding the
               # width stands; overlap, underlap, invert: how often they go (x); crosses: pull of
               # putting one in; defends: how wide they stand without the ball (x)
@@ -97,6 +98,7 @@ transition:
   # Real sides take 5 to 10% of their shots on the break (Opta, 21/22 and 24/25).
   counter_unset: 9
   counter_forward: 0.35
+  counter_runs: 1.0       # and running with it has this much more for every 10 m, flat out if there's room
 
 # The in-match manager of a computer-controlled side (match/engine/manager.py). He reviews the
 # game every few minutes and after every goal or red card, and only ever changes instructions.

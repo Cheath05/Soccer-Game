@@ -819,6 +819,10 @@ def _carry_options(eng: "MatchEngine", i: int, team: int, ball: np.ndarray,
     # With somebody at his shoulder he can lose it whichever way he goes.
     keeps = rules.keeps - rules.shadowed * (1 + others) * clamp(
         (rules.within - near) / (0.5 * rules.within), 0.0, 1.0)
+    # On a break he runs at the space in front of them, flat out.
+    breaking = _countering(eng, team, bx)
+    go = eng.defs.tactics.transition.counter_runs * eng.effect(team, "tempo").breaks \
+        * np.maximum(gets[:, 0] - bx, 0.0) / 10 if breaking else np.zeros(len(aims))
     for n, blocker in enumerate(blockers):
         free = blocker > rules.clear
         p_keep = keeps  # open grass is almost free
@@ -835,10 +839,11 @@ def _carry_options(eng: "MatchEngine", i: int, team: int, ball: np.ndarray,
         gains = p_keep * (float(value[n]) - reply) - (1 - p_keep) * cost
         at_him = blocker < rules.met
         pull = (gains / unit + safe * p_keep + carries.runs + carries.at_a_man * at_him
-                + float(inside[n])
+                + float(inside[n]) + float(go[n])
                 + choosing.leanings.dribble * role.on_ball.dribble_bias)
         options.append((pull, "carry", CarryOption(
-            (float(aims[n, 0]), float(aims[n, 1])), at_him or bool(clean[n]), at_him,
+            (float(aims[n, 0]), float(aims[n, 1])),
+            at_him or bool(clean[n]) or (breaking and free), at_him,
             rules.effort if free else rules.quicker)))
     options.sort(key=lambda option: -option[0])
     del options[3:]

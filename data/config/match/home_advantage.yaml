@@ -12,9 +12,11 @@
 # half of it and the home side's falls by half, so match totals (fouls, cards, pass accuracy)
 # keep their calibration.
 #
-# These values were fitted to the engine before the match overhaul, where they gave what's said
-# below. On the new one they give much less: ratings and home advantage are fitted again together
-# (docs/plans/match-overhaul.md E4).
+# The crowd was fitted again for the match overhaul (docs/plans/match-overhaul.md E4), whose engine
+# answers it far more: 0.85 gave the home side +0.52 xG a match and 2.6 points of pass completion, and
+# 0.4 gave +0.17 and 1.2 (480 matches of equal sides each); 0.5 is read off between them, for the real
+# +0.23 to +0.30. What follows is how the values before that
+# were found, and the targets, which still stand.
 #
 # Fitted in Step 2.1 (docs/calibration/20261016-step2.1-home-advantage.md): mirrored batches
 # (each pair home and away), ENG1 and ENG4 on seeds 31-33, each value to its own trace in real
@@ -32,8 +34,8 @@
 #
 # A conflict, recorded rather than hidden: with the crowd carrying all of home advantage, its
 # effect is concentrated where a player is under pressure. With a man right on him an away
-# player's pass error and decision noise are 1.43 times neutral and a home player's 0.58 times,
-# so the away side's extra fouls (5.3-5.7% of them) run 1.5-2.4 times real football's, and its
+# player's pass error and decision noise were 1.43 times neutral and a home player's 0.58 times at
+# 0.85 (1.25 and 0.75 at 0.5), so the away side's extra fouls (5.3-5.7% of them) run 1.5-2.4 times real football's, and its
 # shortfall in pass completion (1.0-1.6 points) is large next to the engine's low pass error. A
 # second mechanism for home advantage's non-crowd part (familiarity, territory) would let these
 # values come down: a follow-up in progress.md.
@@ -48,5 +50,5 @@ referee:
   foul: 0.02       # challenges by the away side are called fouls this much more often
   card: 0.08       # the away side's fouls draw a card this much more often
 crowd:             # both scale with pressure: nothing unchallenged, all of it with a man on him
-  decisions: 0.4   # extra decision noise for the away side's player on the ball
-  execution: 0.4   # extra error in the away side's passes
+  decisions: 0.5   # extra decision noise for the away side's player on the ball
+  execution: 0.5   # extra error in the away side's passes

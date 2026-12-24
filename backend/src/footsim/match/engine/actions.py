@@ -421,7 +421,8 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
     if mode == "free_kick" or (mode is None and bx > 66 and faces_goal):
         # He sees the chance as the shot will play it: the place, the man closing him down,
         # and the bodies between him and the goal (start_shot).
-        xg = shot_chance(eng, i, team, bx, by).xg
+        xg = (free_kick_xg(eng, math.hypot(LENGTH - bx, MID_Y - by)) if mode == "free_kick"
+              else shot_chance(eng, i, team, bx, by).xg)
         if xg >= rules.shots.least:
             options.append((_shot_pull(eng, i, team, bx, by, xg), "shot", None))
 
@@ -449,7 +450,7 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
         eng.decision_debug = _decision_debug(eng, i, team, options, pulls, choice)
     _, kind, payload = choice
     if kind == "shot":
-        start_shot(eng, i, first=first)
+        start_shot(eng, i, free_kick=mode == "free_kick", first=first)
     elif kind == "touch":
         _settles(eng, i)
         delay = _takes(eng, i, team, "touch")
@@ -664,11 +665,13 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
         pulls = pull(success, value, target, length, lofted, np.where(crosses, 99.0, gaps))
         if mode is None and crosses.any():
             # Whether he puts one in at all, and then which of them he aims for.
-            among = pulls[crosses] - pulls[crosses].max()
+            # (The more he guesses, the less the pulls between them count: decide.)
+            guess = _guesswork(eng, i, team, pressure)
+            among = (pulls[crosses] - pulls[crosses].max()) / guess
             keen = rules.crosses.base + rules.crosses.per_10m * (bx - 90.0) / 10 \
                 + rules.crosses.per_man * int(crosses.sum()) \
                 + leans.crosses * eng.role[i].on_ball.cross_bias
-            pulls[crosses] = keen + among - math.log(float(np.exp(among).sum()))
+            pulls[crosses] = keen + guess * (among - math.log(float(np.exp(among).sum())))
         for k, j in enumerate(receivers):
             if offside[j]:
                 continue  # he sees the offside and doesn't play it
@@ -902,7 +905,8 @@ def pass_skill(eng: "MatchEngine", i: int, kind: str, distance: float) -> float:
     if kind == "throw":
         return rules.throw_in
     if kind == "cross":
-        return eng.skill(i, "corner" if eng.taking_restart else "cross")
+        return eng.skill(i, {"throw_in": "long_throw", "corner": "corner"}.get(
+            eng.taking_restart or "", "cross"))
     if eng.group[i] is PositionGroup.GK:
         if eng.in_hands and distance <= rules.keeper_throws:
             return eng.skill(i, "keeper_throw")
@@ -910,6 +914,15 @@ def pass_skill(eng: "MatchEngine", i: int, kind: str, distance: float) -> float:
             return eng.skill(i, "keeper_kick")
     length = "long" if distance > rules.long else "short"
     return eng.skill(i, f"{'through' if kind == 'through' else 'pass'}_{length}")
+
+
+def through_skill(eng: "MatchEngine", i: int, distance: Any) -> Any:
+    """``pass_skill`` for through balls over all these distances at once."""
+    rules = eng.defs.passing.execution
+    near, throws = rules.long, max(rules.long, rules.keeper_throws)
+    return np.where(distance <= near, pass_skill(eng, i, "through", near), np.where(
+        distance <= throws, pass_skill(eng, i, "through", throws),
+        pass_skill(eng, i, "through", throws + 1.0)))
 
 
 def ground_pace(eng: "MatchEngine", target_x: Any, ball_x: float, distance: Any) -> Any:
@@ -997,7 +1010,8 @@ def estimate(eng: "MatchEngine", i: int, team: int, receivers: list[int], kinds:
     touch = np.array([_touch(eng, j) for j in receivers])
     close = clip(1 - closes / control.pressure_radius, 0.0, 1.0)
     most = np.where(lanes.into_box(target), rules.box.marked, control.pressure_penalty)
-    keeps = (1 - slips(eng, touch)) * (1 - most * close * put_off(eng, touch))
+    keeps = np.maximum(control.least,
+                       (1 - slips(eng, touch)) * (1 - most * close * put_off(eng, touch)))
     free, pressed = rules.estimate.regather  # a heavy touch he gets back
     keeps = keeps + (1 - keeps) * (free + (pressed - free) * close)
     skill = np.array([pass_skill(eng, i, "throw" if mode == "throw" else kind, float(far))
@@ -1361,7 +1375,7 @@ def first_touch(eng: "MatchEngine", c: int, info: PassInfo) -> None:
     p *= 1 - max(0.0, float(norm(eng.ball_v)) - 15) / 30
     p *= 1 - _touch_pressure(eng, c, info.into_box) * put_off(eng, touch)
     info.tried.add(c)  # one touch: a miscontrol leaves the ball loose
-    if eng.rng.random() < max(0.05, p):
+    if eng.rng.random() < max(eng.defs.passing.control.least, p):
         _take(eng, c, info)
     else:
         _heavy_touch(eng, c, info)
@@ -1670,6 +1684,12 @@ def save_skill(eng: "MatchEngine", keeper: int, distance: float, alone: bool) ->
     return ((1 - out) * eng.skill(keeper, "save_close") + out * eng.skill(keeper, "save_far"))
 
 
+def free_kick_xg(eng: "MatchEngine", distance: float) -> float:
+    """The chance of scoring direct from a free kick this far (m) out, the wall and all."""
+    over = eng.defs.shooting.free_kick
+    return max(over.least, over.xg - over.per_metre * max(distance - over.within, 0.0))
+
+
 def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool = False,
                free_kick: bool = False, first: bool = False) -> None:
     """Player ``i`` goes for goal: with his head, from the spot, from a free kick, or with his
@@ -1699,9 +1719,7 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
                 else "long_shot" if distance > shooting.long
                 else "first_time" if first else "shot")
         better = (eng.skill(i, kind) - getattr(ref, kind)) / 10
-        over = shooting.free_kick
-        xg = (max(over.least, over.xg - over.per_metre * max(distance - over.within, 0.0))
-              if free_kick else chance.xg)
+        xg = free_kick_xg(eng, distance) if free_kick else chance.xg
         on = shooting.on_target
         at, per_metre = on.header if header else on.foot
         p_on = max(on.least, at - per_metre * max(distance - on.close, 0.0)

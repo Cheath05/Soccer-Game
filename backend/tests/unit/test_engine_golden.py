@@ -69,7 +69,9 @@ that sprints use up (match overhaul E1, Mac only); what every player does off th
 the man on it chooses, made again from real matches with everyone's position: a shape that
 moves with the ball, runs with a start and an end, one marker a man, lines that hold and step,
 headers and keepers of their own, saves and blocks that leave a loose ball (match overhaul E2
-and E3, Mac only).
+and E3, Mac only); every rating read in what it belongs to (skills.yaml), good decision-makers
+looking forward, passes along the ground no harder than anybody hits one, and the crowd's part of
+home advantage fitted again at 0.5 (match overhaul E4, Mac only).
 """
 
 import json

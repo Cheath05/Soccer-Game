@@ -321,6 +321,9 @@ class MishitsDef(DefModel):
 
 
 class PassExecutionDef(DefModel):
+    long: float = Field(gt=0)
+    keeper_throws: float = Field(ge=0)
+    throw_in: float = Field(ge=1, le=99)
     base: float = Field(ge=0)
     skill: float = Field(ge=0)
     pressure: float = Field(ge=0)
@@ -345,6 +348,7 @@ class ControlDef(DefModel):
     lets_it_come: float  # s to spare on every opponent with which he waits for a pass
     pressure_radius: float = Field(gt=0)
     pressure_penalty: float = Field(ge=0, le=1)
+    pressure_touch: tuple[float, float]  # x this, for a first touch of 0 and of 100
     heavy_touch_speed: tuple[float, float]
     heavy_touch_turns: float = Field(ge=0)
 
@@ -354,6 +358,7 @@ class PaceDef(DefModel):
     arrive: float = Field(gt=0)  # m/s a ground pass arrives at, at zero length
     arrive_per_metre: float = Field(ge=0)  # longer passes are struck to arrive faster
     varies: float = Field(ge=0)
+    hardest: float = Field(gt=0)  # m/s off his foot
     safer_by: float = Field(ge=0, le=1)
     sees_danger: tuple[float, float]  # how often he thinks of it, decisions 0 to 100
     arrive_back: float = Field(gt=0)  # m/s for a pass back towards our own goal area
@@ -490,6 +495,7 @@ class CatchUpDef(DefModel):
     between: tuple[float, float]
     easy: float = Field(ge=1)
     behind: float = Field(ge=0, le=1)
+    works: tuple[float, float]  # x this for one who hardly works for the side, and who always does
 
 
 class OffHisLineDef(DefModel):
@@ -669,18 +675,36 @@ class ShotChanceDef(DefModel):
 
 
 class ShotReferenceDef(DefModel):
-    finishing: float = Field(ge=1, le=99)
-    long_shots: float = Field(ge=1, le=99)
-    heading: float = Field(ge=1, le=99)
+    shot: float = Field(ge=1, le=99)
+    first_time: float = Field(ge=1, le=99)
+    long_shot: float = Field(ge=1, le=99)
+    free_kick: float = Field(ge=1, le=99)
+    header: float = Field(ge=1, le=99)
     keeper: float = Field(ge=1, le=99)
 
 
-class SkillScaleDef(DefModel):
-    """How a rating moves a chance around its xG: ``(base + slope x rating / 100)`` against the
-    same at the reference rating (``base - slope x ...`` for a keeper, who takes chances away)."""
+class SetShotDef(DefModel):
+    """A shot at a set piece, with nobody closing him down."""
 
-    base: float = Field(gt=0)
-    slope: float = Field(ge=0)
+    xg: float = Field(gt=0, lt=1)
+    on_target: float = Field(gt=0, le=1)
+
+
+class FreeKickShotDef(DefModel):
+    xg: float = Field(gt=0, lt=1)
+    within: float = Field(gt=0)  # m from goal it's worth that from
+    per_metre: float = Field(ge=0)
+    least: float = Field(gt=0, lt=1)
+
+
+class KeepingDef(DefModel):
+    """What the keeper takes off a shot's chance of going in."""
+
+    per_ten: float = Field(ge=0)
+    close: float = Field(ge=0)
+    far: float = Field(gt=0)
+    alone: float = Field(ge=0)
+    nobody: float = Field(ge=0)
 
 
 class BallWorthDef(DefModel):
@@ -714,7 +738,7 @@ class OnTargetDef(DefModel):
     header: tuple[float, float]
     close: float = Field(ge=0)
     pressed: float = Field(ge=0, le=1)
-    skill: float = Field(ge=0)
+    per_ten: float = Field(ge=0)
     least: float = Field(ge=0, le=1)
 
 
@@ -746,8 +770,11 @@ class ShootingDef(DefModel):
 
     chance: ShotChanceDef
     reference: ShotReferenceDef
-    finishing: SkillScaleDef
-    keeping: SkillScaleDef
+    long: float = Field(gt=0)
+    finishing: float = Field(ge=0)
+    keeping: KeepingDef
+    penalty: SetShotDef
+    free_kick: FreeKickShotDef
     on_target: OnTargetDef
     saved: SavedDef
     blocked: BlockedShotDef
@@ -1160,6 +1187,7 @@ class FamiliarityDef(DefModel):
 
     execution: float = Field(ge=0, le=1)
     control: float = Field(ge=0, le=1)
+    decisions: float = Field(ge=0, le=1)
 
 
 class HomeAdvantageDef(DefModel):

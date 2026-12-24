@@ -72,6 +72,9 @@ catch_up:                  # s a man gives himself to run back to his place (or 
   between: [25.0, 65.0]    # ...this far from it (m), each of them
   easy: 2.0                # ...and this many times that to go across to it, or back up the pitch: any
   behind: 0.5              # way that isn't at least this much (cosine) straight back
+  works: [1.92, 0.72]      # x this at 0 and at 100 of his work rate and teamwork (skills.yaml works): 1
+                           # for an average Premier League player (77). He gets back sooner, and pays
+                           # for it in running
 keeper:
   off_his_line:            # how far off it he stands (m), with the ball this far (m) from his goal:
     ball: [0, 15, 25, 35, 45, 55, 70, 90]          # real ones' medians, up to 60 m (StatsBomb

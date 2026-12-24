@@ -100,8 +100,7 @@ def tackle_score(eng: "MatchEngine", k: int, sliding: bool = False,
                  near_own_goal: bool = False) -> float:
     """How good defender ``k`` is at winning the ball off a carrier: his side of a duel, and
     what a carrier weighs up before running at him (actions._carry_options)."""
-    score = (0.55 * eng.a(k, "sliding_tackle" if sliding else "standing_tackle")
-             + 0.25 * eng.a(k, "def_positioning") + 0.2 * eng.a(k, "strength"))
+    score = eng.skill(k, "slide" if sliding else "tackle")
     if near_own_goal:
         score += 6.0  # near their own goal defenders commit, with cover behind them
     return score
@@ -109,8 +108,7 @@ def tackle_score(eng: "MatchEngine", k: int, sliding: bool = False,
 
 def dribble_score(eng: "MatchEngine", i: int) -> float:
     """How good carrier ``i`` is at keeping the ball from a challenge: his side of a duel."""
-    return (0.45 * eng.a(i, "dribbling") + 0.2 * eng.a(i, "agility")
-            + 0.15 * eng.a(i, "balance") + 0.2 * eng.a(i, "strength"))
+    return eng.skill(i, "dribble")
 
 
 def _tackle_rate(eng: "MatchEngine", k: int, i: int) -> float:

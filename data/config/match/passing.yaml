@@ -12,8 +12,11 @@ room:                    # having the ball somewhere is worth less with an oppon
   clear: 8.0             # ...rising to all of it with none within this (m) (measured: see
                          # worth.yaml; .8 to .9)
 execution:
-  base: 0.015            # radians of direction error for anyone
-  skill: 0.10            # extra error for a passer with no skill at all (scaled by 1 - skill)
+  long: 25.0             # m: from here it's his long passing, or a keeper's kicking (skills.yaml)
+  keeper_throws: 35.0    # m: a keeper with it in his hands throws it, up to here
+  throw_in: 85.0         # everybody's skill at throwing it in
+  base: 0.002            # radians of direction error for anyone
+  skill: 0.15            # extra error for a passer with no skill at all (scaled by 1 - skill)
   pressure: 0.07         # extra error with an opponent right on him...
   composure: 0.5         # ...which his composure decides: scaled by (1 - w) + w * 2 * (1 -
                          # composure / 100), so 1 at composure 50, 0.7 at 80, 1.2 at 30
@@ -34,13 +37,13 @@ execution:
                          # length out (.022 a metre), because there was nobody to fight for them:
                          # now what decides them is who gets up to it
   mishits:               # now and then he gets one badly wrong
-    chance: 0.05         # of a pass on the ground, passing 70 (times ((120 - passing) / 50)^2)...
+    chance: 0.06         # of a pass on the ground, passing 70 (times ((120 - passing) / 50)^2)...
     lofted: 1.0          # ...this share more for one in the air...
     pressure: 1.5        # ...and this with an opponent right on him (his composure decides it)
     worse: 3.5           # it goes astray this many times as far. Real passes go out of play untouched
                          # about 17 times a match: 1 in 15 of those in the air, 1 in 120 on the ground
 control:
-  slips: 0.012           # how often a player with a first touch of 70 miscontrols a ball with nobody
+  slips: 0.022           # how often a player with a first touch of 70 miscontrols a ball with nobody
                          # near him: x ((120 - first_touch) / 50) squared, so a third as often at 90
                          # and twice as often at 50
   teammate: 0.85         # share of the time another team-mate it comes to gets it under control
@@ -52,8 +55,9 @@ control:
   lets_it_come: 0.4       # a man with this long (s) to spare on every opponent waits for a pass
                           # to reach him; otherwise he goes to meet it
   pressure_radius: 4.0   # an opponent this close pressures the first touch
-  pressure_penalty: 0.25 # share of the chance lost with an opponent on top of him, for a first
-                         # touch of 70 (x 1.7 - first_touch / 100)
+  pressure_penalty: 0.25 # share of the chance lost with an opponent on top of him...
+  pressure_touch: [2.6, 0.5]  # ...x this, for a first touch of 0 and of 100: 1 for an average
+                         # Premier League player's (76), and a fifth less for one ten points better
   heavy_touch_speed: [3.5, 9.5]  # m/s a miscontrolled ball runs away at...
   heavy_touch_turns: 0.9  # ...give or take this (radians) from the way it was going: it gets under
                           # his foot or off his shin, and near a touchline often out. The next touch
@@ -66,6 +70,7 @@ pace:                     # how hard ground passes are struck, and how the ball 
                           # 20, as in 61,000 real ones (the matches in shape.yaml)
   varies: 0.5             # give or take (the log of it): some are drilled and some rolled. Real ones
                           # over 10 to 15 m take 0.8 to 1.8 s (one in ten quicker, one in ten slower)
+  hardest: 28.0           # m/s off his foot: nobody drills one along the ground harder
   safer_by: 0.02          # he hits it another way if that's this much less likely to be cut out...
   sees_danger: [0.35, 1.0]  # ...and he thinks of it: this often, decisions 0 to 100
   arrive_back: 2.0        # m/s for a pass back towards our own goal area, played softly

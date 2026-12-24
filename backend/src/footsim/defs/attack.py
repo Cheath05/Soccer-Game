@@ -61,6 +61,7 @@ class SpaceDef(DefModel):
     drift: float = Field(ge=0)
     support_drift: float = Field(ge=0)
     travel: float = Field(ge=0)
+    danger: tuple[float, float]  # m of room a goal's worth of a spot counts for: off_ball 0, 100
     misjudged: float = Field(ge=0)
 
 

@@ -27,8 +27,7 @@ def strength(eng: "MatchEngine", k: int) -> float:
     """How good player ``k`` is in the air: his heading, his leap, his strength, his bravery and
     his height (0.6 of a point for each centimetre)."""
     height = eng.players[k].player.height_cm
-    return (0.4 * eng.a(k, "heading_accuracy") + 0.3 * eng.a(k, "jumping")
-            + 0.15 * eng.a(k, "strength") + 0.15 * eng.a(k, "bravery") + 0.6 * (height - 180))
+    return eng.skill(k, "in_the_air") + 0.6 * (height - 180)
 
 
 def claim_chance(eng: "MatchEngine", keeper: int, crowd: int) -> float:

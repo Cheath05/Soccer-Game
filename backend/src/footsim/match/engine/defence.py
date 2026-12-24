@@ -272,8 +272,7 @@ def _mark(eng: "MatchEngine", team: int, players: list[int], layout: Layout, tar
 def _notices(eng: "MatchEngine", i: int) -> float:
     """Seconds before defender ``i`` sees that his man has gone."""
     rules = eng.defs.defending.tracking
-    alert = (0.4 * eng.a(i, "concentration") + 0.3 * eng.a(i, "anticipation")
-             + 0.3 * eng.a(i, "def_positioning")) / 100
+    alert = eng.skill(i, "notices") / 100
     alert *= 1 - rules.tired * (1 - float(eng.stamina[i]))
     slow, quick = rules.notices
     return slow + (quick - slow) * alert
@@ -409,7 +408,8 @@ def _cover(eng: "MatchEngine", players: list[int], outfield: list[int], targets:
 def _get_back(eng: "MatchEngine", players: list[int], layout: Layout, targets: Array, own: Array,
               bx: float) -> None:
     """A man out of his place gets back to it, in a hurry if it's behind him and the ball's near
-    our goal. Going across, or back up the pitch, he takes his time."""
+    our goal, and the more he works for the side. Going across, or back up the pitch, he takes his
+    time."""
     rules = eng.defs.defending.catch_up
     first, last = rules.between
     seconds = rules.near + (rules.far - rules.near) * clamp((bx - first) / (last - first), 0.0, 1.0)
@@ -417,7 +417,9 @@ def _get_back(eng: "MatchEngine", players: list[int], layout: Layout, targets: A
     way = targets - own
     gaps = norms(way, axis=1)
     back = way[:, 0] < -rules.behind * gaps
-    pace = gaps / (np.where(back, 1.0, rules.easy) * seconds * eng.top[idx])
+    lazy, willing = rules.works
+    works = np.array([lazy + (willing - lazy) * eng.skill(i, "works") / 100 for i in players])
+    pace = gaps / (np.where(back, 1.0, rules.easy) * seconds * works * eng.top[idx])
     gaits = eng.defs.movement.gaits
     easy = np.minimum(gaits.jog, gaits.walk + gaits.per_metre * gaps)
     for k in np.flatnonzero(pace > easy).tolist():

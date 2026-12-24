@@ -12,6 +12,10 @@
 worth: [0.047, 0.017]    # goals of worth that add 1 to a pull, decisions 0 to 100 (.025 fits those
                          # players): the smaller, the more often he finds the better ball...
 tired: 0.010             # ...and this much more with nothing left in his legs
+guesswork:               # how much of what he does is chance: every pull is divided by this. The real
+                         # choices above are an average player's, who gets 1
+  decisions: [1.77, 0.77]  # with no decision-making at all, and with 100...
+  tired: 0.5             # ...and this much more with nothing left in his legs
 passes:
   safe: 4.0              # added for a ball that's sure to come off, over one that's sure not to
                          # (3.65 in the fit, whose odds were further apart than a passer's here)
@@ -45,7 +49,7 @@ shots:                   # against the passes that were on, in the same matches.
                          # the balls played are shots, at 12 to 16.5 m 44%, to 20 m 32%, to 25 m
                          # 17%, to 30 m 5%
   tenth: 6.0             # pull of a chance of scoring of one in ten, straight in front...
-  per_log: [0.9, 1.7]    # ...and this much more for each time that chance goes up 2.7 times,
+  per_log: [1.15, 1.6]   # ...and this much more for each time that chance goes up 2.7 times,
                          # decisions 0 to 100: a poor judge shoots from anywhere...
   wide: 0.19             # ...less this for every metre to the side of the goal's middle
   least: 0.012           # no chance smaller than this is worth a shot
@@ -79,6 +83,11 @@ leanings:                # what instructions and roles add
   crosses: 0.8           # for putting a cross in, x the role's cross_bias
   shoots: 0.8            # for shooting, x the role's shoot_bias and the side's mentality...
   long_shots: 0.02       # ...and from far out (shots.far), for each point of long_shots above 65
+  ahead: 0.010           # for each 10 m a pass goes forward, for each point of decisions above...
+  usual: 77              # ...an average Premier League player's. Played on from 800 choices, four
+                         # times each, the passes forward led to more than players think and those
+                         # back to less: 0.3 more pull for each 10 m was worth 0.29 +-0.12 goals a
+                         # match. A good judge sees that; a poor one plays it back to be safe
 
 # How soon. Real players have the ball for 1.2 s (the median of 57,000 spells on it: a quarter of
 # them for less than .5 s and a quarter for more than 2.2), and the free ones longer: 1.5 s with

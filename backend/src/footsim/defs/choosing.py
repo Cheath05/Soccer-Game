@@ -85,6 +85,8 @@ class LeaningsDef(DefModel):
     crosses: float = Field(ge=0)
     shoots: float = Field(ge=0)
     long_shots: float = Field(ge=0)
+    ahead: float = Field(ge=0)
+    usual: float = Field(ge=0, le=100)
 
 
 class FirstTimeDef(DefModel):
@@ -109,8 +111,16 @@ class StrollDef(DefModel):
     room: float = Field(ge=0)
 
 
+class GuessworkDef(DefModel):
+    """How much of a choice is chance (every pull is divided by it)."""
+
+    decisions: tuple[float, float]
+    tired: float = Field(ge=0)
+
+
 class ChoosingDef(DefModel):
     worth: tuple[float, float]
+    guesswork: GuessworkDef
     tired: float = Field(ge=0)
     passes: PassPullDef
     shots: ShotPullDef

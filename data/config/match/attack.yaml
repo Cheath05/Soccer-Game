@@ -74,7 +74,10 @@ space:                     # finding a yard round his place
   drift: 0.22              # cost of a metre from his place...
   support_drift: 0.10      # ...less for the men nearest the ball
   travel: 0.08             # cost of a metre he has to run to get there
-  misjudged: 3.5           # m of room he can misjudge a spot by with no off_ball at all
+  danger: [0.0, 60.0]      # m of room that a spot worth a goal more counts for, at off_ball 0 and 100:
+                           # a good mover drifts to where it hurts (worth.yaml), a poor one to where
+                           # nobody is
+  misjudged: 6.0           # m of room he can misjudge a spot by with no off_ball at all
 
 runs:                      # how often he goes, a second, at a full taste for it and level off_ball; how
                            # long it lasts and how long before the next one (s); the share of his top
@@ -112,7 +115,7 @@ inverts: {wide: 14.0, ahead: 6.0, short: 5.0, out: 11.0}   # in off his own wing
                            # the middle: m ahead of the ball, m short of their last line, and to this
                            # far from the middle
 wind: 0.45                 # he doesn't set off with less wind than this
-off_ball: [0.55, 1.45]     # how often he goes at off_ball 0 and 100
+off_ball: [0.15, 1.57]     # how often he goes at off_ball 0 and 100
 counter: 2.5               # ...and this many times as often while his side is on a counter...
 counter_runners: 2         # ...when this many more may go at once than it was told to send
 pressed: 0.45              # ...and this with an opponent on top of the man on the ball...
@@ -177,7 +180,7 @@ rebounds:                  # following a shot in
   apart: [2.5, 2.0]        # ...and this far either side of the middle, each a bit further out
 
 seeing:                    # does the man on the ball see a run?
-  base: 0.06
-  vision: 0.42             # + this x vision / 100...
+  base: 0.0
+  vision: 0.50             # + this x vision / 100...
   busy: 0.45               # ...x this while he's still getting the ball under control, or has an
   tight: 2.0               # opponent this close (m)

@@ -61,6 +61,7 @@ from footsim.defs.reputation import ReputationDriftDef
 from footsim.defs.rescheduling import ReschedulingDef
 from footsim.defs.roles import RoleDef
 from footsim.defs.server import ServerDef
+from footsim.defs.skills import SkillsDef
 from footsim.defs.valuation import ValuationDef
 from footsim.defs.world_build import WorldBuildRules
 from footsim.domain.personality import PERSONALITY_TRAITS
@@ -102,6 +103,7 @@ class GameDefinitions:
     shape: ShapeDef
     attack: AttackDef
     movement: MovementDef
+    skills: SkillsDef  # what each thing a player does is made of
     tactics: TacticsDef
     home_advantage: HomeAdvantageDef
     kits: KitsDef  # the clubs' colours, for the match viewer
@@ -227,6 +229,7 @@ def load_definitions(root: Path | None = None) -> GameDefinitions:
         shape=_parse(ShapeDef, root / "match" / "shape.yaml"),
         attack=_parse(AttackDef, root / "match" / "attack.yaml"),
         movement=_parse(MovementDef, root / "match" / "movement.yaml"),
+        skills=_parse(SkillsDef, root / "match" / "skills.yaml"),
         tactics=_parse(TacticsDef, root / "match" / "tactics.yaml"),
         home_advantage=_parse(HomeAdvantageDef, root / "match" / "home_advantage.yaml"),
         kits=_parse(KitsDef, root / "match" / "kits.yaml"),

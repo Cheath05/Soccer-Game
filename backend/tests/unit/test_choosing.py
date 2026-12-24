@@ -57,11 +57,11 @@ def test_a_better_judge_finds_the_better_ball_more_often(world: World) -> None:
         pts, opps = engine.att_points(0, engine.pos), engine.team_indices(1)
         options = actions._pass_options(
             engine, 5, 0, [8, 9], pts, engine.vel, engine.ball.copy(), opps, pts[opps], 0.0,
-            offside_line(pts[opps], 76.0), None, actions._unit(engine, 5, 0, 0.0), False)
-        odds = {8: 0.0, 9: 0.0}
+            offside_line(pts[opps], 76.0), None, actions._unit(engine, 5, 0), False)
+        odds, chance = {8: 0.0, 9: 0.0}, actions._guesswork(engine, 5, 0, 0.0)
         for pull, _, payload in options:
             assert isinstance(payload, actions.PassOption)
-            odds[payload.receiver] += math.exp(pull)
+            odds[payload.receiver] += math.exp(pull / chance)
         return odds[9] / (odds[8] + odds[9])
 
     assert 1 - finds_him(35) > 2 * (1 - finds_him(90))
@@ -71,11 +71,11 @@ def test_worth_counts_for_more_with_better_decisions_and_less_with_tired_legs(
         world: World) -> None:
     engine = _engine(world)
     _set(engine, 5, decisions=40)
-    poor = actions._unit(engine, 5, 0, 0.0)
+    poor = actions._unit(engine, 5, 0)
     _set(engine, 5, decisions=85)
-    sharp = actions._unit(engine, 5, 0, 0.0)
+    sharp = actions._unit(engine, 5, 0)
     engine.stamina[5] = 0.4
-    assert sharp < actions._unit(engine, 5, 0, 0.0) < poor
+    assert sharp < actions._unit(engine, 5, 0) < poor
 
 
 def test_he_cant_shoot_with_his_back_to_goal(world: World) -> None:

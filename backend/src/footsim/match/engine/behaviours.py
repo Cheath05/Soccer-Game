@@ -205,7 +205,7 @@ def _react(eng: "MatchEngine", idx: np.ndarray, targets: np.ndarray, team: int) 
     for k, i in enumerate(idx.tolist()):
         if k in nearest or eng.group[i] is PositionGroup.GK:
             continue
-        alertness = (eng.a(i, "reactions") + eng.a(i, "work_rate")) / 200
+        alertness = eng.skill(i, "switches") / 100
         alertness *= 1 - rules.reaction_fatigue * (1 - float(eng.stamina[i]))
         if since < low + (high - low) * (1 - alertness):
             ahead = eng.pos[i] + eng.vel[i] * rules.runs_on

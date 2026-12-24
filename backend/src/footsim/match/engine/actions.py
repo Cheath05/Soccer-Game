@@ -412,7 +412,7 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
     nearest = float(np.min(norms(opp_pts - ball, axis=1))) if len(opps) else 99.0
     pressure = clamp((rules.presses - nearest) / rules.presses, 0, 1)
     line = offside_line(opp_pts, bx)
-    unit = _unit(eng, i, team, pressure)
+    unit = _unit(eng, i, team)
     options: list[Option] = []
 
     facing = eng.facing if eng.attack_dir[team] > 0 else _angle(eng.facing + math.pi)
@@ -441,7 +441,7 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
     if not options:
         return
     pulls = np.array([pull for pull, _, _ in options])
-    weights = np.exp(pulls - pulls.max())
+    weights = np.exp((pulls - pulls.max()) / _guesswork(eng, i, team, pressure))
     choice = options[int(eng.rng.choice(len(options), p=weights / weights.sum()))]
     if look and choice[1] != "shot" and getattr(choice[2], "seconds", None) is None:
         return
@@ -449,7 +449,7 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
         eng.decision_debug = _decision_debug(eng, i, team, options, pulls, choice)
     _, kind, payload = choice
     if kind == "shot":
-        start_shot(eng, i)
+        start_shot(eng, i, first=first)
     elif kind == "touch":
         _settles(eng, i)
         delay = _takes(eng, i, team, "touch")
@@ -477,16 +477,25 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
         eng.decide_at = eng.t + rules.carries.again[payload.urgent]
 
 
-def _unit(eng: "MatchEngine", i: int, team: int, pressure: float) -> float:
+def _unit(eng: "MatchEngine", i: int, team: int) -> float:
     """How many goals of worth add 1 to a pull for player ``i`` now: fewer for a better
-    decision-maker, who is then surer to go for the better ball."""
+    decision-maker, who thinks more of what a ball could lead to."""
     rules = eng.defs.choosing
     poor, sharp = rules.worth
-    unit = (poor + (sharp - poor) * eng.a(i, "decisions") / 100
-            + rules.tired * (1 - float(eng.stamina[i]))
-            + max(0.0, eng.effect(team, "tempo").care))
-    crowd = eng.defs.home_advantage.crowd.decisions * eng.crowd * pressure
-    return float(unit * eng.venue_bias(team, crowd))
+    return float(poor + (sharp - poor) * eng.a(i, "decisions") / 100
+                 + rules.tired * (1 - float(eng.stamina[i]))
+                 + max(0.0, eng.effect(team, "tempo").care))
+
+
+def _guesswork(eng: "MatchEngine", i: int, team: int, pressure: float) -> float:
+    """How much of player ``i``'s choice is chance: 1 for an average one, more for a poor
+    decision-maker, a tired one, and one with the crowd against him and a man on him."""
+    rules, home = eng.defs.choosing.guesswork, eng.defs.home_advantage
+    poor, sharp = rules.decisions
+    chance = (poor + (sharp - poor) * eng.a(i, "decisions") / 100
+              + rules.tired * (1 - float(eng.stamina[i])))
+    crowd = home.crowd.decisions * eng.crowd * pressure + home.familiarity.decisions
+    return float(chance * eng.venue_bias(team, crowd))
 
 
 def _shot_pull(eng: "MatchEngine", i: int, team: int, bx: float, by: float, xg: float) -> float:
@@ -600,6 +609,8 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
     if countering:  # nobody waits for a better one
         ahead, back = max(ahead, 0.0), 0.0
     near -= leans.longer * directness
+    # A good judge looks up the pitch first, and a poor one plays it back to be safe.
+    judges = leans.ahead * (eng.a(i, "decisions") - leans.usual) if mode is None else 0.0
     # None are offside from a throw-in, a goal kick or a corner.
     offside = np.zeros(len(pts), dtype=bool) if mode in (
         "throw", "long_throw", "corner", "goal_kick") else sees_offside(eng, i, pts[:, 0], bx, line)
@@ -624,7 +635,7 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
                                          ahead * np.maximum(forward, 0.0))
                               + back * np.maximum(-forward - 1.0, 0.0)
                               - passes.crowded * _in_the_middle(target)
-                              + leans.forward * directness * forward)
+                              + (leans.forward * directness + judges) * forward)
         if gaps is not None:
             space = passes.room
             result += passes.free * (clip(gaps, space.least, space.most) - space.usual)
@@ -841,7 +852,7 @@ def pass_error(eng: "MatchEngine", team: int, skill: Any, pressure: float, fatig
               + ex.lofted * lofted)
     spread = spread * (1 + eng.effect(team, "tempo").hurry)  # hurried passes go astray more
     if first_touch is not None:
-        spread = spread * (1 + ex.first_time * (1.7 - first_touch / 100))
+        spread = spread * (1 + ex.first_time * put_off(eng, first_touch))
     if crowd:
         home = eng.defs.home_advantage
         spread = spread * eng.venue_bias(team, home.crowd.execution * eng.crowd * pressure)
@@ -878,17 +889,19 @@ def strikes_it_right(eng: "MatchEngine", wrong: Any, wide: Any, long: Any, aside
 
 
 def pass_skill(eng: "MatchEngine", i: int, kind: str, distance: float) -> float:
-    """The rating that decides how well player ``i`` strikes a ball of this ``kind``."""
+    """How well player ``i`` strikes a ball of this ``kind`` over this ``distance``."""
+    rules = eng.defs.passing.execution
     if kind == "throw":
-        return 85.0
+        return rules.throw_in
     if kind == "cross":
-        return eng.a(i, "crossing")
-    if distance > 25 and eng.group[i] is PositionGroup.GK:
-        return eng.a(i, "gk_kicking")
-    skill = eng.a(i, "long_passing" if distance > 25 else "short_passing")
-    if kind == "through":  # the weight of it is judgement as much as technique
-        skill = 0.65 * skill + 0.35 * eng.a(i, "vision")
-    return skill
+        return eng.skill(i, "corner" if eng.taking_restart else "cross")
+    if eng.group[i] is PositionGroup.GK:
+        if eng.in_hands and distance <= rules.keeper_throws:
+            return eng.skill(i, "keeper_throw")
+        if distance > rules.long:
+            return eng.skill(i, "keeper_kick")
+    length = "long" if distance > rules.long else "short"
+    return eng.skill(i, f"{'through' if kind == 'through' else 'pass'}_{length}")
 
 
 def ground_pace(eng: "MatchEngine", target_x: Any, ball_x: float, distance: Any) -> Any:
@@ -976,7 +989,7 @@ def estimate(eng: "MatchEngine", i: int, team: int, receivers: list[int], kinds:
     touch = np.array([_touch(eng, j) for j in receivers])
     close = clip(1 - closes / control.pressure_radius, 0.0, 1.0)
     most = np.where(lanes.into_box(target), rules.box.marked, control.pressure_penalty)
-    keeps = (1 - slips(eng, touch)) * (1 - most * close * (1.7 - touch / 100))
+    keeps = (1 - slips(eng, touch)) * (1 - most * close * put_off(eng, touch))
     free, pressed = rules.estimate.regather  # a heavy touch he gets back
     keeps = keeps + (1 - keeps) * (free + (pressed - free) * close)
     skill = np.array([pass_skill(eng, i, "throw" if mode == "throw" else kind, float(far))
@@ -1033,9 +1046,9 @@ def start_pass(eng: "MatchEngine", i: int, j: int, target: tuple[float, float], 
     else:
         # One for a man to run on to is weighted to get there when he does.
         arrive = _hits_it(eng, i, team, (bx, by), (tx, ty), distance)
-        way, up = direction * (
-            math.sqrt(arrive**2 + 2 * eng.roll_friction * reach) if seconds is None
-            else reach / seconds + eng.roll_friction * seconds / 2), 0.0
+        struck = (math.sqrt(arrive**2 + 2 * eng.roll_friction * reach) if seconds is None
+                  else reach / seconds + eng.roll_friction * seconds / 2)
+        way, up = direction * min(struck, eng.defs.passing.pace.hardest), 0.0
     on_its_way(eng, i, j, (float(aim[0]), float(aim[1])), way, up, 0.1 if lofted else 0.0,
                kind=kind, lofted=lofted, intended=eng.to_pitch(team, tx, ty), length=distance,
                estimate=estimate, run_on=seconds is not None, first=first)
@@ -1062,6 +1075,7 @@ def _hits_it(eng: "MatchEngine", i: int, team: int, ball: tuple[float, float],
     friction = eng.roll_friction
     ways = float(ground_pace(eng, target[0], ball[0], distance)) * np.exp(
         rules.varies * eng.rng.normal(size=2))
+    ways = np.minimum(ways, math.sqrt(max(rules.hardest**2 - 2 * friction * distance, 1.0)))
     opps = eng.team_indices(1 - team)
     blind, sharp = rules.sees_danger
     sees_it = eng.rng.random() < blind + (sharp - blind) * eng.a(i, "decisions") / 100
@@ -1319,6 +1333,13 @@ def slips(eng: "MatchEngine", first_touch: Any) -> Any:
     return eng.defs.passing.control.slips * ((120.0 - first_touch) / 50.0) ** 2
 
 
+def put_off(eng: "MatchEngine", first_touch: Any) -> Any:
+    """How much of what an opponent on him, or no time, costs a touch a player with this
+    ``first_touch`` pays: 1 for an average one."""
+    poor, good = eng.defs.passing.control.pressure_touch
+    return poor + (good - poor) * first_touch / 100
+
+
 def first_touch(eng: "MatchEngine", c: int, info: PassInfo) -> None:
     """Player ``c`` takes a pass from his own side, or miscontrols it: his first touch, how hard
     it comes at him, and whoever is on him."""
@@ -1330,7 +1351,7 @@ def first_touch(eng: "MatchEngine", c: int, info: PassInfo) -> None:
     if familiar:  # at home a little surer, away a little less (2 - the bias)
         p *= 2 - eng.venue_bias(int(eng.team_of[c]), familiar)
     p *= 1 - max(0.0, float(norm(eng.ball_v)) - 15) / 30
-    p *= 1 - _touch_pressure(eng, c, info.into_box) * (1.7 - touch / 100)
+    p *= 1 - _touch_pressure(eng, c, info.into_box) * put_off(eng, touch)
     info.tried.add(c)  # one touch: a miscontrol leaves the ball loose
     if eng.rng.random() < max(0.05, p):
         _take(eng, c, info)
@@ -1626,13 +1647,25 @@ def shot_pressure(eng: "MatchEngine", i: int, team: int, bx: float, by: float) -
     gaps = norms(eng.att_points(team, eng.pos[opps]) - np.array([bx, by]), axis=1)
     k = int(opps[int(np.argmin(gaps))])
     closeness = clamp((rules.radius - float(np.min(gaps))) / rules.radius, 0, 1)
-    closer = (eng.a(k, "def_positioning") + eng.a(k, "standing_tackle")) / 2
+    closer = eng.skill(k, "closes_a_shot")
     composure = (1.2 - eng.a(i, "composure") / 100) / (1.2 - rules.composure_reference / 100)
     return closeness * composure * max(0.0, 1 + rules.per_point * (closer - rules.reference))
 
 
+def save_skill(eng: "MatchEngine", keeper: int, distance: float, alone: bool) -> float:
+    """How good ``keeper`` is at a shot from ``distance`` m: reflexes from close in, his dive and
+    where he stands from further out, and one on ones with a man clean through (``alone``)."""
+    rules = eng.defs.shooting.keeping
+    if alone:
+        return eng.skill(keeper, "save_alone")
+    out = clamp((distance - rules.close) / (rules.far - rules.close), 0.0, 1.0)
+    return ((1 - out) * eng.skill(keeper, "save_close") + out * eng.skill(keeper, "save_far"))
+
+
 def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool = False,
-               free_kick: bool = False) -> None:
+               free_kick: bool = False, first: bool = False) -> None:
+    """Player ``i`` goes for goal: with his head, from the spot, from a free kick, or with his
+    foot (``first``: as the ball comes to him)."""
     team = int(eng.team_of[i])
     bx, by = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
     distance = math.hypot(LENGTH - bx, MID_Y - by)
@@ -1644,38 +1677,34 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
               else shot_chance(eng, i, team, bx, by, header=header))
     pressure = chance.pressure
     keeper = eng.keeper(1 - team)
-    gk = (np.mean([eng.a(keeper, a) for a in ("gk_reflexes", "gk_diving", "gk_positioning")])
-          if keeper is not None else 25.0)
+    shooting = eng.defs.shooting
     if penalty:
-        skill = eng.a(i, "penalties")
-        xg = 0.76
+        xg = shooting.penalty.xg
         p_goal = penalty_probability(eng.players[i].player,
                                      eng.players[keeper].player if keeper is not None else None)
-        p_on = 0.9
+        p_on = shooting.penalty.on_target
     else:
-        # His skill for the shot, against the rating the shot model stands for (shooting.yaml
+        # His skill for the shot, against what the shot model stands for (shooting.yaml
         # reference): an average shooter and keeper score the chance's xG, better ones more.
-        ref = eng.defs.shooting.reference
-        if header:
-            skill, average = eng.a(i, "heading_accuracy"), ref.heading
-        elif free_kick:
-            skill, average = eng.a(i, "free_kicks"), ref.long_shots
-        elif distance > 18:
-            skill, average = eng.a(i, "long_shots"), ref.long_shots
-        else:
-            skill, average = eng.a(i, "finishing"), ref.finishing
-        xg = (max(0.02, 0.09 - 0.0025 * max(distance - 18, 0)) if free_kick
-              else chance.xg)
-        on = eng.defs.shooting.on_target
+        ref = shooting.reference
+        kind = ("header" if header else "free_kick" if free_kick
+                else "long_shot" if distance > shooting.long
+                else "first_time" if first else "shot")
+        better = (eng.skill(i, kind) - getattr(ref, kind)) / 10
+        over = shooting.free_kick
+        xg = (max(over.least, over.xg - over.per_metre * max(distance - over.within, 0.0))
+              if free_kick else chance.xg)
+        on = shooting.on_target
         at, per_metre = on.header if header else on.foot
         p_on = max(on.least, at - per_metre * max(distance - on.close, 0.0)
-                   - on.pressed * min(pressure, 1.0) * header + on.skill * (skill - average) / 100)
-        fin, keep = eng.defs.shooting.finishing, eng.defs.shooting.keeping
-        finishing = (fin.base + fin.slope * skill / 100) / (fin.base + fin.slope * average / 100)
-        keeping = ((keep.base - keep.slope * gk / 100)
-                   / (keep.base - keep.slope * ref.keeper / 100))
+                   - on.pressed * min(pressure, 1.0) * header + on.per_ten * better)
+        keep = shooting.keeping
+        alone = chance.cone == 0 and distance < keep.alone and not (header or free_kick)
+        saves = (save_skill(eng, keeper, distance, alone) - ref.keeper) / 10 \
+            if keeper is not None else -keep.nobody
         # The xG has blocks in it; a shot that gets through scores that much more often.
-        p_goal = min(0.95, xg / (1 - chance.block) * finishing * keeping)
+        p_goal = min(0.95, xg / (1 - chance.block)
+                     * math.exp(shooting.finishing * better - keep.per_ten * saves))
     p_on = max(p_on, min(0.95, p_goal / 0.95))
     blockers, block_chance = chance.blockers, chance.block
     xg = float(xg)  # the chance's xG, as a real xG model rates it: before who shoots and saves
@@ -1740,7 +1769,8 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
     outfield = [k for k, j in enumerate(opps.tolist()) if j != keeper]
     ball = np.array([bx, by])
     eng.emit(
-        "shot", team, i, xg=round(xg, 4), outcome=outcome, header=header, penalty=penalty,
+        "shot", team, i, xg=round(xg, 4), odds=round((1 - block_chance) * p_goal, 4),
+        outcome=outcome, header=header, penalty=penalty,
         free_kick=free_kick, distance=round(distance, 1), xa=round(bx, 1), ya=round(by, 1),
         blockers=blockers, cone=chance.cone, pressure=round(pressure, 3),
         goal_side=int(np.sum(opp_pts[outfield, 0] > bx)) if outfield else 0,

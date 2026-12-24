@@ -59,8 +59,8 @@ passing:      # directness: preference for balls forward over keeping possession
 
 # Transitions: when the ball changes hands, players need a moment to react.
 transition:
-  reaction: [0.3, 1.1]    # s before a player switches to recovering (quicker with better
-                          # reactions and work rate); until then he carries on
+  reaction: [0.1, 1.7]    # s before a player switches to recovering, at 100 and at 0 of the skill
+                          # for it (skills.yaml switches); until then he carries on
   reaction_fatigue: 0.0   # a tired player reacts later: his alertness x (1 - this x (1 -
                           # stamina)) (match-believability.md section J)
   at_once: 2              # the men nearest the ball go after it without waiting

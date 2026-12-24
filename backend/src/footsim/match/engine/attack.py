@@ -34,6 +34,7 @@ from footsim.match.engine.pitch import (
     lane_clearance,
     norms,
     offside_line,
+    threat,
 )
 from footsim.match.engine.state import Intent
 
@@ -493,8 +494,11 @@ def _find_space(eng: "MatchEngine", team: int, players: list[int], layout: Layou
         * norms(spots - here[:, None, :], axis=2)
     travel = rules.travel * norms(spots - own[ks][:, None, :], axis=2)
     raw = np.array([1 - eng.a(players[k], "off_ball") / 100 for k in due])
+    dull, sharp = rules.danger
+    danger = (sharp - (sharp - dull) * raw)[:, None]
     score = (np.minimum(room, rules.gap) + rules.lane * np.minimum(lane, rules.clear)
              - drift - travel
+             + danger * threat(eng.defs.worth, spots[..., 0], spots[..., 1])
              + rules.misjudged * raw[:, None] * eng.rng.standard_normal(room.shape))
     score[~helping, 9:] = -np.inf
     best = np.argmax(score, axis=1)

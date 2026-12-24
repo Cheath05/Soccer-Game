@@ -384,7 +384,7 @@ def test_a_winger_puts_more_crosses_in_than_an_inside_forward(world: World) -> N
         options = actions._pass_options(
             engine, winger, 0, mates, pts, engine.vel, pts[winger], opps, pts[opps], 0.0,
             offside_line(pts[opps], float(pts[winger, 0])), None,
-            actions._unit(engine, winger, 0, 0.0), False)
+            actions._unit(engine, winger, 0), False)
         crosses = [pull for pull, kind, _ in options if kind == "cross"]
         assert crosses
         return float(np.log(np.sum(np.exp(crosses))))

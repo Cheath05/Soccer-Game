@@ -25,6 +25,7 @@ from footsim.defs.formations import FormationDef
 from footsim.defs.loader import GameDefinitions
 from footsim.defs.positions import PositionGroup
 from footsim.defs.roles import RoleDef
+from footsim.defs.skills import SKILLS
 from footsim.domain.attributes import ATTR_INDEX
 from footsim.match.engine import actions, attack, behaviours, movement, restarts
 from footsim.match.engine.clock import ClockState, MatchClock
@@ -139,6 +140,10 @@ class MatchEngine:
         # What each side's instructions do (effect), until an instruction changes.
         self._effects: dict[tuple[int, str], Any] = {}
         self.attr = np.zeros((n, len(ATTR_INDEX)))
+        # The ratings behind each skill (skill), by their column in ``attr``.
+        self._blends = {name: tuple((ATTR_INDEX[a], share)
+                                    for a, share in getattr(defs.skills, name).items())
+                        for name in SKILLS}
         # Each player's running limits, from his ratings (movement.load), and what running has
         # taken out of him: wind comes and goes within a minute, stamina goes over the match.
         self.max_speed = np.zeros(n)
@@ -298,6 +303,12 @@ class MatchEngine:
 
     def a(self, i: int, name: str) -> float:
         return float(self.attr[i, ATTR_INDEX[name]])
+
+    def skill(self, i: int, name: str) -> float:
+        """How good player ``i`` is at one of the things a player does, 1-99, from the ratings
+        behind it (skills.yaml)."""
+        attr = self.attr[i]
+        return float(sum(share * attr[k] for k, share in self._blends[name]))
 
     # --- frames of reference ------------------------------------------------------------
 

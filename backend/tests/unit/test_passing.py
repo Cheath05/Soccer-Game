@@ -354,7 +354,7 @@ def _options(engine: MatchEngine, passer: int, mates: list[int], line: float,
     opps = engine.team_indices(1)
     return actions._pass_options(
         engine, passer, 0, mates, pts, engine.vel * engine.attack_dir[0], engine.ball.copy(),
-        opps, pts[opps], 0.0, line, mode, actions._unit(engine, passer, 0, 0.0), False)
+        opps, pts[opps], 0.0, line, mode, actions._unit(engine, passer, 0), False)
 
 
 def test_a_long_ball_risks_the_ball_where_it_lands_not_at_the_passers_feet(world: World) -> None:

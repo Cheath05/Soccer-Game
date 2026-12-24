@@ -43,6 +43,7 @@
 familiarity:
   execution: 0.0   # pass error
   control: 0.0     # first-touch control
+  decisions: 0.0   # how much of what a player does is chance (choosing.yaml guesswork)
 referee:
   foul: 0.02       # challenges by the away side are called fouls this much more often
   card: 0.08       # the away side's fouls draw a card this much more often

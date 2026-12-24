@@ -110,14 +110,14 @@ def pick_taker(eng: "MatchEngine", restart: Restart) -> int | None:
         return max(outfield, key=lambda i: eng.a(i, "penalties"))
     if restart.kind == "corner":
         crossers = [i for i in outfield if eng.group[i] not in (PositionGroup.CB, PositionGroup.ST)]
-        return max(crossers or outfield, key=lambda i: eng.a(i, "crossing"))
+        return max(crossers or outfield, key=lambda i: eng.skill(i, "corner"))
     if restart.variant == "long_throw":
         return max(outfield, key=lambda i: eng.a(i, "strength"))
     if restart.kind == "kickoff":
         forwards = [i for i in outfield if eng.group[i] in (PositionGroup.ST, PositionGroup.AM)]
         return nearest(forwards or outfield)
     if restart.variant == "dangerous_free_kick":
-        return max(outfield, key=lambda i: eng.a(i, "free_kicks"))
+        return max(outfield, key=lambda i: eng.skill(i, "free_kick"))
     return nearest(outfield)
 
 

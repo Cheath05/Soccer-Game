@@ -33,7 +33,7 @@ def _engine(world: World) -> MatchEngine:
 def _carries(engine: MatchEngine, carrier: int, ball: np.ndarray) -> list[actions.Option]:
     team = int(engine.team_of[carrier])
     return actions._carry_options(engine, carrier, team, ball, 0.0,
-                                  actions._unit(engine, carrier, team, 0.0))
+                                  actions._unit(engine, carrier, team))
 
 
 def _set(engine: MatchEngine, i: int, **values: float) -> None:

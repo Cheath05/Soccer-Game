@@ -87,8 +87,8 @@ export function startGoal(frames: Snapshot[], t: number): GoalMoment | null {
   cz = clamp(cz, 0.15, 2.3)
   const speed = known ? Math.hypot(vx, vy) : 18
   const distance = Math.hypot(line - from[0], cy - from[1])
-  // The last stretch is shown at about half speed so the eye can follow it.
-  const approach = clamp(distance / (0.5 * Math.max(speed, 8)), 0.14, 0.6)
+  // The last stretch is shown a little slower than the match has slowed down to, for the eye to follow.
+  const approach = clamp(distance / (0.9 * Math.max(speed, 8)), 0.12, 0.5)
   const drift = known ? clamp((vy / Math.max(speed, 1)) * 0.5, -0.5, 0.5) : 0
   const rest: [number, number] = [line + dir * REST_DEPTH, clamp(cy + drift, MID_Y - reach, MID_Y + reach)]
   return { t, u: 0, line, from, cross: [line, cy, cz], rest, approach, dead, releaseT: null }

@@ -74,6 +74,24 @@ describe('keeping step with a match whose pace changes', () => {
     expect(Math.min(...seen)).toBeGreaterThan(4.8)
   })
 
+  it('warns the camera before the pace changes, either way', () => {
+    let slowed = Infinity // when it was going slowly, and when the camera was told
+    let told = Infinity
+    let quick = Infinity
+    let toldQuick = Infinity
+    watch(28, () => ({}), (now, _, __, time) => {
+      const pt = time.pt!
+      if (pt > 130 && pt < 175 && time.rate < 3) slowed = Math.min(slowed, now)
+      if (pt > 130 && pt < 175 && time.soon < 3) told = Math.min(told, now)
+      if (pt > 185 && time.rate > 9) quick = Math.min(quick, now)
+      if (pt > 185 && time.soon > 9) toldQuick = Math.min(toldQuick, now)
+    })
+    expect(slowed - told).toBeGreaterThan(0.45)
+    expect(slowed - told).toBeLessThan(0.7)
+    expect(quick - toldQuick).toBeGreaterThan(0.45)
+    expect(quick - toldQuick).toBeLessThan(0.7)
+  })
+
   it('never runs backwards, stops or jumps when the speed is changed, and is soon level again', () => {
     let least = Infinity
     let jumps = 0

@@ -145,7 +145,7 @@ export class Camera {
     // metres shown this side of the point, which come closer together the nearer they are
     const down = (this.h * 0.44 * FAR) / (this.sin * this.zoom * FAR + this.h * 0.44 * this.cos)
     const up = (this.h * 0.56) / (this.zoom * this.sin)
-    const low = PITCH_WIDTH + 2.8 - down
+    const low = PITCH_WIDTH + 3.4 - down
     const high = Math.min(low, up * 1.2 - 16)
     return low < high ? (low + high) / 2 : clamp(y, high, low)
   }

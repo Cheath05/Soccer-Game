@@ -44,6 +44,7 @@ export class Broadcast {
   private star = -1
   private goes = 1 // which way the side on the ball is going
   private starFor = 0
+  private opens = 0 // seconds that it still shows a kick-off with the whole pitch
   /** How much larger than life the men are drawn. */
   size = 1.3
 
@@ -87,8 +88,8 @@ export class Broadcast {
     out[2] = k * this.size
   }
 
-  /** Move the camera on. ``rate``: match seconds a real second; ``held``: the match is stopped on a
-   * goal, so it comes in on the men celebrating. */
+  /** Move the camera on. ``rate``: match seconds a real second, in a moment; ``held``: the match is
+   * stopped on a goal, so it comes in on the men celebrating. */
   step(cast: Cast, dt: number, rate: number, held: boolean, fresh: boolean, look: Look) {
     const { ball, party } = cast
     this.quake *= Math.exp(-dt * 4.2)
@@ -106,8 +107,15 @@ export class Broadcast {
     const ahead = this.goes * left * 0.36 * smooth((40 - left) / 14)
     // the ball's back on the centre spot after a goal: cut to it, as television does
     const cut = fresh || ball.hop > 35
+    const { dead } = cast
+    this.opens = dead?.kind === 'kickoff' ? 2.5 : Math.max(0, this.opens - dt)
+    let pace = rate
+    // a corner or a free kick near goal: it stays for that, however quickly they run to their places
+    if (dead && (dead.kind === 'corner' || dead.kind === 'penalty' || dead.variant === 'dangerous_free_kick')) pace = Math.min(rate, 6)
+    // everyone's off to his place for a kick-off, or there: the whole pitch
+    if (this.opens > 0) pace = Math.max(rate, 13)
     if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, star.x, star.y - 1, 1, 0, fresh, look.calm)
-    else this.cam.step(dt, held ? 1.5 : rate, ball.x, ball.y, ball.nx, ball.ny, near, ahead, cut, look.calm)
+    else this.cam.step(dt, held ? 1.5 : pace, ball.x, ball.y, ball.nx, ball.ny, near, ahead, cut, look.calm)
     // out of the way of a goal's words
     this.radar.step(dt, this.cam, look.radar && !held, ball)
     // drawn bigger than life, and more so the further off they are: on a phone with the whole pitch in

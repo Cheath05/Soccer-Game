@@ -79,6 +79,28 @@ def test_it_has_slowed_down_before_an_attack_and_a_shot(rules: PresentationDef) 
     assert plan.pace.at(630.0) > rules.pace.quick_range[0] * 0.8  # and goes on afterwards
 
 
+def test_after_a_goal_it_gets_on_to_the_kick_off(rules: PresentationDef) -> None:
+    """The picture stands still on a goal for a while, so nobody waits for it again."""
+    paces = {}
+    for scored in (False, True):
+        plan = PacePlanner(rules.pace, rules.real_seconds_per_half)
+        plan.start(0.0, 2700.0)
+        for n in range(1, 6001):
+            t = n / 10
+            if t == 500.0:
+                plan.happened("shot", t - 0.1, {})
+            if t == 500.5 and scored:
+                plan.happened("goal", t - 0.1, {})
+                plan.happened("restart", t - 0.1, {"kind": "kickoff", "variant": "kickoff"})
+            if plan.due():
+                plan.look(90.0 if 490 < t < 501 else 45.0, 5.0, 5, dead=t > 500.5)
+        paces[scored] = plan.pace
+    assert paces[True].at(500.4) == pytest.approx(rules.pace.close)
+    assert paces[False].at(502.0) == pytest.approx(rules.pace.close)
+    assert paces[True].seconds(500.4, 520.0) < paces[False].seconds(500.4, 520.0) - 0.5
+    assert paces[True].seconds(500.4, 510.0) < 2.5
+
+
 @pytest.mark.parametrize(("attacks", "shots"), [(2, 1), (15, 8), (45, 15), (70, 32)])
 def test_a_half_takes_five_minutes_quiet_or_busy(rules: PresentationDef, attacks: int,
                                                  shots: int) -> None:

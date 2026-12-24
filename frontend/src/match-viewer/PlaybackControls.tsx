@@ -50,7 +50,7 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
     </Button>
   )
   const speed = (
-    <Tooltip key="speed" label="1× plays each half in about 5 minutes">
+    <Tooltip key="speed" multiline w={250} label="At 1× a half takes about 5 minutes. It slows down for attacks and shots, and moves on quickly in between.">
       <SegmentedControl {...segments} disabled={off} aria-label="Speed" value={String(live?.speed ?? 1)} onChange={(v) => send({ type: 'speed', value: Number(v) })} data={(live?.speeds ?? [1]).map((s) => ({ value: String(s), label: `${s}×` }))} />
     </Tooltip>
   )

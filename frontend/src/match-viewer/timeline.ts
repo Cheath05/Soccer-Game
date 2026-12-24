@@ -32,12 +32,15 @@ const STEER = 4 // per second: how quickly the picture closes a gap to where the
 const LEAST = 0.3 // of its proper speed: as slow as it goes while the server catches up with it
 const MOST = 2.5 // ...and as fast, catching up with the server
 const FAR = 2 // real seconds: further than this from where it should be, it goes straight there
+const SOON = 0.55 // real seconds ahead that the camera goes by
 
 export class Timeline {
   /** The match time on screen, or null before there's anything to show. */
   pt: number | null = null
   dm = 0 // match seconds since the last picture
   rate = 9 // match seconds a real second
+  /** How fast it will be going in a moment: the camera has moved in or out by the time it is. */
+  soon = 9
   fresh = true // it has jumped: nothing carries over
   goal: GoalMoment | null = null
   holding = false // on the goal now
@@ -82,6 +85,7 @@ export class Timeline {
     this.pt = pt
     this.speed += (speed - this.speed) * (first ? 1 : Math.min(1, dt * 5))
     this.rate = pace.at(pt) * this.speed
+    this.soon = pace.at(pace.after(pt, SOON * this.speed)) * this.speed
     this.watchGoal(pt, dt, tape, sync, holding)
   }
 

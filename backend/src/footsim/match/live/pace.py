@@ -211,6 +211,8 @@ class PacePlanner:
         r = self.rules
         if kind in ("shot", "save", "goal"):
             self._watch(t - r.around[0], t + r.around[1], r.close)
+            if kind == "goal":  # the picture has stood still on it: on to the kick-off
+                self.moments = [(a, min(b, t + STEP), rate) for a, b, rate in self.moments]
         elif kind == "foul" and (data.get("penalty") or data.get("card") in
                                  ("red", "second_yellow")):
             self._watch(t - r.decision[0], t + r.decision[1], r.action)

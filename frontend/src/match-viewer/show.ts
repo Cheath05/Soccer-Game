@@ -145,7 +145,7 @@ export class Show {
     this.fx.step(moved, this.h)
     this.crowd(moved)
     tv.cam.tight = this.replay ? 0.82 : 1
-    tv.step(cast, moved, time.rate, time.holding, time.fresh || this.returned, this.look)
+    tv.step(cast, moved, time.soon, time.holding, time.fresh || this.returned, this.look)
     this.returned = false
     this.board.step(cast, s.still ? 0 : dt, time.fresh)
     this.lineup = match.lineup

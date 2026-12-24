@@ -108,7 +108,7 @@ export default function SimToDate({
       <Menu position="bottom-end" withinPortal>
         <Menu.Target>
           {compact ? (
-            <ActionIcon variant="default" size={44} aria-label="More" loading={start.isPending || running}>
+            <ActionIcon variant="default" size={44} aria-label="Sim to… and Save" loading={start.isPending || running}>
               <span aria-hidden style={{ fontSize: 22, lineHeight: 1 }}>
                 ⋯
               </span>

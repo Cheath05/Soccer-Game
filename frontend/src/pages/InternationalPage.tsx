@@ -8,16 +8,24 @@ import ClubWorldCup from '../components/ClubWorldCup'
 import NationManager from '../components/NationManager'
 import WorldCupQualifiers from '../components/WorldCupQualifiers'
 import { foldText, longDate } from '../lib/format'
+import { useUrlState } from '../lib/urlState'
 
 const CONFEDERATIONS = ['All', 'UEFA', 'CONMEBOL', 'CONCACAF', 'AFC', 'CAF', 'OFC']
 const SHOWN = 60
+
+const TABS: Record<string, string> = { ranking: 'World rankings', wc: 'World Cup', cwc: 'Club World Cup', mine: 'My country' }
 
 /** International football: every national team ranked by its Elo (World Football Elo, moving
  * with every international result), and the latest international matches. */
 export default function InternationalPage() {
   const data = useInternational().data
-  // A national team's manager without a club opens on his country.
-  const only = !!useCareer().data?.nation_only
+  const career = useCareer().data
+  // A national team's manager without a club opens on his country, and has each of these in his
+  // menu; a club's manager with a country as well has it there under My country (lib/nav.ts).
+  const only = !!career?.nation_only
+  const country = only || !!career?.nation
+  const [chosen, setTab] = useUrlState('tab', only ? 'mine' : 'ranking')
+  const tab = TABS[chosen] ? chosen : 'ranking'
   const [confederation, setConfederation] = useState('All')
   const [search, setSearch] = useState('')
   if (!data) return null
@@ -25,22 +33,22 @@ export default function InternationalPage() {
   const teams = data.teams.filter(
     (t) => (confederation === 'All' || t.confederation === confederation) && (!needle || foldText(t.team.name).includes(needle) || t.code.toLowerCase().includes(needle)),
   )
+  const alone = only || (country && tab === 'mine') // one page, not a set of tabs
   return (
     <Stack>
-      <div>
-        <Title order={2}>International</Title>
-        <Text c="dimmed" size="sm">
-          Every national team, ranked by its Elo rating, which moves with each international result. Squads are called up for FIFA’s international windows, when the
-          players are away from their clubs.
-        </Text>
-      </div>
-      <Tabs defaultValue={only ? 'mine' : 'ranking'} keepMounted={false}>
-        <Tabs.List mb="sm">
-          <Tabs.Tab value="ranking">Ranking</Tabs.Tab>
-          <Tabs.Tab value="wc">World Cup</Tabs.Tab>
-          <Tabs.Tab value="cwc">Club World Cup</Tabs.Tab>
-          <Tabs.Tab value="mine">My country</Tabs.Tab>
-        </Tabs.List>
+      <Title order={2}>{!alone ? 'International' : only && tab === 'mine' ? 'Squad' : TABS[tab]}</Title>
+      <Tabs value={tab} onChange={(v) => v && setTab(v)} keepMounted={false}>
+        {!alone && (
+          <Tabs.List mb="sm" className="fs-scroll-tabs">
+            {Object.entries(TABS)
+              .filter(([key]) => key !== 'mine' || !country)
+              .map(([key, label]) => (
+                <Tabs.Tab key={key} value={key}>
+                  {key === 'mine' ? 'Manage a country' : label}
+                </Tabs.Tab>
+              ))}
+          </Tabs.List>
+        )}
         <Tabs.Panel value="mine">
           <NationManager />
         </Tabs.Panel>
@@ -55,7 +63,9 @@ export default function InternationalPage() {
         <Grid.Col span={{ base: 12, lg: 7 }}>
           <Card withBorder padding="sm" aria-label="Ranking">
             <Group justify="space-between" mb="xs" gap="xs">
-              <Title order={4}>Ranking</Title>
+              <Text size="xs" c="dimmed">
+                By Elo rating, which moves with every international result
+              </Text>
               <TextInput size="xs" placeholder="Find a country" value={search} onChange={(e) => setSearch(e.currentTarget.value)} aria-label="Find a country" />
             </Group>
             <SegmentedControl size="xs" mb="xs" fullWidth value={confederation} onChange={setConfederation} data={CONFEDERATIONS} aria-label="Confederation" />

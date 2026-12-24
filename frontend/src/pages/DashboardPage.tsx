@@ -1,474 +1,119 @@
-import { Badge, Button, Card, Grid, Group, Stack, Table, Text } from '@mantine/core'
-import { useNavigate } from '@tanstack/react-router'
+import { Badge, Button, Card, Grid, Group, Stack, Text, VisuallyHidden } from '@mantine/core'
+import { Link, useNavigate } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 
 import { useConferences, useNextSeason, wdl } from '../api/americas'
+import { useCareer, useFinances, useInternational, useMyNation, useTable } from '../api/hooks'
 import { useProgram } from '../api/program'
 import { useRecruiting } from '../api/recruiting'
-import { useCareer, useFinances, useInternational, useMyNation, useSquad, useTable } from '../api/hooks'
-import { tierStars } from '../lib/college'
-import type { Fixture } from '../api/types'
-import { Crest } from '../components/PhoneNav'
-import ResultBadge from '../components/ResultBadge'
-import { confidenceColor, longDate, money, score, shortDate, stageLabel } from '../lib/format'
+import type { Career, Fixture } from '../api/types'
+import { Crest } from '../components/Crest'
+import NeedsYou from '../components/dashboard/NeedsYou'
+import Panel, { Empty, Figures } from '../components/dashboard/Panel'
 import RankTag from '../components/RankTag'
+import ResultBadge from '../components/ResultBadge'
+import { careerKind } from '../lib/career'
+import { confidenceColor, daysBetween, longDate, money, ordinal, score, shortDate, stageLabel } from '../lib/format'
 
+/** Home: the next match and what needs the manager, then how it's going in three cards that each
+ * open the page with the rest. */
 export default function DashboardPage() {
   const career = useCareer().data
-  const table = useTable(career?.competition?.key)
-  // A national team's manager without a club: his country's card instead of a table, a squad
-  // and money.
-  const only = !!career?.nation_only
-  const squad = useSquad(only ? undefined : career?.club.id)
-  // A college coach (W9c): the conference's table instead of a league's, and no money.
-  const college = career?.college ?? null
-  const conferences = useConferences(!!college)
-  const finances = useFinances(!!career && !college && !only).data
-  const recruiting = useRecruiting(!!college).data
-  const outlook = useNextSeason(!!college).data
-  const program = useProgram(college?.mode === 'builder').data
-  const navigate = useNavigate()
   if (!career) return null
-
+  const kind = careerKind(career)
   const next = career.next_fixture
-  const today = next?.date === career.date
-  // The next match is the national team's (an international window, 22 Nov): the page is about
-  // the country, not the club, until it's over.
-  const nationId = career.nation?.id
-  const intl = !only && nationId !== undefined && !!next && (next.home.id === nationId || next.away.id === nationId)
-  const conference = college ? conferences.data?.find((c) => c.key === college.conference) : undefined
-  const rows = conference
-    ? conference.rows.map((r) => ({ position: r.position, club: r.club, played: r.played, goal_difference: r.goals_for - r.goals_against, points: r.points }))
-    : (table.data?.rows ?? [])
-  const mine = rows.findIndex((r) => r.club.id === career.club.id)
-  const window = rows.slice(Math.max(0, mine - 3), Math.max(0, mine - 3) + 7)
-  const unavailable = (squad.data ?? []).filter((p) => p.injury || p.suspended)
-  const tired = (squad.data ?? []).filter((p) => !p.injury && p.condition < 80)
-
-  const daysTo = next ? Math.round((Date.parse(next.date) - Date.parse(career.date)) / 86_400_000) : null
+  const nationId = kind === 'nation' ? career.club.id : career.nation?.id
+  // The next match is the national team's (an international window): Home is about the country,
+  // not the club, until it's over.
+  const nation = kind === 'nation' || (nationId !== undefined && !!next && (next.home.id === nationId || next.away.id === nationId))
 
   return (
-    <Stack gap="sm">
-      <Card className="fs-hero" data-matchday={today || undefined} padding="lg">
-        <Group justify="space-between" align="center">
-          <span className="fs-label">{today ? 'Match day' : 'Next match'}</span>
-          {next && !today && daysTo !== null && (
-            <Badge variant="light" color="gray">
-              in {daysTo} {daysTo === 1 ? 'day' : 'days'}
-            </Badge>
-          )}
-        </Group>
-        {next ? (
+    <Stack gap="md">
+      <VisuallyHidden component="h1">Home</VisuallyHidden>
+      <Grid gap="md">
+        <Grid.Col span={{ base: 12, md: 7 }}>
+          <NextMatch career={career} nation={nation} />
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 5 }}>
+          <NeedsYou career={career} nation={nation} />
+        </Grid.Col>
+        {nation && nationId !== undefined ? (
           <>
-            <Group mt="md" justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
-              <Side id={next.home.id} name={next.home.name} mine={next.home.id === career.club.id || next.home.id === career.nation?.id} />
-              <Text className="fs-num" fz={26} c="dimmed" pt={14}>
-                V
-              </Text>
-              <Side id={next.away.id} name={next.away.name} mine={next.away.id === career.club.id || next.away.id === career.nation?.id} />
-            </Group>
-            <Text size="sm" c="dimmed" ta="center" mt="md">
-              {longDate(next.date)} · {next.competition_name} · {stageLabel(next.stage, next.round, next.tie, next.leg, next.stage_name)}
-            </Text>
-            {today ? (
-              <Button fullWidth size="md" mt="md" color="orange" onClick={() => void navigate({ to: '/matchday' })}>
-                Go to match day
-              </Button>
-            ) : (
-              <Text size="xs" c="dimmed" ta="center" mt={6}>
-                Press Continue to advance.
-              </Text>
-            )}
+            <Third>
+              <CountryPanel />
+            </Third>
+            <Third>
+              <NationResults teamId={nationId} />
+            </Third>
+            <Third>
+              <NationFixtures teamId={nationId} />
+            </Third>
           </>
         ) : (
-          <Text mt="xs">No fixtures scheduled.</Text>
-        )}
-      </Card>
-
-      {intl && nationId !== undefined ? (
-        <Grid gap="sm">
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <CountryCard onOpen={() => void navigate({ to: '/international' })} />
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <NationResults teamId={nationId} />
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <NationFixtures teamId={nationId} />
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Card withBorder h="100%" style={{ cursor: 'pointer' }} onClick={() => void navigate({ to: '/squad' })}>
-              <span className="fs-label">{career.club.name}</span>
-              <Text size="sm" mt="xs" c="dimmed">
-                Your club’s table, results and squad come back here once this international window is over.
-              </Text>
-            </Card>
-          </Grid.Col>
-        </Grid>
-      ) : (
-      <Grid gap="sm">
-        {only && (
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <CountryCard onOpen={() => void navigate({ to: '/international' })} />
-          </Grid.Col>
-        )}
-        {!only && <Grid.Col span={{ base: 12, md: 6 }}>
-          <Card withBorder h="100%" style={{ cursor: 'pointer' }} onClick={() => void navigate({ to: college ? '/college' : '/league' })}>
-            <Group justify="space-between" align="center">
-              <span className="fs-label">{college ? college.conference_name : career.competition?.name}</span>
-              {career.position && (
-                <Text className="fs-num fs-accent" fz={22} lh={1}>
-                  {ordinal(career.position)}
-                </Text>
-              )}
-            </Group>
-            <Table mt="xs" verticalSpacing={6} withRowBorders={false}>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th w={28} />
-                  <Table.Th />
-                  <Table.Th ta="right" className="fs-label">P</Table.Th>
-                  <Table.Th ta="right" className="fs-label">GD</Table.Th>
-                  <Table.Th ta="right" className="fs-label">Pts</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {window.map((r) => {
-                  const me = r.club.id === career.club.id
-                  return (
-                    <Table.Tr key={r.club.id} bg={me ? 'var(--fs-surface-2)' : undefined} fw={me ? 700 : undefined}>
-                      <Table.Td c={me ? 'teal' : 'dimmed'} className="fs-num" style={{ borderRadius: '8px 0 0 8px' }}>
-                        {r.position}
-                      </Table.Td>
-                      <Table.Td>{r.club.name}</Table.Td>
-                      <Table.Td ta="right" c="dimmed">{r.played}</Table.Td>
-                      <Table.Td ta="right" c="dimmed">{r.goal_difference > 0 ? `+${r.goal_difference}` : r.goal_difference}</Table.Td>
-                      <Table.Td ta="right" className="fs-num" fz={17} style={{ borderRadius: '0 8px 8px 0' }}>
-                        {r.points}
-                      </Table.Td>
-                    </Table.Tr>
-                  )
-                })}
-              </Table.Tbody>
-            </Table>
-          </Card>
-        </Grid.Col>}
-        <Grid.Col span={{ base: 12, md: 6 }}>
-          <Card withBorder h="100%">
-            <span className="fs-label">Recent results</span>
-            <Stack gap={2} mt="xs">
-              {career.recent.length === 0 && (
-                <Text size="sm" c="dimmed">
-                  No matches played yet.
-                </Text>
-              )}
-              {career.recent.map((f: Fixture) => {
-                const home = f.home.id === career.club.id
-                return (
-                  <Group
-                    key={f.id}
-                    className="fs-row"
-                    justify="space-between"
-                    wrap="nowrap"
-                    gap="xs"
-                    py={8}
-                    px={6}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => void navigate({ to: '/match/$fixtureId', params: { fixtureId: String(f.id) } })}
-                  >
-                    <ResultBadge fixture={f} clubId={career.club.id} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <Text size="sm" fw={600} truncate>
-                        <RankTag clubId={home ? f.away.id : f.home.id} />
-                        {home ? f.away.name : f.home.name}
-                        <Text span c="dimmed" fw={400}>
-                          {' '}
-                          ({home ? 'H' : 'A'})
-                        </Text>
-                      </Text>
-                      <Text size="xs" c="dimmed" truncate>
-                        {shortDate(f.date)} · {f.competition_name}
-                      </Text>
-                    </div>
-                    <Text className="fs-num" fz={20} style={{ whiteSpace: 'nowrap' }}>
-                      {score(f)}
-                    </Text>
-                  </Group>
-                )
-              })}
-            </Stack>
-          </Card>
-        </Grid.Col>
-        {!only && <Grid.Col span={{ base: 12, md: 6 }}>
-          <Card withBorder h="100%" style={{ cursor: 'pointer' }} onClick={() => void navigate({ to: '/squad' })}>
-            <span className="fs-label">Squad status</span>
-            <Stack gap={8} mt="xs">
-              {unavailable.length === 0 && tired.length === 0 && (
-                <Text size="sm">
-                  <Text span c="teal" fw={700}>
-                    ●{' '}
-                  </Text>
-                  Everyone is fit and available.
-                </Text>
-              )}
-              {unavailable.map((p) => (
-                <Group key={p.id} justify="space-between" wrap="nowrap">
-                  <Text size="sm" truncate>
-                    {p.name}
-                  </Text>
-                  <Badge color="red" variant="light" style={{ flexShrink: 0 }}>
-                    {p.injury ? `${p.injury} (back ${shortDate(p.injured_until ?? career.date)})` : `Suspended ${p.suspended}`}
-                  </Badge>
-                </Group>
-              ))}
-              {tired.slice(0, 5).map((p) => (
-                <Group key={p.id} justify="space-between" wrap="nowrap">
-                  <Text size="sm" truncate>
-                    {p.name}
-                  </Text>
-                  <Badge color="yellow" variant="light" style={{ flexShrink: 0 }}>
-                    Condition {p.condition}%
-                  </Badge>
-                </Group>
-              ))}
-            </Stack>
-          </Card>
-        </Grid.Col>}
-        {college && (
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Card withBorder h="100%" style={{ cursor: 'pointer' }} onClick={() => void navigate({ to: '/college' })}>
-              <Group justify="space-between">
-                <span className="fs-label">Your program</span>
-                <Badge variant="light" title={`Program tier ${college.tier} of 5`}>
-                  {tierStars(college.tier)}
-                </Badge>
-              </Group>
-              <Group mt="sm" grow align="flex-start">
-                <Figure label="Overall" value={wdl(conference?.rows.find((r) => r.club.id === career.club.id)?.overall)} />
-                <Figure label="Conference" value={career.position ? ordinal(career.position) : '–'} />
-                <Figure label="RPI rank" value={college.rpi_rank ? `${college.rpi_rank}` : '–'} />
-                <Figure label="Prestige" value={`${college.prestige}`} />
-              </Group>
-              {(college.prestige_facilities ?? 0) > 0 && (
-                <Text size="xs" c="dimmed" mt={4}>
-                  Prestige {college.prestige - (college.prestige_facilities ?? 0)} from results and tier, +{college.prestige_facilities} from your facilities: what recruits see.
-                </Text>
-              )}
-              {program && program.mode === 'builder' && (
-                <Text size="sm" mt="xs" c="dimmed">
-                  Balance {money(program.balance_eur)} · training level {program.facilities.find((f) => f.kind === 'training')?.level} · stadium level{' '}
-                  {program.facilities.find((f) => f.kind === 'stadium')?.level} ({program.capacity.toLocaleString()} seats)
-                </Text>
-              )}
-            </Card>
-          </Grid.Col>
-        )}
-        {college && outlook && (
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Card withBorder h="100%" style={{ cursor: 'pointer' }} onClick={() => void navigate({ to: '/squad', search: { view: 'next' } as never })}>
-              <Group justify="space-between">
-                <span className="fs-label">Next season, {outlook.season}</span>
-                {outlook.may_leave > 0 && (
-                  <Badge color="orange" variant="light">
-                    {outlook.may_leave} may leave early
-                  </Badge>
-                )}
-              </Group>
-              <Group mt="sm" grow align="flex-start">
-                <Figure label="Staying" value={`${outlook.staying}`} />
-                <Figure label="Leaving" value={`${outlook.leaving}`} />
-                <Figure label="Joining" value={`${outlook.joining}`} />
-                <Figure label="Places" value={`${outlook.staying + outlook.joining}/${outlook.roster_max}`} />
-              </Group>
-            </Card>
-          </Grid.Col>
-        )}
-        {recruiting && (
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Card withBorder h="100%" style={{ cursor: 'pointer' }} onClick={() => void navigate({ to: '/recruiting' })}>
-              <Group justify="space-between">
-                <span className="fs-label">Recruiting</span>
-                <Text size="xs" c="dimmed">
-                  {{ before: `Offers open ${shortDate(recruiting.start)}`, open: `Signing day ${shortDate(recruiting.signing_day)}`, late: `Class closes ${shortDate(recruiting.close)}`, closed: 'Class closed' }[recruiting.phase]}
-                </Text>
-              </Group>
-              <Group mt="sm" grow align="flex-start">
-                <Figure label="Class" value={`${recruiting.class_count}`} />
-                <Figure label="Targets" value={`${recruiting.targets}`} />
-                <Figure label="Scholarships left" value={Math.max(0, recruiting.funding - recruiting.returning_money - recruiting.class_money).toFixed(1)} />
-              </Group>
-            </Card>
-          </Grid.Col>
-        )}
-        {finances && (
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Card withBorder h="100%" style={{ cursor: 'pointer' }} onClick={() => void navigate({ to: '/finances' })}>
-              <Group justify="space-between">
-                <span className="fs-label">Finances</span>
-                {finances.board && (
-                  <Badge color={confidenceColor(finances.board.confidence)} variant="light">
-                    Board: {finances.board.mood}
-                  </Badge>
-                )}
-              </Group>
-              <Group mt="sm" grow align="flex-start">
-                <Figure label="Balance" value={money(finances.balance_eur)} color={finances.balance_eur < 0 ? 'red.5' : undefined} />
-                <Figure label="Budget" value={money(finances.budget_eur)} />
-                <Figure label="Monthly" value={money(finances.monthly.profit_eur)} color={finances.monthly.profit_eur < 0 ? 'red.5' : 'teal'} />
-              </Group>
-            </Card>
-          </Grid.Col>
+          <>
+            <Third>{kind === 'college' ? <ConferencePanel career={career} /> : <LeaguePanel career={career} />}</Third>
+            <Third>
+              <Panel title="Results" to="/fixtures">
+                <Results fixtures={career.recent} teamId={career.club.id} />
+              </Panel>
+            </Third>
+            <Third>{kind === 'college' ? <ProgramPanel career={career} /> : <MoneyPanel />}</Third>
+          </>
         )}
       </Grid>
-      )}
     </Stack>
   )
-
 }
 
-/** The national team's latest results (an international window on Home). */
-function NationResults({ teamId }: { teamId: number }) {
-  const mine = useMyNation().data
+function Third({ children }: { children: ReactNode }) {
+  return <Grid.Col span={{ base: 12, sm: 6, lg: 4 }}>{children}</Grid.Col>
+}
+
+function NextMatch({ career, nation }: { career: Career; nation: boolean }) {
   const navigate = useNavigate()
-  const recent = mine?.recent ?? []
+  const next = career.next_fixture
+  const today = next?.date === career.date
+  const days = next ? daysBetween(career.date, next.date) : null
+  const mine = (id: number) => id === career.club.id || id === career.nation?.id
   return (
-    <Card withBorder h="100%">
-      <span className="fs-label">{mine?.team?.name ?? 'Your country'}: recent results</span>
-      <Stack gap={2} mt="xs">
-        {recent.length === 0 && (
-          <Text size="sm" c="dimmed">
-            No matches played yet.
-          </Text>
+    <Card component="section" aria-label="Next match" className="fs-hero" data-matchday={today || undefined} padding="lg" h="100%">
+      <Group justify="space-between" align="center">
+        <span className="fs-label">{today ? 'Match day' : 'Next match'}</span>
+        {next && !today && (
+          <Badge variant="light" color="gray">
+            in {days} {days === 1 ? 'day' : 'days'}
+          </Badge>
         )}
-        {recent.map((f: Fixture) => {
-          const home = f.home.id === teamId
-          return (
-            <Group key={f.id} className="fs-row" justify="space-between" wrap="nowrap" gap="xs" py={8} px={6} style={{ cursor: 'pointer' }} onClick={() => void navigate({ to: '/match/$fixtureId', params: { fixtureId: String(f.id) } })}>
-              <ResultBadge fixture={f} clubId={teamId} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <Text size="sm" fw={600} truncate>
-                  {home ? f.away.name : f.home.name}
-                  <Text span c="dimmed" fw={400}>
-                    {' '}
-                    ({f.neutral ? 'N' : home ? 'H' : 'A'})
-                  </Text>
-                </Text>
-                <Text size="xs" c="dimmed" truncate>
-                  {shortDate(f.date)} · {f.competition_name}
-                </Text>
-              </div>
-              <Text className="fs-num" fz={20} style={{ whiteSpace: 'nowrap' }}>
-                {score(f)}
-              </Text>
-            </Group>
-          )
-        })}
-      </Stack>
-    </Card>
-  )
-}
-
-/** The national team's coming matches (an international window on Home). */
-function NationFixtures({ teamId }: { teamId: number }) {
-  const mine = useMyNation().data
-  const fixtures = mine?.fixtures ?? []
-  return (
-    <Card withBorder h="100%">
-      <span className="fs-label">Coming up</span>
-      <Stack gap={6} mt="xs">
-        {fixtures.length === 0 && (
-          <Text size="sm" c="dimmed">
-            Nothing else scheduled yet.
+      </Group>
+      {next ? (
+        <Stack justify="space-between" style={{ flex: 1 }} gap="md" mt="md">
+          <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+            <Side id={next.home.id} name={next.home.name} mine={mine(next.home.id)} />
+            <Text className="fs-num" fz={26} c="dimmed" pt={14}>
+              V
+            </Text>
+            <Side id={next.away.id} name={next.away.name} mine={mine(next.away.id)} />
+          </Group>
+          <Text size="sm" c="dimmed" ta="center">
+            {longDate(next.date)} · {next.competition_name} · {stageLabel(next.stage, next.round, next.tie, next.leg, next.stage_name)}
           </Text>
-        )}
-        {fixtures.map((f: Fixture) => {
-          const home = f.home.id === teamId
-          return (
-            <Group key={f.id} justify="space-between" wrap="nowrap" gap="xs">
-              <div style={{ minWidth: 0 }}>
-                <Text size="sm" fw={600} truncate>
-                  {home ? f.away.name : f.home.name}
-                  <Text span c="dimmed" fw={400}>
-                    {' '}
-                    ({f.neutral ? 'N' : home ? 'H' : 'A'})
-                  </Text>
-                </Text>
-                <Text size="xs" c="dimmed" truncate>
-                  {f.competition_name}
-                </Text>
-              </div>
-              <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-                {shortDate(f.date)}
-              </Text>
-            </Group>
-          )
-        })}
-      </Stack>
-    </Card>
-  )
-}
-
-/** A national team's manager without a club: his country's world ranking and call-ups. */
-function CountryCard({ onOpen }: { onOpen: () => void }) {
-  const mine = useMyNation().data
-  const ranked = useInternational().data?.teams.find((t) => t.code === mine?.code)
-  if (!mine?.team) return null
-  const called = mine.players.filter((p) => p.selected)
-  const injured = called.filter((p) => p.injured)
-  return (
-    <Card withBorder h="100%" style={{ cursor: 'pointer' }} onClick={onOpen}>
-      <Group justify="space-between">
-        <span className="fs-label">Your country</span>
-        <Badge variant="light">{mine.code}</Badge>
-      </Group>
-      <Group mt="sm" grow align="flex-start">
-        <Figure label="World rank" value={ranked ? `${ranked.rank}` : '–'} />
-        <Figure label="Elo" value={ranked ? `${Math.round(ranked.elo)}` : '–'} />
-        <Figure label="Squad" value={`${called.length}/${mine.squad_size}`} />
-      </Group>
-      {mine.world_cup && (
-        <Text size="sm" mt="xs" fw={600}>
-          {mine.world_cup}
+          {today ? (
+            <Button fullWidth size="md" color="orange" onClick={() => void navigate({ to: '/matchday' })}>
+              Go to match day
+            </Button>
+          ) : (
+            <Button variant="default" mx="auto" onClick={() => void navigate({ to: '/tactics', search: nation && career.nation && !career.nation_only ? { team: 'nation' } : {} })}>
+              Set up the team
+            </Button>
+          )}
+        </Stack>
+      ) : (
+        <Text mt="xs" c="dimmed">
+          {nation ? 'Nothing scheduled yet. Continue moves on to the next international window.' : 'No fixtures scheduled.'}
         </Text>
       )}
-      <Stack gap={6} mt="sm">
-        {injured.length === 0 ? (
-          <Text size="sm">
-            <Text span c="teal" fw={700}>
-              ●{' '}
-            </Text>
-            Everyone called up is fit.
-          </Text>
-        ) : (
-          injured.map((p) => (
-            <Group key={p.id} justify="space-between" wrap="nowrap">
-              <Text size="sm" truncate>
-                {p.name}
-              </Text>
-              <Badge color="red" variant="light" style={{ flexShrink: 0 }}>
-                Injured
-              </Badge>
-            </Group>
-          ))
-        )}
-      </Stack>
     </Card>
   )
-}
-
-function Figure({ label, value, color }: { label: string; value: string; color?: string }) {
-  return (
-    <div>
-      <div className="fs-label">{label}</div>
-      <Text className="fs-num" fz={22} c={color}>
-        {value}
-      </Text>
-    </div>
-  )
-}
-
-function ordinal(n: number): string {
-  const suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'
-  return `${n}${suffix}`
 }
 
 function Side({ id, name, mine }: { id: number; name: string; mine: boolean }) {
@@ -480,5 +125,189 @@ function Side({ id, name, mine }: { id: number; name: string; mine: boolean }) {
         {name}
       </Text>
     </Stack>
+  )
+}
+
+function LeaguePanel({ career }: { career: Career }) {
+  const table = useTable(career.competition?.key)
+  return <Standing title={career.competition?.name ?? 'League'} to="/league" position={career.position} rows={table.data?.rows ?? []} clubId={career.club.id} />
+}
+
+function ConferencePanel({ career }: { career: Career }) {
+  const conference = useConferences(true).data?.find((c) => c.key === career.college?.conference)
+  const rows = (conference?.rows ?? []).map((r) => ({ position: r.position, club: r.club, played: r.played, goal_difference: r.goals_for - r.goals_against, points: r.points }))
+  return <Standing title={career.college?.conference_name ?? 'Conference'} to="/college" search={{ tab: 'tables' }} position={career.position} rows={rows} clubId={career.club.id} />
+}
+
+interface Row {
+  position: number
+  club: { id: number; name: string }
+  played: number
+  goal_difference: number
+  points: number
+}
+
+/** The table around the user's club: five places of it. */
+function Standing({ title, to, search, position, rows, clubId }: { title: string; to: string; search?: Record<string, string>; position: number | null; rows: Row[]; clubId: number }) {
+  const at = rows.findIndex((r) => r.club.id === clubId)
+  const from = Math.max(0, Math.min(at - 2, rows.length - 5))
+  return (
+    <Panel
+      title={title}
+      to={to}
+      search={search}
+      right={
+        position && (
+          <Text className="fs-num fs-accent" fz={22} lh={1}>
+            {ordinal(position)}
+          </Text>
+        )
+      }
+    >
+      <table className="fs-standing">
+        <thead>
+          <tr>
+            <th scope="col" aria-label="Place" />
+            <th scope="col" aria-label="Team" />
+            <th scope="col">P</th>
+            <th scope="col">GD</th>
+            <th scope="col">Pts</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.slice(from, from + 5).map((r) => (
+            <tr key={r.club.id} data-mine={r.club.id === clubId || undefined}>
+              <td className="fs-num">{r.position}</td>
+              <td>{r.club.name}</td>
+              <td>{r.played}</td>
+              <td>{r.goal_difference > 0 ? `+${r.goal_difference}` : r.goal_difference}</td>
+              <td className="fs-num">{r.points}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Panel>
+  )
+}
+
+function Results({ fixtures, teamId }: { fixtures: Fixture[]; teamId: number }) {
+  if (fixtures.length === 0) return <Empty>No matches played yet.</Empty>
+  return fixtures.slice(0, 5).map((f) => {
+    const home = f.home.id === teamId
+    const opponent = home ? f.away : f.home
+    return (
+      <Link key={f.id} to="/match/$fixtureId" params={{ fixtureId: String(f.id) }} className="fs-result">
+        <ResultBadge fixture={f} clubId={teamId} />
+        <span className="fs-result-text">
+          <b>
+            <RankTag clubId={opponent.id} />
+            {opponent.name} <span>({f.neutral ? 'N' : home ? 'H' : 'A'})</span>
+          </b>
+          <small>
+            {shortDate(f.date)} · {f.competition_name}
+          </small>
+        </span>
+        <Text span className="fs-num" fz={20} style={{ whiteSpace: 'nowrap' }}>
+          {score(f)}
+        </Text>
+      </Link>
+    )
+  })
+}
+
+function MoneyPanel() {
+  const f = useFinances().data
+  if (!f) return null
+  return (
+    <Panel title="Finances" to="/finances">
+      <Figures
+        rows={[
+          { label: 'Transfer budget', value: money(f.budget_eur) },
+          { label: 'Balance', value: money(f.balance_eur), color: f.balance_eur < 0 ? 'red.5' : undefined },
+          { label: 'Each month', value: money(f.monthly.profit_eur), color: f.monthly.profit_eur < 0 ? 'red.5' : 'teal' },
+          ...(f.board ? [{ label: 'The board', value: f.board.mood, color: confidenceColor(f.board.confidence) }] : []),
+        ]}
+      />
+    </Panel>
+  )
+}
+
+function ProgramPanel({ career }: { career: Career }) {
+  const college = career.college!
+  const record = useConferences(true)
+    .data?.find((c) => c.key === college.conference)
+    ?.rows.find((r) => r.club.id === career.club.id)?.overall
+  const recruiting = useRecruiting(true).data
+  const outlook = useNextSeason(true).data
+  const program = useProgram(college.mode === 'builder').data
+  return (
+    <Panel title="Your program" to="/program">
+      <Figures
+        rows={[
+          { label: 'Season record', value: wdl(record) },
+          { label: 'RPI rank', value: college.rpi_rank ? ordinal(college.rpi_rank) : '–' },
+          { label: 'Prestige', value: `${college.prestige}` },
+          ...(program?.mode === 'builder' ? [{ label: 'Balance', value: money(program.balance_eur), color: program.balance_eur < 0 ? 'red.5' : undefined }] : []),
+          ...(recruiting ? [{ label: 'Next class', value: `${recruiting.class_count} signed` }] : []),
+          ...(outlook ? [{ label: 'Next season’s roster', value: `${outlook.staying + outlook.joining} of ${outlook.roster_max}` }] : []),
+        ]}
+      />
+    </Panel>
+  )
+}
+
+/** The country: its world ranking, squad and place on the road to the World Cup. */
+function CountryPanel() {
+  const mine = useMyNation().data
+  const ranked = useInternational().data?.teams.find((t) => t.code === mine?.code)
+  if (!mine?.team) return null
+  return (
+    <Panel title={mine.team.name} to="/international" search={{ tab: 'mine' }}>
+      <Figures
+        rows={[
+          { label: 'World rank', value: ranked ? ordinal(ranked.rank) : '–' },
+          { label: 'Elo rating', value: ranked ? `${Math.round(ranked.elo)}` : '–' },
+          { label: 'Called up', value: `${mine.players.filter((p) => p.selected).length} of ${mine.squad_size}` },
+        ]}
+      />
+      {mine.world_cup && (
+        <Text size="sm" mt="sm" c="dimmed">
+          {mine.world_cup}
+        </Text>
+      )}
+    </Panel>
+  )
+}
+
+function NationResults({ teamId }: { teamId: number }) {
+  return (
+    <Panel title="Results" to="/fixtures">
+      <Results fixtures={useMyNation().data?.recent ?? []} teamId={teamId} />
+    </Panel>
+  )
+}
+
+function NationFixtures({ teamId }: { teamId: number }) {
+  const fixtures = useMyNation().data?.fixtures ?? []
+  return (
+    <Panel title="Coming up" to="/calendar">
+      {fixtures.length === 0 && <Empty>Nothing else scheduled yet.</Empty>}
+      {fixtures.slice(0, 5).map((f) => {
+        const home = f.home.id === teamId
+        return (
+          <div key={f.id} className="fs-result">
+            <span className="fs-result-text">
+              <b>
+                {home ? f.away.name : f.home.name} <span>({f.neutral ? 'N' : home ? 'H' : 'A'})</span>
+              </b>
+              <small>{f.competition_name}</small>
+            </span>
+            <Text span size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+              {shortDate(f.date)}
+            </Text>
+          </div>
+        )
+      })}
+    </Panel>
   )
 }

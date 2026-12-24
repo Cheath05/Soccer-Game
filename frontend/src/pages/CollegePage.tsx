@@ -18,10 +18,10 @@ import { useUrlState } from '../lib/urlState'
 // MLS's SuperDraft.
 
 const TABS = [
-  { value: 'tables', label: 'Conferences' },
-  { value: 'rpi', label: 'RPI' },
-  { value: 'ncaa', label: 'NCAA' },
-  { value: 'draft', label: 'Draft pool' },
+  { value: 'tables', label: 'Conferences', title: 'Conferences' },
+  { value: 'rpi', label: 'RPI', title: 'National rankings' },
+  { value: 'ncaa', label: 'NCAA', title: 'NCAA tournament' },
+  { value: 'draft', label: 'Draft pool', title: 'MLS draft pool' },
 ]
 
 const GROUPS: Record<string, string[]> = {
@@ -39,9 +39,9 @@ const DIVISIONS = [
 ]
 
 const LOWER_TABS = [
-  { value: 'tables', label: 'Conferences' },
-  { value: 'rpi', label: 'RPI' },
-  { value: 'ncaa', label: 'National tournament' },
+  { value: 'tables', label: 'Conferences', title: 'Conferences' },
+  { value: 'rpi', label: 'RPI', title: 'National rankings' },
+  { value: 'ncaa', label: 'National tournament', title: 'National tournament' },
 ]
 
 const PHONE_LABELS: Record<string, string> = { tables: 'Tables', draft: 'Draft', ncaa: 'NCAA', adt: 'All-Div' }
@@ -57,22 +57,27 @@ export default function CollegePage() {
   const adt = useAllDivision(true)
   const { phone } = useDevice()
   // On a phone the labels are shortened so every tab fits.
-  const tabs = [...(lower ? LOWER_TABS : TABS), ...(adt.data ? [{ value: 'adt', label: 'All-Division' }] : [])].map((t) =>
+  const tabs = [...(lower ? LOWER_TABS : TABS), ...(adt.data ? [{ value: 'adt', label: 'All-Division', title: 'All-Division Tournament' }] : [])].map((t) =>
     phone ? { ...t, label: PHONE_LABELS[t.value] ?? t.label } : t,
   )
   const shown = tabs.some((t) => t.value === tab) ? tab : 'tables'
 
+  // A college coach's menu has these views as entries of their own (lib/nav.ts); for anyone else
+  // they're this page's tabs.
+  const coach = !!useCareer().data?.college
+  const title = !coach ? 'College soccer' : shown === 'tables' ? 'Conference' : (tabs.find((t) => t.value === shown)?.title ?? 'College soccer')
+
   return (
     <Stack gap="sm">
-      <div>
-        <Title order={2}>College soccer</Title>
+      <Group justify="space-between" gap="xs">
+        <Title order={2}>{title}</Title>
+        <SegmentedControl size={phone ? 'sm' : 'xs'} value={div} onChange={setDiv} data={DIVISIONS} aria-label="Division" />
+      </Group>
+      {lower && (
         <Text size="sm" c="dimmed">
-          {lower
-            ? `NCAA Division ${division === 2 ? 'II' : 'III'} men’s soccer: where the players D-I didn’t sign go on developing. Their best enter the transfer portal in December.`
-            : 'NCAA Division I men’s soccer: where MLS’s SuperDraft finds its players'}
+          Where the players D-I didn’t sign go on developing. Their best enter the transfer portal in December.
         </Text>
-      </div>
-      <SegmentedControl value={div} onChange={setDiv} data={DIVISIONS} aria-label="Division" />
+      )}
       {conferences.isPending ? (
         <Loader />
       ) : missing ? (
@@ -84,7 +89,7 @@ export default function CollegePage() {
         <Text c="red">{conferences.error?.message}</Text>
       ) : (
         <>
-          <SegmentedControl fullWidth value={shown} onChange={setTab} data={tabs} aria-label="College view" />
+          {!coach && <SegmentedControl fullWidth value={shown} onChange={setTab} data={tabs.map(({ value, label }) => ({ value, label }))} aria-label="College view" />}
           {shown === 'tables' && <Conferences key={div} list={conferences.data} />}
           {shown === 'rpi' && <Rankings division={division} />}
           {shown === 'ncaa' && (lower ? <LowerBracket division={division} /> : <NcaaBracket />)}
@@ -219,7 +224,7 @@ function Conferences({ list }: { list: Conference[] }) {
             </Table.Tbody>
           </Table>
           <Text size="xs" c="dimmed" mt={6} px={4}>
-            Conference games only. {hasTournament ? `The marked places go to the ${conf.short_name} Tournament; its winner gets the NCAA’s automatic bid.` : 'The top place takes the NCAA’s automatic bid.'}
+            {overall ? 'Ordered by conference games.' : 'Conference games only.'} {hasTournament ? `The marked places go to the ${conf.short_name} Tournament; its winner gets the NCAA’s automatic bid.` : 'The top place takes the NCAA’s automatic bid.'}
           </Text>
         </Card>
       )}

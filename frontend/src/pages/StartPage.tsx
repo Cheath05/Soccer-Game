@@ -6,7 +6,7 @@ import { useCollegePrograms, useDeleteCareer, useLoadCareer, useNewCareer, useSa
 import LeaguePicker from '../components/LeaguePicker'
 import { tierStars } from '../lib/college'
 import SimulationPicker from '../components/SimulationPicker'
-import { Crest } from '../components/PhoneNav'
+import { Crest } from '../components/Crest'
 import VersionTag from '../components/VersionTag'
 import { AccountFooter } from '../components/AuthGate'
 import type { SaveSlot, StartProgress } from '../api/types'

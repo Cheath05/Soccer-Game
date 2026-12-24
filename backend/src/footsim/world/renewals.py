@@ -35,6 +35,7 @@ from footsim.world.clauses import lapse_clauses
 from footsim.world.college.common import COLLEGE_CONTRACT
 from footsim.world.context import World
 from footsim.world.finance import signing_cost_cents, weeks_left
+from footsim.world.managing.profile import wage_factor
 from footsim.world.market import FREE, _Market
 from footsim.world.meta import CareerMeta
 from footsim.world.mls import sync_clubs
@@ -236,12 +237,14 @@ def expiring_for_user(conn: Connection, world: World, meta: CareerMeta, day: dat
     if not rows:
         return []
     market = _Market(conn, world, meta, day, season_end)
+    cheaper = wage_factor(conn, world, meta)  # the user's way with players
     result = []
     for _, person, _, end in rows:
         k = market.players.index.get(person)
         if k is None:
             continue
         asks, years, willing = _terms(market, meta.user_club_id, k)
+        asks = round(asks * cheaper)
         longest = max_contract_years(float(market.age[k]), market.rules)
         years = min(years, longest)
         # Round figures in the user's currency.

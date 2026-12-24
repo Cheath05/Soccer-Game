@@ -19,6 +19,7 @@ from footsim.defs.college import HsRecruitingDef
 from footsim.persistence.schema import club, nation, recruit
 from footsim.world.college import recruiting as rc
 from footsim.world.context import World
+from footsim.world.managing.profile import sharper
 from footsim.world.meta import CareerMeta
 
 PHASE_BEFORE = "before"  # the class is ranked; offers open on the calendar's start
@@ -163,7 +164,8 @@ WANTS = {
 
 
 def _view(board: rc.Board, user: int, r: rc.Recruit, names: dict[int, str],
-          nations: dict[int, str], starters: Counter[str], detail: bool) -> RecruitView:
+          nations: dict[int, str], starters: Counter[str], detail: bool, sharp: float
+          ) -> RecruitView:
     hs = board.hs
     ux = hs.user
     row = board.interest.get((r.id, user))
@@ -180,9 +182,10 @@ def _view(board: rc.Board, user: int, r: rc.Recruit, names: dict[int, str],
     elif known and ranked:
         leader = (ranked[0][1].club_id, names[ranked[0][1].club_id])
     truth_potential = r.potential
-    overall = estimate(board.meta.seed, r.id, "overall", r.overall, knowledge,
+    seen = min(1.0, knowledge + sharp)  # the coach's own eye for a player (world/managing)
+    overall = estimate(board.meta.seed, r.id, "overall", r.overall, seen,
                        ux.overall_error_sd, ux.overall_width, ux.width_floor)
-    potential = estimate(board.meta.seed, r.id, "potential", truth_potential, knowledge,
+    potential = estimate(board.meta.seed, r.id, "potential", truth_potential, seen,
                          ux.potential_error_sd, ux.potential_width, ux.width_floor)
     potential = rc_max(potential, overall)
     wants = [WANTS[k] for k, _ in sorted(((k, r.priorities.get(k, 1.0)) for k in WANTS),
@@ -229,7 +232,8 @@ def recruits(conn: Connection, world: World, meta: CareerMeta,
     starters = rc.starters(world)
     chosen = [board.recruits[i] for i in ids if i in board.recruits] if ids is not None \
         else list(board.recruits.values())
-    views = [_view(board, user, r, names, nations, starters, detail) for r in chosen]
+    sharp = sharper(conn, world, meta)
+    views = [_view(board, user, r, names, nations, starters, detail, sharp) for r in chosen]
     portal = _portal_schools(conn, board.class_season)
     for v in views:
         v.portal_from = portal.get(v.id)

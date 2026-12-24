@@ -1,0 +1,82 @@
+# The manager's own career (world/managing): pay, savings, coaching skills and the job market.
+# Money is in EUR a year. Nothing here touches a match: skills work between matches.
+
+# What a job pays a year by the club's reputation (1-99), straight lines between the points. NCAA
+# programs' reputations run from about 20 to 42 (college/rules.yaml), so they have a scale of
+# their own. A manager better known than his club earns more, one less known less:
+# `per_point` a point of difference, within `range`.
+pay:
+  club: [[1, 18_000], [20, 35_000], [34, 110_000], [45, 250_000], [55, 600_000], [65, 1_500_000],
+         [75, 3_500_000], [85, 8_000_000], [95, 16_000_000]]
+  college: [[10, 45_000], [20, 70_000], [30, 140_000], [42, 350_000]]
+  nation_share: 0.3        # a national team pays this share of what a club of its stature does
+  per_point: 0.02
+  range: [0.8, 1.35]
+  years: [2, 3]            # the contracts offered
+  raise_from: 1.08         # a club offers a new contract when he's worth this much more to it
+
+# Coaching skills, 1 to `levels`. A course to the next level costs `first_cost` x `cost_growth`
+# for every level already gained, and takes `weeks` + the level he has; one at a time. A League
+# Two salary (about 110K) buys the first two or three levels of each in a couple of years; the
+# last ones cost millions, which only the biggest clubs pay.
+skills:
+  levels: 10
+  first_cost: 10_000
+  cost_growth: 2.1
+  weeks: 3
+  # What each level above the first adds:
+  training: {growth: 0.025, positions: 0.08}         # own players' growth; learning positions
+  recruiting: {potential: 0.5, overall: 0.25, prestige: 1.2}  # academy intake; NCAA recruits
+  people: {wages: 0.01, stay: 0.02, talks: 0.03}     # wages asked; a college player staying; pay
+  scouting: {knowledge: 0.03}                        # how sharply he sees potential
+
+# His reputation (1-99). It starts at his first club's. Each season's end it moves `per_place` for
+# every league place above or below what the board expected (at most `most`), more for a title,
+# and `pull` of the way towards his club's. In college: `college_rank` x how far up the national
+# ranking the program finished against its standing (0-1), and more for the NCAA title.
+reputation:
+  per_place: 0.7
+  most: 6.0
+  title: 3.0
+  pull: 0.15
+  college_rank: 10.0
+  college_title: 4.0
+
+# The job market. On the first of each month a club may lose its manager: more likely the lower its
+# board's confidence (finance.yaml `board`), or simply because he moves on. NCAA programs change
+# coaches in January, once their season is over.
+jobs:
+  sacked: [[20, 0.35], [35, 0.12]]   # [confidence at or below, a month's chance]
+  moves_on: 0.012                    # any other club, a month
+  summer_moves_on: 0.03              # in June and July
+  college_month: 1
+  college_moves_on: 0.05
+  college_sacked: 0.25               # finished `college_gap` or more below its standing (0-1)
+  college_gap: 0.25
+  open_days: 35                      # a vacancy is filled after this long
+  max_open: 60
+  max_applications: 3
+  answer_days: [4, 9]
+  # The chance an application succeeds: even when his standing (reputation + `per_level` a skill
+  # level) is the club's reputation, with `scale` points for how quickly it falls away; `crossing`
+  # is taken off for a move between college and the professional game and `per_year` for each
+  # further season his contract has to run.
+  scale: 5.0
+  per_level: 0.35
+  crossing: 3.0
+  per_year: 1.5
+  offer_days: 14
+  wait_days: 180                     # before a club that turned him down looks at him again
+  # Clubs also come to him: on `approach_day`, with `approach` chance, one that would probably
+  # take him and isn't much smaller than his own (`approach_below`), paying `approach_pay` more.
+  approach_day: 15
+  approach: 0.3
+  approach_min_chance: 0.5
+  approach_below: 3.0
+  approach_pay: 1.1
+
+# Asking for more, once per offer: the chance they agree to each rise (percent), and, when they
+# don't, the chance that a club offering him a new job walks away. His own club never does.
+talks:
+  agree: {10: 0.7, 20: 0.4, 30: 0.15}
+  walk_away: 0.2

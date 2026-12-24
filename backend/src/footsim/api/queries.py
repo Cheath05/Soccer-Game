@@ -132,6 +132,7 @@ from footsim.world.fast_sim import SIM as FAST_SIM
 from footsim.world.international.common import TYPE as INTERNATIONAL
 from footsim.world.international.common import is_national, nation_ids
 from footsim.world.international.titles import world_titles
+from footsim.world.managing.profile import managed_seasons, sharper
 from footsim.world.meta import CareerMeta, read_meta
 from footsim.world.money import money_text, quote
 from footsim.world.season import (
@@ -826,7 +827,7 @@ def club_history(conn: Connection, world: World, club_id: int) -> ClubHistoryOut
     names = _club_names(conn)
     comps = _competitions(conn)
     labels = {r.id: r.label for r in conn.execute(select(season))}
-    managed = club_id == meta.user_club_id
+    managed = managed_seasons(conn, world, meta, club_id)
     top_europe = next((c.key for c in competitions_by_rank(world)), None)
 
     def competition_of(comp_id: int) -> CompetitionOut:
@@ -851,7 +852,8 @@ def club_history(conn: Connection, world: World, club_id: int) -> ClubHistoryOut
             position=mine.position if any(r.played for r in table_rows) else None,
             played=mine.played, won=mine.won, drawn=mine.drawn, lost=mine.lost,
             goals_for=mine.goals_for, goals_against=mine.goals_against, points=mine.points,
-            outcome=None, final=False, managed=managed, cups=runs.get(meta.season_id, []),
+            outcome=None, final=False,
+            managed=meta.season_id in managed, cups=runs.get(meta.season_id, []),
             europe=europe.get(meta.season_id, [])))
     for f in finals:
         rows.append(ClubSeasonOut(
@@ -859,7 +861,8 @@ def club_history(conn: Connection, world: World, club_id: int) -> ClubHistoryOut
             competition=competition_of(f.competition_id), position=f.position,
             played=f.played, won=f.won, drawn=f.drawn, lost=f.lost, goals_for=f.goals_for,
             goals_against=f.goals_against, points=f.points, outcome=f.outcome, final=True,
-            managed=managed, cups=runs.get(f.season_id, []), europe=europe.get(f.season_id, []),
+            managed=f.season_id in managed, cups=runs.get(f.season_id, []),
+            europe=europe.get(f.season_id, []),
             treble=f.season_id in trebles,
             treble_trophies=trebles[f.season_id].trophies if f.season_id in trebles else []))
 
@@ -1282,7 +1285,8 @@ def player_detail(conn: Connection, world: World, player_id: int) -> PlayerDetai
     own = r.club_id == meta.user_club_id
     low, high = potential_range(
         r.pa_hidden, entry.overall, entry.age,
-        OWN_CLUB_KNOWLEDGE if own else OTHER_CLUB_KNOWLEDGE, meta.seed, player_id)
+        (OWN_CLUB_KNOWLEDGE if own else OTHER_CLUB_KNOWLEDGE) + sharper(conn, world, meta),
+        meta.seed, player_id)
     names = _club_names(conn)
     traits = [t.trait for t in conn.execute(
         select(player_trait.c.trait).where(player_trait.c.player_id == player_id))]

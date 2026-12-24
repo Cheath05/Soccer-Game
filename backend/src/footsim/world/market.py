@@ -67,6 +67,7 @@ from footsim.world.context import AI_FORMATIONS, World
 from footsim.world.finance import wage_bills, weeks_left
 from footsim.world.international.common import IN_POOL_SQL
 from footsim.world.loans import Loan, ai_loan_end, loan_ends, season_loan_end, start_loan
+from footsim.world.managing.profile import wage_factor
 from footsim.world.meta import CareerMeta, players_epoch
 from footsim.world.mls import WEEKS, figures
 from footsim.world.mls_market import addition_problem, fee_split
@@ -1012,8 +1013,9 @@ def player_terms(conn: Connection, world: World, meta: CareerMeta, day: date,
     club, _, going = _user_view(market, k)
     owner = int(market.owner[k])
     free = owner == FREE
-    wage = quote_wage(wage_demand(going, None if free else float(market.wage[k]), free,
-                                  market.rules), world, meta.currency)
+    wage = quote_wage(wage_factor(conn, world, meta) * wage_demand(
+        going, None if free else float(market.wage[k]), free, market.rules), world,
+        meta.currency)
     nation = club_window_nation(conn, club.id, meta.season_id)
     window = open_window(world, nation, meta.season_id, day)
     rules = market.rules
@@ -1053,6 +1055,7 @@ def make_offer(conn: Connection, world: World, meta: CareerMeta, day: date, play
     if window is None:
         return OfferResult("refused", "The transfer window is closed.")
     clauses = NO_CLAUSES
+    cheaper = wage_factor(conn, world, meta)  # the user's way with players (world/managing)
     if fee_eur > club.budget:
         return OfferResult("refused", "That's beyond the budget.")
     if owner == FREE:
@@ -1063,7 +1066,7 @@ def make_offer(conn: Connection, world: World, meta: CareerMeta, day: date, play
             float(market.players.overall[k]) - level.club_reference_overall)
         if not free_agent_accepts(club.reputation, own_level, rules):
             return OfferResult("rejected", "He doesn't want to join a club at your level.")
-        asked = quote_wage(wage_demand(going, None, True, rules), world, meta.currency)
+        asked = quote_wage(cheaper * wage_demand(going, None, True, rules), world, meta.currency)
     else:
         seller = market.clubs[owner]
         role = market.view(seller).roles.get(k, Role.SURPLUS)
@@ -1096,7 +1099,7 @@ def make_offer(conn: Connection, world: World, meta: CareerMeta, day: date, play
                 " That's their final price." if step.final else "")
             return OfferResult("countered", message, fee_eur=step.ask, final=step.final,
                                rounds_left=left)
-        asked = quote_wage(wage_demand(going, float(market.wage[k]), False, rules), world,
+        asked = quote_wage(cheaper * wage_demand(going, float(market.wage[k]), False, rules), world,
                            meta.currency)
         group = str(market.players.primary[k])
         starters = market.view(club).starters.get(group, [])

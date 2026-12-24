@@ -87,6 +87,8 @@ from footsim.world.international.windows import FRIENDLY, international_day
 from footsim.world.investment import invest_surplus
 from footsim.world.lifecycle import free_agents_leave, season_turnover
 from footsim.world.loans import end_loans
+from footsim.world.managing.jobs import manager_day, season_review
+from footsim.world.managing.profile import growth_factors as coached_growth
 from footsim.world.market import run_market
 from footsim.world.meta import CareerMeta, bump_players_epoch
 from footsim.world.mls import mls_month, new_mls_season
@@ -346,6 +348,7 @@ def after_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> li
     messages += [] if scope.quiet_world else club_world_cup
     messages += draft_day(conn, world, meta, day)
     messages += end_loans(conn, meta, day)
+    messages += manager_day(conn, world, meta, day)  # his own career, after the boards' month
     messages += run_market(conn, world, meta, day,
                            season_calendar(world, meta, meta.season_id).season_end)
     return messages
@@ -728,6 +731,7 @@ def rollover(conn: Connection, world: World, meta: CareerMeta) -> list[str]:
     messages += new_mls_season(conn, world, meta, old, calendar.season_start)
     # Computer-run clubs invest the cash they don't need before the new budgets are set.
     invest_surplus(conn, world, meta, calendar.season_start)
+    messages += season_review(conn, world, meta, old, calendar.season_start)
     start_season_finances(conn, world, meta, old, calendar.season_start)
     messages.insert(0, f"The {calendar.season} season begins.")
     return messages
@@ -767,6 +771,9 @@ def develop_players(conn: Connection, world: World, meta: CareerMeta, day: date,
                                   boost)
     # The program builder's training facilities speed their college players' growth (W9d).
     factors = growth_factors(conn, world)
+    # So does the user's skill as a coach, for his own club's (world/managing).
+    for pid, factor in coached_growth(conn, world, meta).items():
+        factors[pid] = factors.get(pid, 1.0) * factor
     inp = DevelopmentInput(
         attrs=matrix,
         ages=ages,

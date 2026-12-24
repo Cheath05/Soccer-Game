@@ -19,6 +19,7 @@ from datetime import date
 from sqlalchemy import Connection, text
 
 from footsim.world.context import World
+from footsim.world.managing.profile import position_factor
 from footsim.world.meta import CareerMeta, bump_players_epoch
 from footsim.world.squads import display_name
 
@@ -126,9 +127,10 @@ def train_positions(conn: Connection, world: World, meta: CareerMeta, day: date)
         "ORDER BY t.player_id")).all()
     news = []
     changed = False
+    faster = position_factor(conn, world, meta)  # the user's skill as a coach
     for r in rows:
         age = (day - date.fromisoformat(r.birth_date)).days / 365.25
-        progress = float(r.progress) + _rate(world, age)
+        progress = float(r.progress) + _rate(world, age) * faster
         points = int(progress)
         new = min(natural, int(r.familiarity) + points)
         if new != r.familiarity:

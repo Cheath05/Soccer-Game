@@ -48,6 +48,7 @@ from footsim.world.college.recruiting import JOINED, SIGNED
 from footsim.world.college.season import NATIONAL_TITLE, college_competition
 from footsim.world.context import World
 from footsim.world.europe.common import KNOCKOUT, competitions_by_rank
+from footsim.world.managing.profile import sharper
 from footsim.world.meta import read_meta
 from footsim.world.news_scope import news_scope
 from footsim.world.overall_history import player_overalls, primary_positions
@@ -345,10 +346,11 @@ def _youth(conn: Connection, world: World, day: str, user: int, seed: int) -> li
     overalls = player_overalls(conn, world, ids)
     positions = primary_positions(conn, ids)
     youngsters = []
+    sharp = sharper(conn, world, read_meta(conn))
     for r in rows:
         age = age_on(date.fromisoformat(r.birth_date), date.fromisoformat(day))
-        low, high = potential_range(r.pa_hidden, overalls[r.id], age, OWN_CLUB_KNOWLEDGE, seed,
-                                    r.id)
+        low, high = potential_range(r.pa_hidden, overalls[r.id], age,
+                                    OWN_CLUB_KNOWLEDGE + sharp, seed, r.id)
         youngsters.append(YouthIntakeOut(
             player_id=r.id, name=display_name(r.first_name, r.last_name, r.known_as),
             position=positions.get(r.id, "CM"), age=age, overall=overalls[r.id],

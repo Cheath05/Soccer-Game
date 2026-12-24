@@ -53,6 +53,7 @@ from footsim.world.college.common import ENROLLED, PROSPECT
 from footsim.world.college.roster import RecruitPerson, _Maker
 from footsim.world.context import World
 from footsim.world.lifecycle import _name_pools
+from footsim.world.managing.profile import program_appeal
 from footsim.world.meta import CareerMeta, bump_players_epoch, players_epoch
 
 # A recruit's status.
@@ -605,8 +606,10 @@ def load_board(conn: Connection, world: World, meta: CareerMeta, class_season: i
             "WHERE r.class_season = :c"), {"c": class_season}):
         offers[(int(r.recruit_id), int(r.club_id))] = Offer(
             int(r.recruit_id), int(r.club_id), float(r.share), str(r.made_on), str(r.status))
-    return Board(world, meta, class_season, day, load_programs(conn, world, class_season),
-                 recruits, interest, offers)
+    programs = load_programs(conn, world, class_season)
+    if meta.user_club_id in programs:  # the user's name as a recruiter (world/managing)
+        programs[meta.user_club_id].prestige += program_appeal(conn, world, meta)
+    return Board(world, meta, class_season, day, programs, recruits, interest, offers)
 
 
 def save_board(conn: Connection, board: Board) -> None:

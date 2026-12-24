@@ -37,6 +37,7 @@ from footsim.persistence.schema import (
 from footsim.scouting.estimates import potential_label
 from footsim.world.college.common import COLLEGE_CLUBS_SQL, COLLEGE_CONTRACT
 from footsim.world.context import World
+from footsim.world.managing.profile import academy_bonus
 from footsim.world.meta import CareerMeta, bump_players_epoch
 from footsim.world.squads import display_name
 
@@ -213,7 +214,9 @@ def youth_intake(conn: Connection, world: World, meta: CareerMeta, day: date) ->
     minimum = int(world.defs.wage_levels.minimum_weekly_wage * 100)
     rows: dict[str, list[dict[str, Any]]] = defaultdict(list)
     ours = []
+    better = academy_bonus(conn, world, meta)  # the user's skill at recruiting
     for c in clubs:
+        more = better if c.id == meta.user_club_id else (0.0, 0.0)
         rng = derive_rng(meta.seed, "youth", day.isoformat(), c.id)
         count = max(1, int(round(rng.normal(_lookup(rules.intake, c.reputation),
                                             rules.intake_sd))))
@@ -232,12 +235,13 @@ def youth_intake(conn: Connection, world: World, meta: CareerMeta, day: date) ->
             first, last = str(rng.choice(firsts)), str(rng.choice(lasts))
             age = int(rng.integers(rules.ages[0], rules.ages[1] + 1))
             born = day - timedelta(days=int(np.ceil(age * 365.25)) + int(rng.integers(0, 364)))
-            quality = float(rng.normal(_lookup(rules.overall, c.reputation), rules.overall_sd))
+            quality = more[0] + float(rng.normal(_lookup(rules.overall, c.reputation),
+                                                 rules.overall_sd))
             attrs = synthetic_player(world.defs, pid, position, quality, rng).attrs
             values = {a: int(v) for a, v in zip(ATTRIBUTES, attrs, strict=True)}
             overall = float(_own_overalls(world, attrs[None, :], [position])[0])
-            potential = int(np.clip(rng.normal(_lookup(rules.potential, c.reputation),
-                                               rules.potential_sd),
+            potential = int(np.clip(more[1] + rng.normal(_lookup(rules.potential, c.reputation),
+                                                         rules.potential_sd),
                                     overall + rules.potential_room, rules.max_potential))
             side = "left" if position in ("LB", "LW", "LM", "LWB") else "other"
             foot = "Left" if rng.random() < rules.left_footed[side] else "Right"

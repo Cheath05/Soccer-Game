@@ -16,6 +16,7 @@ import FixturesPage from './pages/FixturesPage'
 import InternationalPage from './pages/InternationalPage'
 import LeaguePage from './pages/LeaguePage'
 import LivePage from './pages/LivePage'
+import ManagerPage from './pages/ManagerPage'
 import MatchdayPage from './pages/MatchdayPage'
 import MatchReportPage from './pages/MatchReportPage'
 import MlsRosterPage from './pages/MlsRosterPage'
@@ -55,6 +56,7 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/hall-of-fame', component: HallOfFamePage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/international', component: InternationalPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/manager', component: ManagerPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/matchday', component: MatchdayPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/match/$fixtureId', component: MatchReportPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/live/$fixtureId', component: LivePage }),

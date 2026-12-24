@@ -176,6 +176,30 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: 'manager',
+    title: 'My career: pay, coaching skills and new jobs',
+    summary: 'Your salary and savings, courses, your reputation, applying for jobs and changing clubs.',
+    blocks: [
+      'My career, in the menu, is about you rather than your club. Your club pays your salary into your savings on the first of each month, and so does your country if you manage one. Bigger clubs pay far more. It’s your own money: it never touches the club’s budget.',
+      [
+        'Coaching skills: spend your savings on courses, one at a time. Each takes a few weeks and raises one skill by a level, up to 10, and each level costs about twice the last. Your skills stay with you when you change clubs.',
+        'Training: your players improve faster, and learn new positions faster.',
+        'Recruiting: your academy’s youngsters are better. In the NCAA, recruits are keener on you.',
+        'Man-management: players ask for lower wages to sign or stay. In the NCAA, more of the players you ask to stay do. It also helps when you ask for more pay.',
+        'Scouting: you see a player’s or a recruit’s potential more exactly.',
+        'None of this changes a match directly: it changes the squad you take into it.',
+      ],
+      'Reputation runs to 99 and moves once a season: up when you finish above the board’s target or win the league, down when you finish below it, and a little towards your club’s own. College coaches are judged on their national ranking against their program’s prestige, and on the national title.',
+      [
+        'Job market: clubs whose board has lost faith sack their manager, and others leave by themselves. New jobs open on the first of the month, most of them in the summer, and NCAA jobs mostly in January.',
+        'Applying: up to three applications at once, answered in four to nine days. The label shows your chance, which depends on your reputation and skills against the club’s reputation. Years left on your contract, and moving between professional clubs and the NCAA, make it a little harder.',
+        'Offers: Continue and Sim to… stop when a club wants you. Take the job, turn it down, or ask once for 10, 20 or 30% more. They may agree, hold firm or withdraw the offer. Clubs sometimes come to you without an application.',
+        'Changing clubs: you start the same day. Transfer talks at your old club end, and the computer runs it from then on. You can move between professional clubs and NCAA Division I programs in either direction, and you keep your national team.',
+        'Your contract: after a good season your club may offer better pay. If a contract runs out, you stay on the same pay for another season. You are never sacked.',
+      ],
+    ],
+  },
+  {
     id: 'finances',
     title: 'Finances',
     summary: 'Balance, budgets, wages, board confidence, prize money and currency.',

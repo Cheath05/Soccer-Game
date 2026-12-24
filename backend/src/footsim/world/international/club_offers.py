@@ -21,7 +21,7 @@ from footsim.core.rng import derive_rng
 from footsim.world.context import World
 from footsim.world.international.editions import current
 from footsim.world.international.qualifiers import qualified_teams
-from footsim.world.meta import CareerMeta, write_meta
+from footsim.world.meta import CareerMeta
 
 KEY = "club_offers"  # game_meta
 
@@ -150,13 +150,11 @@ def decline(conn: Connection, club_id: int) -> None:
 def accept(conn: Connection, world: World, meta: CareerMeta, club_id: int, day: date) -> None:
     """Take a club's offer: it becomes the user's club, alongside his country, with its budget
     worked out for him (the board's plan, or all its cash without a board)."""
-    from footsim.world.finance import set_budgets  # finance imports the international package
+    from footsim.world.managing.jobs import take_club  # it reads the college season's modules
 
     if meta.user_club_id is not None:
         raise OfferRefused("you already manage a club")
     if all(o.club_id != club_id or o.until < day for o in offers(conn)):
         raise OfferRefused("no offer from that club")
-    meta.user_club_id = club_id
-    write_meta(conn, meta)
     _save(conn, [])  # the others lapse: he has a club now
-    set_budgets(conn, world, meta, {club_id})
+    take_club(conn, world, meta, club_id, day)

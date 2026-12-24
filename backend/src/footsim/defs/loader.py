@@ -34,6 +34,7 @@ from footsim.defs.formations import FormationDef
 from footsim.defs.international import InternationalDef, TeamsFile
 from footsim.defs.kits import KitsDef
 from footsim.defs.lifecycle import LifecycleDef
+from footsim.defs.manager_career import ManagerCareerDef
 from footsim.defs.market import MarketDef
 from footsim.defs.match import (
     ClockDef,
@@ -117,6 +118,7 @@ class GameDefinitions:
     season_before: SeasonBeforeFile  # how the season before the career really finished
     college: CollegeDef  # US college soccer: the NCAA season and its programs (W9a)
     mls: MlsRulesDef  # MLS's roster rules (world/mls.py)
+    manager: ManagerCareerDef  # the user's own career: pay, skills, jobs (world/managing)
     international: InternationalDef  # national teams (W8, world/international)
 
     def roles_for(self, group: PositionGroup) -> list[RoleDef]:
@@ -243,6 +245,7 @@ def load_definitions(root: Path | None = None) -> GameDefinitions:
         college=load_college(root),
         international=load_international(root),
         mls=_parse(MlsRulesDef, root / "rules" / "mls.yaml"),
+        manager=_parse(ManagerCareerDef, root / "rules" / "manager.yaml"),
     )
     _cross_validate(defs)
     return defs

@@ -295,7 +295,7 @@ export interface SimStatus {
   date: string // how far it has got
   results: SimResult[]
   messages: string[]
-  stop: 'date' | 'season_end' | 'offer' | 'cancelled' | 'abandoned' | 'error' | null
+  stop: 'date' | 'season_end' | 'offer' | 'job_offer' | 'cancelled' | 'abandoned' | 'error' | null
   error: string | null
   season_final?: SeasonFinal | null // when it stopped at the season's end
   sections?: NewsSection[] // the messages in sections
@@ -303,7 +303,7 @@ export interface SimStatus {
 
 export interface AdvanceResult {
   date: string
-  stop: 'match' | 'season_end' | 'offer' | 'limit' | 'stop_day' // stop_day: a college coach's set day
+  stop: 'match' | 'season_end' | 'offer' | 'job_offer' | 'limit' | 'stop_day' // stop_day: a college coach's set day
   fixture_id: number | null
   messages: string[]
   season_final?: SeasonFinal | null // when it stopped at the season's end

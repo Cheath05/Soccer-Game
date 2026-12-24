@@ -16,6 +16,7 @@ const STOP_TEXT: Record<string, string> = {
   season_end: 'The season is over.',
   cancelled: 'Stopped.',
   offer: 'A club has made an offer for one of your players: answer it on the Transfers page.',
+  job_offer: 'Another club wants you as its manager: see My career.',
   abandoned: 'Another career was loaded.',
   error: 'Something went wrong.',
 }

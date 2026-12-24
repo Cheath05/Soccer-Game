@@ -23,6 +23,7 @@ from footsim.defs.college import on
 from footsim.domain.attributes import ATTRIBUTES
 from footsim.world.college.common import ENROLLED, PROSPECT
 from footsim.world.context import World
+from footsim.world.managing.profile import stay_bonus
 from footsim.world.meta import CareerMeta, write_meta
 from footsim.world.squads import display_name
 
@@ -134,7 +135,8 @@ def pitch(conn: Connection, world: World, meta: CareerMeta, player_id: int,
                                                         meta.season_id)
               + spec.prestige * (prestige - spec.prestige_par) / 10.0
               - spec.talent * max(0, int(row.pa_hidden) - rules.min_potential)
-              - (spec.declared if declared else 0.0))
+              - (spec.declared if declared else 0.0)
+              + stay_bonus(conn, world, meta))  # the coach's way with players
     chance = min(spec.most, max(spec.least, chance))
     return Pitch(answer is None, round(chance, 2), answer)
 

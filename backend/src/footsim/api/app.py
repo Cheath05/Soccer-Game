@@ -19,6 +19,7 @@ from footsim.api.europe import router as europe_router
 from footsim.api.hall_of_fame import router as hall_of_fame_router
 from footsim.api.international import router as international_router
 from footsim.api.live import router as live_router
+from footsim.api.manager import router as manager_router
 from footsim.api.market_overview import router as market_overview_router
 from footsim.api.mls import router as mls_router
 from footsim.api.program import router as program_router
@@ -85,6 +86,7 @@ def create_app(session: CareerSession | None = None, frontend: Path | None = FRO
     app.include_router(mls_router)
     app.include_router(draft_router)
     app.include_router(simulation_router)
+    app.include_router(manager_router)
 
     if frontend is not None and (frontend / "index.html").exists():
         app.mount("/assets", StaticFiles(directory=frontend / "assets"), name="assets")

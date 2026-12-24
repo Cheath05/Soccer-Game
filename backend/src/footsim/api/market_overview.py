@@ -16,6 +16,7 @@ from footsim.scouting.estimates import (
     potential_range,
 )
 from footsim.world.context import get_world
+from footsim.world.managing.profile import sharper
 from footsim.world.market import FREE, _Market, season_calendar_end
 from footsim.world.meta import read_meta
 from footsim.world.money import quote
@@ -99,12 +100,13 @@ def overview(session: Session) -> MarketOverviewOut:
                 value_eur=quote(float(market.value[k]), world, meta.currency))
 
         prospects = []
+        sharp = sharper(conn, world, meta)
         for k in young:
             pid = int(p.ids[k])
             own = int(market.owner[k]) == meta.user_club_id
             low, high = potential_range(
                 people[pid][1], float(p.overall[k]), int(market.age[k]),
-                OWN_CLUB_KNOWLEDGE if own else OTHER_CLUB_KNOWLEDGE, meta.seed, pid)
+                (OWN_CLUB_KNOWLEDGE if own else OTHER_CLUB_KNOWLEDGE) + sharp, meta.seed, pid)
             prospects.append((low + high, int(p.overall[k]), -pid, k, low, high))
         prospects.sort(reverse=True)
 

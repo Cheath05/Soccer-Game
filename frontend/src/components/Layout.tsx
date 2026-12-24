@@ -24,6 +24,7 @@ const NAV = [
   { to: '/recruiting', label: 'Recruiting' },
   { to: '/program', label: 'Program' },
   { to: '/mls-roster', label: 'MLS roster' },
+  { to: '/manager', label: 'My career' },
   { to: '/tactics', label: 'Tactics' },
   { to: '/transfers', label: 'Transfers' },
   { to: '/finances', label: 'Finances' },
@@ -114,6 +115,7 @@ export default function Layout() {
         }
         // A match day: stay on this page; the button turns into "Match day" for when you're ready.
         if (result.stop === 'offer') void navigate({ to: '/transfers' })
+        if (result.stop === 'job_offer') void navigate({ to: '/manager' })
       },
     })
   }

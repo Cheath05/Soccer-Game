@@ -30,6 +30,7 @@ from footsim.world.finance import initialize_finances, set_budgets
 from footsim.world.international import ensure_international
 from footsim.world.international.common import TYPE as INTERNATIONAL
 from footsim.world.international.manager import take_job
+from footsim.world.managing.jobs import offer_arrived
 from footsim.world.market import bid_arrived
 from footsim.world.meta import CareerMeta, read_meta, write_meta
 from footsim.world.mls import charge_dp_fees, start_mls
@@ -62,6 +63,7 @@ CAREER_STEPS = ("Picking every club's tactics", "Drawing up the fixtures",
 class AdvanceResult:
     date: date
     stop: str  # match | season_end | offer (an AI club bid for a user's player) | limit |
+    # job_offer (a club wants the user as its manager: world/managing/jobs.py) |
     # stop_day (a college coach's set day: world/college/season.py stop_days)
     fixture_id: int | None = None
     messages: list[str] = field(default_factory=list)
@@ -247,6 +249,8 @@ def advance(conn: Connection, world: World, max_days: int = MAX_ADVANCE_DAYS) ->
         write_meta(conn, meta)
         if stops_for_offers(meta) and bid_arrived(conn, meta, day - timedelta(days=1)):
             return AdvanceResult(day, "offer", None, messages)
+        if offer_arrived(conn, day - timedelta(days=1)):
+            return AdvanceResult(day, "job_offer", None, messages)
         if day - timedelta(days=1) in stops:
             return AdvanceResult(day, "stop_day", None, messages)
     return AdvanceResult(day, "limit", None, messages)
@@ -257,7 +261,7 @@ class SimStep:
     """One step of simulating towards a date (``sim_step``)."""
 
     date: date
-    stop: str | None  # why it ends here: "date", "season_end" or "offer"; None to carry on
+    stop: str | None  # why it ends here: "date", "season_end", "offer" or "job_offer"; None: go on
     fixture_id: int | None = None  # the user's match played in this step
     messages: list[str] = field(default_factory=list)
 
@@ -277,7 +281,7 @@ def sim_step(conn: Connection, world: World, until: date) -> SimStep:
         return SimStep(day, None, user_fx.id)
     result = advance(conn, world, max_days=(until - day).days)
     stop = {"match": None, "season_end": "season_end", "offer": "offer",
-            "stop_day": None}.get(result.stop, "date")
+            "job_offer": "job_offer", "stop_day": None}.get(result.stop, "date")
     return SimStep(result.date, stop, messages=result.messages)
 
 

@@ -85,11 +85,22 @@ export default function LivePage() {
     document.addEventListener('visibilitychange', away)
     return () => document.removeEventListener('visibilitychange', away)
   }, [touch, copy, send])
+  // Half-time lies over the picture, and over a card left open. One opened then lies on top.
+  const [resting, setResting] = useState(false)
+  if (live && live.atBreak !== resting) {
+    setResting(live.atBreak)
+    if (live.atBreak) setSelected(null)
+  }
   // Replays: what there is to see again, the one on now, and the one offered over the picture.
   const [clips, setClips] = useState<Clips>({ goal: null, chance: null })
   const [replay, setReplay] = useState<Clip | null>(null)
   const [offer, setOffer] = useState<Clip | null>(null)
   const wasPlaying = useRef(false)
+  // (the next goal's banner takes the place of an offer to see the one before it)
+  const onGoalView = useCallback((view: GoalView) => {
+    setGoalView(view)
+    if (view.banner) setOffer(null)
+  }, [])
   const onClip = useCallback((clip: Clip) => {
     setClips((c) => ({ ...c, [clip.kind]: clip }))
     setOffer(clip)
@@ -159,7 +170,7 @@ export default function LivePage() {
       </div>
       <div className="fs-live-main" ref={main}>
         <div className="fs-live-picture" ref={picture}>
-          <MatchView match={match} fixture={Number(fixtureId)} view={view} debug={debug} upright={portrait} selected={selected} onSelect={setSelected} onGoalView={setGoalView} heightFor={heightFor} replay={replay} onReplayOver={endReplay} onClip={onClip} />
+          <MatchView match={match} fixture={Number(fixtureId)} view={view} debug={debug} upright={portrait} selected={selected} onSelect={setSelected} onGoalView={onGoalView} heightFor={heightFor} replay={replay} onReplayOver={endReplay} onClip={onClip} />
           <GoalBanner goal={replay || ended ? null : goalView.banner} live={live} />
           <LineNotice link={link} again={again} />
           {replay && (
@@ -169,6 +180,12 @@ export default function LivePage() {
             </div>
           )}
           {offer && !replay && !live?.finished && !live?.atBreak && <AgainOffer clip={offer} big={touch || phone} onWatch={watch} />}
+          {live?.atBreak && !live.finished && !replay && layout === 'phone' && <HalfTimePanel match={match} sheet />}
+          {live?.atBreak && !live.finished && !replay && layout !== 'phone' && (
+            <Box pos="absolute" top={layout === 'side' ? 46 : 0} left={0} right={0} bottom={0} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <HalfTimePanel match={match} low={layout === 'side'} />
+            </Box>
+          )}
           {selectedStatus && (
             <Box pos="absolute" top={layout === 'side' ? 48 : 8} left={8}>
               <PlayerCard
@@ -177,12 +194,6 @@ export default function LivePage() {
                 onClose={() => setSelected(null)}
                 onRole={(role) => send({ type: 'role', player: selectedStatus.player_id, role })}
               />
-            </Box>
-          )}
-          {live?.atBreak && !live.finished && !replay && layout === 'phone' && <HalfTimePanel match={match} sheet />}
-          {live?.atBreak && !live.finished && !replay && layout !== 'phone' && (
-            <Box pos="absolute" top={layout === 'side' ? 46 : 0} left={0} right={0} bottom={0} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <HalfTimePanel match={match} low={layout === 'side'} />
             </Box>
           )}
         </div>

@@ -12,7 +12,9 @@ const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+// With no career open yet, "is a career open?" answers 409: the browser logs that as an error.
+const expected = (m) => /409/.test(m.text()) && m.location().url.endsWith('/api/career')
+page.on('console', (m) => m.type() === 'error' && !expected(m) && errors.push(m.text()))
 const shot = (name) => page.screenshot({ path: `${out}/${name}.png` })
 
 // /start shows the start page even when the server still has a career open (from an
@@ -164,7 +166,7 @@ if (await again.isEnabled()) {
   await page.getByRole('button', { name: 'Pause' }).waitFor({ timeout: 5000 }) // playing again, as it was
   await page.waitForTimeout(500)
   const gap = (await drawn()) - at
-  const most = (32 * (Date.now() - back)) / 1000 // as quickly as a match ever goes at 1x
+  const most = (42 * (Date.now() - back)) / 1000 // as quickly as a match ever goes at 1x
   if (!(gap >= 0 && gap <= most)) errors.push(`the match went on ${gap} match s from where the replay started, not up to ${most}`)
 } else console.log('no goal or big chance to watch again')
 

@@ -231,8 +231,7 @@ def _struck_right(eng: "MatchEngine", i: int, team: int, distance: Array, second
     """The chance player ``i`` strikes it near enough to where he means to for the runner to
     adjust to, and the runner then keeps it."""
     rules = eng.defs.passing.through
-    skill = np.where(distance > 25, actions.pass_skill(eng, i, "through", 30.0),
-                     actions.pass_skill(eng, i, "through", 10.0))
+    skill = actions.through_skill(eng, i, distance)
     spread, length_spread = actions.pass_error(
         eng, team, skill, pressure, 1 - float(eng.stamina[i]), distance, lofted,
         eng.a(i, "composure"), crowd=False,

@@ -58,6 +58,7 @@ control:
   pressure_penalty: 0.25 # share of the chance lost with an opponent on top of him...
   pressure_touch: [2.6, 0.5]  # ...x this, for a first touch of 0 and of 100: 1 for an average
                          # Premier League player's (76), and a fifth less for one ten points better
+  least: 0.05            # nobody's chance of taking a ball is worse than this
   heavy_touch_speed: [3.5, 9.5]  # m/s a miscontrolled ball runs away at...
   heavy_touch_turns: 0.9  # ...give or take this (radians) from the way it was going: it gets under
                           # his foot or off his shin, and near a touchline often out. The next touch

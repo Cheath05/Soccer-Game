@@ -16,7 +16,7 @@ assign:
   runner: 12.0             # m of danger a run forward adds: runners are picked up first
   reach_up: 16.0           # m in front of our midfield attackers are picked up from
 tracking:                  # going with a run
-  notices: [0.90, 0.12]    # s before he sees it: concentration, anticipation, def_positioning
+  notices: [0.90, 0.12]    # s before he sees it: concentration, anticipation, marking (skills.yaml)
                            # 0 to 100...
   tired: 0.35              # ...worse this much x (1 - stamina)
   running: 1.5             # m/s towards our goal his man must be going for him to go with him

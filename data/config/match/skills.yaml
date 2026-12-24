@@ -10,6 +10,7 @@ through_short: {short_passing: 0.65, vision: 0.35} # the weight of it is judgeme
 through_long: {long_passing: 0.65, vision: 0.35}
 cross: {crossing: 0.75, curve: 0.25}
 corner: {crossing: 0.65, curve: 0.35}
+long_throw: {strength: 1.0}                        # into the box from the touchline
 keeper_kick: {gk_kicking: 1.0}
 keeper_throw: {gk_throwing: 1.0}                   # out of his hands, to somebody near enough
 dribble: {dribbling: 0.45, agility: 0.2, balance: 0.15, strength: 0.2}  # keeping it from a challenge
@@ -33,4 +34,4 @@ in_the_air: {heading_accuracy: 0.4, jumping: 0.3, strength: 0.15, bravery: 0.15}
 closes_a_shot: {def_positioning: 0.5, standing_tackle: 0.5}
 notices: {concentration: 0.4, anticipation: 0.3, marking: 0.3}  # that his man has gone
 switches: {reactions: 0.35, work_rate: 0.35, teamwork: 0.3}     # from attack to defence, when it's lost
-works: {work_rate: 0.65, teamwork: 0.35}            # getting back into place, with the ball or without
+works: {work_rate: 0.65, teamwork: 0.35}            # getting back into place when they have it

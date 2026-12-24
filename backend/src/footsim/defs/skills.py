@@ -30,6 +30,7 @@ class SkillsDef(DefModel):
     through_long: Blend
     cross: Blend
     corner: Blend
+    long_throw: Blend
     keeper_kick: Blend
     keeper_throw: Blend
     dribble: Blend

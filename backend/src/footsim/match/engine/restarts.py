@@ -112,7 +112,7 @@ def pick_taker(eng: "MatchEngine", restart: Restart) -> int | None:
         crossers = [i for i in outfield if eng.group[i] not in (PositionGroup.CB, PositionGroup.ST)]
         return max(crossers or outfield, key=lambda i: eng.skill(i, "corner"))
     if restart.variant == "long_throw":
-        return max(outfield, key=lambda i: eng.a(i, "strength"))
+        return max(outfield, key=lambda i: eng.skill(i, "long_throw"))
     if restart.kind == "kickoff":
         forwards = [i for i in outfield if eng.group[i] in (PositionGroup.ST, PositionGroup.AM)]
         return nearest(forwards or outfield)

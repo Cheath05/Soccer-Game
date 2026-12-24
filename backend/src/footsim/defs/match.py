@@ -349,6 +349,7 @@ class ControlDef(DefModel):
     pressure_radius: float = Field(gt=0)
     pressure_penalty: float = Field(ge=0, le=1)
     pressure_touch: tuple[float, float]  # x this, for a first touch of 0 and of 100
+    least: float = Field(ge=0, le=1)  # his chance of keeping it, however hard it is
     heavy_touch_speed: tuple[float, float]
     heavy_touch_turns: float = Field(ge=0)
 

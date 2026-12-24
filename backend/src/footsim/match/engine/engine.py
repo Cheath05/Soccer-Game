@@ -27,7 +27,7 @@ from footsim.defs.positions import PositionGroup
 from footsim.defs.roles import RoleDef
 from footsim.defs.skills import SKILLS
 from footsim.domain.attributes import ATTR_INDEX
-from footsim.match.engine import actions, attack, behaviours, movement, restarts
+from footsim.match.engine import actions, aerial, attack, behaviours, movement, restarts
 from footsim.match.engine.clock import ClockState, MatchClock
 from footsim.match.engine.layout import Layout
 from footsim.match.engine.layout import build as build_layout
@@ -126,6 +126,7 @@ class MatchEngine:
         self.reads_pass = np.zeros(n)
         self.reads_loose = np.zeros(n)
         self.presses = np.ones(n)  # x how far he goes to press
+        self.in_the_air = np.zeros(n)  # how good he is there (aerial.strength)
         self.meet_at = np.zeros(n)
         self.meet_spot = np.zeros((n, 2))
         # After a set piece into the box: whose it was, and until when everyone stays in there.
@@ -290,7 +291,9 @@ class MatchEngine:
             reading.loose[1] - reading.loose[0]) * self.a(i, "reactions") / 100
         self.margin[i] = attack.margin(self, i)
         lazy, willing = self.defs.tactics.demands.presses
-        self.presses[i] = lazy + (willing - lazy) * self.skill(i, "presses") / 100
+        self.presses[i] = max(self.defs.tactics.demands.least,
+                              lazy + (willing - lazy) * self.skill(i, "presses") / 100)
+        self.in_the_air[i] = aerial.strength(self, i)
         self.intent[i] = Intent.HOLD
         self.offset[i] = 0.0
         self.offset_until[i] = self.ready[i] = self.until[i] = 0.0

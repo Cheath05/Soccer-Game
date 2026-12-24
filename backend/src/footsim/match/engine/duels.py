@@ -117,7 +117,8 @@ def _tackle_rate(eng: "MatchEngine", k: int, i: int) -> float:
     team = int(eng.team_of[k])
     x, y = eng.to_att(team, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
     rate = p.tackle_rate_deep if x < 35 else p.tackle_rate
-    rate *= float(eng.effect(team, "pressing").commits)
+    if x >= eng.defs.defending.press.danger:  # near our goal every side goes in alike
+        rate *= float(eng.effect(team, "pressing").commits)
     rate *= 0.6 + eng.a(k, "aggression") / 250
     rate *= 0.7 + 0.3 * float(eng.stamina[k])
     if in_own_box(x, y):

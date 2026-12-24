@@ -1054,6 +1054,8 @@ class WidthEffect(DefModel):
     overlap: float = Field(ge=0)
     underlap: float = Field(ge=0)
     invert: float = Field(ge=0)
+    crosses: float  # pull of putting a cross in
+    defends: float = Field(gt=0)  # x how wide the side stands without the ball
 
 
 class TempoEffect(DefModel):
@@ -1062,6 +1064,7 @@ class TempoEffect(DefModel):
     first: float = Field(ge=0)  # x how often a ball is played first time
     hurry: float
     care: float
+    breaks: float = Field(ge=0)  # x how long a counter lasts, and how keenly it goes forward
 
 
 class PassingEffect(DefModel):
@@ -1069,13 +1072,18 @@ class PassingEffect(DefModel):
     support: int = Field(ge=0, le=6)
     behind: float = Field(ge=0)
     drop: float = Field(ge=0)
+    wary: float = Field(ge=0)  # x how much a pass to a man with room is preferred
+    high: float  # pull of a ball in the air to somebody further forward...
+    heads: float  # ...and for each 10 points he's better there than his marker
 
 
 class DemandsDef(DefModel):
     """What a way of playing asks of the men who play it: x at 0 and at 100 of what it takes."""
 
     rushed: tuple[float, float]  # what a fast tempo costs: a pass (composure), a choice (decisions)
-    presses: tuple[float, float]  # how far a man goes to the ball (skills.yaml presses)
+    presses: tuple[float, float]  # how far a man goes to the ball (skills.yaml presses)...
+    least: float = Field(gt=0)  # ...and at least this
+    header: float = Field(gt=0)  # tens of points a man can count as better in the air (heads)
 
 
 class TransitionDef(DefModel):

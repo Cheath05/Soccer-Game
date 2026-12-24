@@ -22,7 +22,8 @@ mentality:    # rest: outfield players who stay behind the ball; runners: how ma
   attacking: {push: 6.0,  shoot_preference: 0.08, rest: 3, runners: 3, runs: 1.35, box: 5}
 pressing:     # starts: m from our goal the ball must be within before anybody goes to it; trigger:
               # how close to it (m) the nearest players must be; closes: how close they get (x);
-              # commits: how often they go in for it, and tackle (x); all_mark: its forwards pick men
+              # commits: how often they go in for it, and tackle (x), both only until it's near our
+              # goal (defending.yaml press danger), where every side does it alike; all_mark: its forwards pick men
               # up in the other half too; hunt: s after losing it that this many (hunters) go
               # straight after it
   low:    {starts: 52.0,  trigger: 11.0, closes: 1.1,  pressers: 1, commits: 0.8, all_mark: false,
@@ -30,7 +31,7 @@ pressing:     # starts: m from our goal the ball must be within before anybody g
   normal: {starts: 74.0,  trigger: 14.0, closes: 1.0,  pressers: 1, commits: 1.0, all_mark: false,
            fatigue: 1.0, hunt: 3.0, hunters: 2}
   high:   {starts: 105.0, trigger: 20.0, closes: 0.8,  pressers: 2, commits: 1.2, all_mark: true,
-           fatigue: 1.45, hunt: 5.0, hunters: 3}
+           fatigue: 1.9, hunt: 5.0, hunters: 3}
 line:         # share: how high the back line stands, as a share of the ball's distance from our
               # goal, up to this many m from it (most); drop: m it falls back from a man with time
               # on the ball; step: m it steps up when he's shut down
@@ -38,32 +39,44 @@ line:         # share: how high the back line stands, as a share of the ball's d
   normal: {share: 0.63, most: 58.0, drop: 2.0, step: 1.5}
   high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5}
 width:        # width: m the shape is spread over; touch: m from the touchline the man holding the
-              # width stands; overlap, underlap, invert: how often they go (x)
-  narrow: {width: 54.0, touch: 6.0, overlap: 0.7, underlap: 1.3, invert: 1.4}
-  normal: {width: 62.0, touch: 1.4,  overlap: 1.0, underlap: 1.0, invert: 1.0}
-  wide:   {width: 68.0, touch: 0.8,  overlap: 1.4, underlap: 0.8, invert: 0.6}
+              # width stands; overlap, underlap, invert: how often they go (x); crosses: pull of
+              # putting one in; defends: how wide they stand without the ball (x)
+  narrow: {width: 54.0, touch: 6.0, overlap: 0.7, underlap: 1.3, invert: 1.4,
+           crosses: -0.4, defends: 0.93}
+  normal: {width: 62.0, touch: 1.4,  overlap: 1.0, underlap: 1.0, invert: 1.0,
+           crosses: 0.0, defends: 1.0}
+  wide:   {width: 68.0, touch: 0.8,  overlap: 1.4, underlap: 0.8, invert: 0.6,
+           crosses: 0.5, defends: 1.06}
 tempo:        # hold: seconds a player takes over a ball he has controlled (the middle one of them)
               # before he does something with it; keeper: how long theirs keeps it in his hands,
               # between the least and the most (defending.yaml keeper holds), on average; first: how
               # often a player plays it first time instead (x, choosing.yaml first_time); hurry:
-              # extra pass error; care: noise
-  slow:   {hold: 1.95, keeper: 0.8, first: 0.65, hurry: 0.0,  care: 0.0}
-  normal: {hold: 1.6,  keeper: 0.7, first: 1.0,  hurry: 0.0,  care: 0.0}
-  fast:   {hold: 1.15, keeper: 0.4, first: 1.35, hurry: 0.2,  care: 0.002}
+              # extra pass error; care: noise; breaks: how long a counter goes on for, and how much further
+              # forward everybody looks on one (x)
+  slow:   {hold: 1.95, keeper: 0.8, first: 0.65, hurry: 0.0,  care: 0.0,
+           breaks: 0.4}
+  normal: {hold: 1.6,  keeper: 0.7, first: 1.0,  hurry: 0.0,  care: 0.0,
+           breaks: 1.0}
+  fast:   {hold: 1.15, keeper: 0.4, first: 1.35, hurry: 0.3,  care: 0.004,
+           breaks: 1.6}
 passing:      # directness: preference for balls forward over keeping possession; support: how many
               # come to the man on the ball; behind, drop: how often forwards go in behind, and
-              # drop towards the ball (x)
-  short:  {directness: -0.75, support: 4, behind: 0.7, drop: 1.4}
-  mixed:  {directness: 0.0,  support: 3, behind: 1.0, drop: 1.0}
-  direct: {directness: 0.75, support: 2, behind: 1.5, drop: 0.6}
+              # drop towards the ball (x); wary: how much they'd rather find a man with room (x): one
+              # who passes into tight places needs somebody with a touch there; high: pull of a ball up
+              # to somebody in the air, heads: more for each 10 points he's better there than his man
+  short:  {directness: -0.75, support: 4, behind: 0.7, drop: 1.4, wary: 0.5, high: -0.3, heads: 0.0}
+  mixed:  {directness: 0.0,  support: 3, behind: 1.0, drop: 1.0, wary: 1.0, high: 0.0, heads: 0.0}
+  direct: {directness: 0.75, support: 2, behind: 1.5, drop: 0.6, wary: 1.0, high: 0.5, heads: 0.6}
 
 # What each way of playing asks of the men who play it, so that it suits some sides and not others:
 # x this at 0 and at 100 of what it takes, and about 1 for a good Premier League player (76).
 demands:
-  rushed: [2.6, 0.5]      # what a fast tempo costs: a pass goes astray more (composure), and he sees less
+  rushed: [3.4, 0.25]     # what a fast tempo costs: a pass goes astray more (composure), and he sees less
                           # of what's on (decisions)
-  presses: [0.4, 1.19]    # how far a man goes to shut somebody down (skills.yaml presses), except near our
-                          # goal, where everybody does. Pressing high with men who can't leaves gaps
+  presses: [-0.3, 1.41]   # how far a man goes to shut somebody down (skills.yaml presses), except near our
+                          # goal, where everybody does. Pressing high with men who can't leaves gaps...
+  least: 0.3              # ...and never less than this
+  header: 2.0             # tens of points: a man counts as this much better than his marker at most
 
 # Transitions: when the ball changes hands, players need a moment to react.
 transition:

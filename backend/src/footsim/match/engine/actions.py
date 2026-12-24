@@ -313,8 +313,9 @@ def _countering(eng: "MatchEngine", team: int, bx: float) -> bool:
     (tactics.yaml transition)."""
     start = eng.possession_start
     rules = eng.defs.tactics.transition
+    window = rules.counter_window * eng.effect(team, "tempo").breaks
     if (start is None or start[0] != team or start[3] not in COUNTER_SOURCES
-            or start[2] >= LENGTH / 2 or eng.t - start[1] >= rules.counter_window):
+            or start[2] >= LENGTH / 2 or eng.t - start[1] >= window):
         return False
     opps = eng.att_points(team, eng.pos[eng.outfield_indices(1 - team)])
     return int(np.sum(opps[:, 0] > bx)) < rules.counter_unset
@@ -541,7 +542,8 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
                   pressure: float, line: float, mode: str | None, unit: float,
                   first: bool) -> list[Option]:
     bx, by = ball
-    directness = eng.effect(team, "passing").directness
+    asked = eng.effect(team, "passing")
+    directness = asked.directness
     crossing = eng.defs.passing.cross
     from_wide = (mode in (None, "corner", "long_throw") and abs(by - MID_Y) > crossing.wide
                  and bx > (crossing.set_piece if mode else crossing.start))
@@ -646,9 +648,11 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
                               + (leans.forward * directness + judges) * forward)
         if gaps is not None:
             space = passes.room
-            result += passes.free * (clip(gaps, space.least, space.most) - space.usual)
+            result += asked.wary * passes.free * (clip(gaps, space.least, space.most)
+                                                  - space.usual)
         if countering:  # the defence isn't set: get it forward while it's on
-            result += eng.defs.tactics.transition.counter_forward * np.maximum(forward, 0.0)
+            result += eng.effect(team, "tempo").breaks \
+                * eng.defs.tactics.transition.counter_forward * np.maximum(forward, 0.0)
         return result
 
     options: list[Option] = []
@@ -663,6 +667,15 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
         value = np.where(crosses, value * crossing.value, value)
         gaps = _gaps(target, opp_pts)
         pulls = pull(success, value, target, length, lofted, np.where(crosses, 99.0, gaps))
+        up_high = np.flatnonzero(lofted & ~crosses & (target[:, 0] > bx))
+        if mode in (None, "goal_kick", "free_kick") and len(up_high) and len(opps):
+            # Up to somebody who'll win it, if that's what the side does.
+            marker = norms(target[up_high, None, :] - opp_pts[None, :, :],
+                           axis=2).argmin(axis=1)
+            better = (eng.in_the_air[np.array(receivers)[up_high]]
+                      - eng.in_the_air[opps[marker]])
+            most = eng.defs.tactics.demands.header
+            pulls[up_high] += asked.high + asked.heads * clip(better / 10, -most, most)
         if mode is None and crosses.any():
             # Whether he puts one in at all, and then which of them he aims for.
             # (The more he guesses, the less the pulls between them count: decide.)
@@ -670,7 +683,8 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
             among = (pulls[crosses] - pulls[crosses].max()) / guess
             keen = rules.crosses.base + rules.crosses.per_10m * (bx - 90.0) / 10 \
                 + rules.crosses.per_man * int(crosses.sum()) \
-                + leans.crosses * eng.role[i].on_ball.cross_bias
+                + leans.crosses * eng.role[i].on_ball.cross_bias \
+                + eng.effect(team, "width").crosses
             pulls[crosses] = keen + guess * (among - math.log(float(np.exp(among).sum())))
         for k, j in enumerate(receivers):
             if offside[j]:

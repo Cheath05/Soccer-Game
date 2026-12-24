@@ -80,7 +80,7 @@ def places(eng: "MatchEngine", team: int, layout: Layout, bx: float, by: float
     up some more of its width when it's at a touchline: the far full-back tucks in."""
     three = lines(eng, bx, eng.effect(team, "line"), eng.tiredness(team), eng.shapes[team].step)
     rules = eng.defs.shape.defending
-    width = rules.width.at(bx)
+    width = rules.width.at(bx) * eng.effect(team, "width").defends
     width *= 1 - eng.defs.defending.squeeze * min(abs(by - MID_Y) / MID_Y, 1.0)
     form = phase_mix(layout.places, rules.phases, bx)
     x = form[:, 0]
@@ -356,10 +356,12 @@ def _press(eng: "MatchEngine", team: int, players: list[int], layout: Layout, ta
         px, py = px + rules.meets * vx, py + rules.meets * vy
     # He holds the carrier up from a few metres off, nearer the nearer our goal is, and goes in
     # for the ball every now and then: more often in a side that presses.
-    away = max(rules.close, rules.stand_off.at(px) * press.closes)
+    # Near our goal every side does it alike.
+    closes, commits = (1.0, 1.0) if px < rules.danger else (press.closes, press.commits)
+    away = max(rules.close, rules.stand_off.at(px) * closes)
     if eng.t >= shape.goes_in and gaps[first] < away + rules.from_near and eng.owner >= 0:
         calm, fierce = rules.aggression
-        rate = rules.commits * press.commits \
+        rate = rules.commits * commits \
             * (calm + (fierce - calm) * eng.a(i, "aggression") / 100)
         if eng.rng.random() < rate * UPDATE:
             shape.goes_in = eng.t + rules.lasts

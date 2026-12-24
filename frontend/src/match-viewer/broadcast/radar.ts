@@ -6,6 +6,8 @@ import { PLAYERS } from '../bodies'
 import { PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
 import type { Camera } from './camera'
 
+const HOME = PLAYERS / 2
+const INK = 'rgba(6,12,10,0.85)'
 const spot = new Float64Array(2)
 
 export class Radar {
@@ -101,11 +103,12 @@ export class Radar {
     ctx.stroke()
     ctx.restore()
     const r = Math.max(2, this.w / 74)
-    ctx.lineWidth = 0.8
-    ctx.strokeStyle = 'rgba(6,12,10,0.85)'
     for (let i = 0; i < PLAYERS; i++) {
       const man = cast.men[i]
       if (!man.on) continue
+      // the visitors' have a white rim, for anyone who can't tell the two colours apart
+      ctx.lineWidth = i < HOME ? 0.8 : 1.2
+      ctx.strokeStyle = i < HOME ? INK : '#ffffff'
       ctx.fillStyle = cast.dots[i]
       ctx.beginPath()
       ctx.arc(x + man.x * s, y + man.y * s, i === selected ? r * 1.6 : r, 0, Math.PI * 2)
@@ -117,6 +120,8 @@ export class Radar {
       ctx.globalAlpha = 1
       return
     }
+    ctx.lineWidth = 0.8
+    ctx.strokeStyle = INK
     ctx.fillStyle = '#ffffff'
     ctx.beginPath()
     ctx.arc(x + ball.x * s, y + ball.y * s, r * 0.8, 0, Math.PI * 2)

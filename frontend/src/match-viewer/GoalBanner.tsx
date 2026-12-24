@@ -1,6 +1,6 @@
 import { Box, Text, Transition } from '@mantine/core'
 
-import { sideColor } from './colors'
+import { onPanel, sideColors } from './colors'
 import type { GoalInfo } from './protocol'
 import type { LiveState } from './protocol'
 
@@ -20,7 +20,7 @@ export default function GoalBanner({ goal, live }: { goal: GoalInfo | null; live
               style={{
                 background: 'rgba(10, 17, 27, 0.86)',
                 borderRadius: 12,
-                borderLeft: `7px solid ${sideColor(live.kits[goal.team])}`,
+                borderLeft: `7px solid ${sideColors(live.kits, onPanel)[goal.team]}`,
                 boxShadow: '0 10px 32px rgba(0,0,0,0.38)',
                 padding: '9px 20px 10px 14px',
                 minWidth: 250,

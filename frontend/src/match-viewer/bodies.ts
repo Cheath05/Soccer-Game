@@ -6,6 +6,7 @@
 
 import { sideOf, Script, tempo, isKick, type Act, type Call, type Dead, type Flight, type Roles } from './acts'
 import { Party } from './celebrate'
+import { onGrass, sideColors } from './colors'
 import type { PlayerInfo } from './pitch'
 import { goalBall, inNetAt, type GoalMoment } from './goal'
 import { KICK_F, KICK_S, meets, perform } from './perform'
@@ -239,8 +240,9 @@ export class Cast implements Roles {
   private lineup: PlayerInfo[] | null = null
   private kits: [Kit, Kit] | null = null
   private refKit: Kit | null = null
-  /** Each player's colour as a dot: his side's shirt, or a keeper's own. */
+  /** Each player's colour as a dot: his side's, or a keeper's own shirt. */
   readonly dots: string[] = Array.from({ length: PLAYERS }, () => '#ffffff')
+  private colours: [string, string] = ['#ffffff', '#ffffff']
   readonly party = new Party()
   readonly officials = new Officials()
   private taker = -1
@@ -269,6 +271,7 @@ export class Cast implements Roles {
     const again = kits !== this.kits
     this.lineup = lineup
     this.kits = kits
+    if (again) this.colours = sideColors(kits, onGrass)
     this.keepers[0] = this.keepers[1] = -1
     for (const p of lineup) {
       const man = this.men[p.index]
@@ -310,11 +313,9 @@ export class Cast implements Roles {
     return this.kits?.[team as 0 | 1] ?? null
   }
 
-  /** A side's shirt colour (or its trim, if the shirt would be lost on the grass). */
+  /** The colour a side goes by on the pitch. */
   colour(team: number): string {
-    const kit = this.kits?.[team as 0 | 1]
-    if (!kit) return '#ffffff'
-    return distance(kit.shirt, '#46984a') > 0.14 ? kit.shirt : kit.second
+    return this.colours[team as 0 | 1]
   }
 
   /** Everyone to the moment ``s``. */

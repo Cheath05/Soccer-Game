@@ -15,8 +15,8 @@ from footsim.match.synthetic import usual_rating
 from footsim.match.teams import TeamSheet
 from footsim.ratings.overall import RatingModel
 
-# Points better or worse than usual at what it takes: it suits them, or doesn't. Real sides are within
-# about 2 points of usual either way, and 5 at the most (300 biggest sides, 24 Dec).
+# Points better or worse than usual at what it takes: it suits them, or doesn't. Real sides are
+# within about 2 points of usual either way, and 5 at the most (300 biggest sides, 24 Dec).
 GOOD, POOR = 1.5, -1.5
 
 

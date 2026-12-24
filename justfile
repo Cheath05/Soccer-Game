@@ -77,6 +77,10 @@ ios-sim device="iPhone 17 Pro Max": ios-bundle
     xcrun simctl install "{{device}}" ios/build/dd/Build/Products/Debug-iphonesimulator/Footsim.app
     xcrun simctl launch --terminate-running-process "{{device}}" com.alexbenton.footsim.personal
 
+# Build the Mac app and put it in /Applications (see mac/README.md)
+mac-app:
+    mac/build.sh install
+
 # Build, sign and install on the connected iPhone (Xcode needs your Apple account: Settings > Accounts)
 ios-phone: ios-bundle
     cd ios && xcodebuild -project Footsim.xcodeproj -scheme Footsim -destination 'generic/platform=iOS' -derivedDataPath build/dd -allowProvisioningUpdates build | grep -E "error:|BUILD"

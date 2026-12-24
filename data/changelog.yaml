@@ -27,6 +27,13 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.227"
+  date: "2026-12-24"
+  title: Footsim on the Mac
+  changes:
+    - "Footsim is an app on the Mac now: it opens from Applications in a window of its own, with nothing else to start. Zoom, full screen and Show Saves in Finder are in its menus."
+    - "Careers on the Mac app are its own, apart from those on the phone, the iPad and in the browser."
+
 - version: "1.226"
   date: "2026-12-24"
   title: Your pace, and an easier job market

@@ -42,3 +42,6 @@ ios/wheelhouse/
 ios/support/
 ios/build/
 ios/Footsim.xcodeproj/
+
+# The Mac app (mac/build.sh)
+mac/build/

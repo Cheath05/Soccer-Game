@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 
 MAX_SUBS = 5
+TARGET_EVERY = 3  # ticks between looks at where everyone should be...
+UPDATE = 0.3  # ...which is this many seconds
 TAKER_REACH = 1.2  # m: a restart's taker is on the ball within this distance of the spot
 
 
@@ -35,6 +37,8 @@ class TeamShape:
     thought_at: float = 0.0
     carrier: int = -1  # its man on the ball at its last look
     presser: int = -1  # its man going to the ball
+    cuts_out: int = -1  # its man on his way to cut out a pass
+    busy: tuple[int, ...] = ()  # its men on the ball or covering behind him at its last look
     goes_in: float = -1.0  # until when he's going in for it, not only holding the carrier up...
     goes_in_on: int = -1  # ...and on whom: once the ball has gone he starts again
     step: float = 0.0  # m its back line has stepped up (or dropped off) from where it would be

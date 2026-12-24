@@ -45,6 +45,7 @@ from footsim.match.engine.pitch import (
 )
 from footsim.match.engine.state import (
     MAX_SUBS,
+    TARGET_EVERY,
     Intent,
     PassInfo,
     Restart,
@@ -56,7 +57,6 @@ from footsim.match.report import Decider, Injury, MatchEvent, MatchReport, Playe
 from footsim.match.teams import SheetPlayer, TeamSheet
 from footsim.ratings.overall import familiarity_factor
 
-TARGET_EVERY = 3  # ticks between off-ball target updates
 GRAVITY = 9.81
 FRAME_BUFFER = 600  # frames kept for a consumer that hasn't drained them (60 s)
 
@@ -93,7 +93,7 @@ class MatchEngine:
         self.target = np.zeros((n, 2))
         self.urgent = np.zeros(n, dtype=bool)  # flat out
         self.effort = np.zeros(n)  # or at this share of top speed (0: walking or jogging)
-        self.running = np.zeros(n, dtype=bool)  # making a forward run
+        self.running = np.zeros(n, dtype=bool)  # on a run that stops where he's going
         # Off the ball (attack.py, defence.py). His place in the side's shape (pitch coordinates,
         # easing after the ball) and how far from it he has found some space (attacking frame).
         self.place = np.zeros((n, 2))
@@ -120,6 +120,7 @@ class MatchEngine:
         # and when and where each could first get to it.
         self.free_since = 0.0
         self.loose_at = -math.inf  # when it last came off somebody, and was anybody's
+        self.rebound = False  # it's off a shot
         self._free: tuple[str, int] | None = None
         self.reads_pass = np.zeros(n)
         self.reads_loose = np.zeros(n)
@@ -128,11 +129,13 @@ class MatchEngine:
         # After a set piece into the box: whose it was, and until when everyone stays in there.
         self.box_team = 0
         self.box_until = 0.0
-        self.settle = np.zeros(n, dtype=bool)  # going to a fixed spot: a restart's taker
+        self.settle = np.zeros(n, dtype=bool)  # going flat out to a spot, to stop on it
         self.active = np.ones(n, dtype=bool)
         # Each side's players on the pitch (team_indices), asked for thousands of times a match
         # and changed only when a player comes on or goes off: _squad_changed forgets them.
         self._team_idx: dict[int, npt.NDArray[np.int64]] = {}
+        self._outfield: dict[int, npt.NDArray[np.int64]] = {}  # those not in goal...
+        self._keepers: dict[int, int | None] = {}  # ...and the one who is
         # What each side's instructions do (effect), until an instruction changes.
         self._effects: dict[tuple[int, str], Any] = {}
         self.attr = np.zeros((n, len(ATTR_INDEX)))
@@ -342,6 +345,12 @@ class MatchEngine:
 
     def _squad_changed(self) -> None:
         self._team_idx.clear()
+        self._reshaped()
+
+    def _reshaped(self) -> None:
+        """Somebody has a new place or role: what was worked out from them is out of date."""
+        self._outfield.clear()
+        self._keepers.clear()
         self._layouts.clear()
 
     def layout(self, team: int) -> Layout:
@@ -354,9 +363,13 @@ class MatchEngine:
 
     def outfield_indices(self, team: int) -> npt.NDArray[np.int64]:
         """``team``'s players on the pitch other than its keeper."""
-        idx = self.team_indices(team)
-        keep: npt.NDArray[np.int64] = idx[[self.group[i] is not PositionGroup.GK for i in idx]]
-        return keep
+        found = self._outfield.get(team)
+        if found is None:
+            idx = self.team_indices(team)
+            found = idx[[self.group[i] is not PositionGroup.GK for i in idx]]
+            found.flags.writeable = False  # as in team_indices
+            self._outfield[team] = found
+        return found
 
     def tiredness(self, team: int) -> float:
         """1 minus the side's outfield players' mean stamina: 0 fresh, about 0.2-0.3 late on
@@ -367,10 +380,10 @@ class MatchEngine:
         return float(1 - np.mean(self.stamina[idx])) if len(idx) else 0.0
 
     def keeper(self, team: int) -> int | None:
-        for i in self.team_indices(team):
-            if self.group[i] is PositionGroup.GK:
-                return int(i)
-        return None
+        if team not in self._keepers:
+            self._keepers[team] = next((int(i) for i in self.team_indices(team)
+                                        if self.group[i] is PositionGroup.GK), None)
+        return self._keepers[team]
 
     @property
     def minute(self) -> int:
@@ -528,6 +541,8 @@ class MatchEngine:
         self.clock.start_period(period)
         self.attack_dir = [-d for d in self.attack_dir]
         self.stamina = np.minimum(1.0, self.stamina + 0.04)
+        self.wind[:] = 1.0  # and their wind back
+        movement.freshen(self)
         self._kickoff(1 if period in (2, 4) else 0, teleport=True)
         names = {2: "Second half", 3: "Extra time", 4: "Second half of extra time"}
         self._announce("period_start", None, f"{names[period]} under way")
@@ -609,7 +624,7 @@ class MatchEngine:
             gone = float(x - self.prev_ball[0])
             since = min(1.0, (x - (0.0 if x < 0 else LENGTH)) / gone) if abs(gone) > 1e-6 else 0.0
             across = float(y - since * (y - self.prev_ball[1]))
-            high = self.ball_z - since * self.ball_vz * DT
+            high = self.ball_z - since * (self.ball_vz + GRAVITY * DT) * DT  # as it rose
             scoring = 0 if (x > LENGTH) == (self.attack_dir[0] > 0) else 1
             if (abs(across - MID_Y) <= GOAL_HALF and high <= GOAL_HEIGHT
                     and self._can_score(scoring)):
@@ -858,7 +873,7 @@ class MatchEngine:
             self.role[i] = self.defs.roles[slot.default_role]
         self.formation[team] = formation
         self.roles[team] = {}
-        self._layouts.clear()
+        self._reshaped()
         self.lineup_version += 1
         self._announce("tactics", team, f"Formation changed to {formation.name}")
 
@@ -878,7 +893,7 @@ class MatchEngine:
         self.position[a], self.position[b] = self.position[b], self.position[a]
         self.group[a], self.group[b] = self.group[b], self.group[a]
         self.role[a], self.role[b] = self.role[b], self.role[a]
-        self._layouts.clear()
+        self._reshaped()
         self.lineup_version += 1
         self.emit("swap", team, a, other=self.players[b].player_id)
         self._announce("tactics", team, f"{self.players[a].player.name} and "
@@ -910,7 +925,7 @@ class MatchEngine:
         self.position[i] = slot.position
         self.group[i] = self.defs.positions[slot.position].group
         self.role[i] = self.defs.roles[slot.default_role]
-        self._layouts.clear()
+        self._reshaped()
         self.lineup_version += 1
         self.emit("move", team, i, slot=slot.id)
         self._announce("tactics", team, f"{self.players[i].player.name} moves to "
@@ -925,7 +940,7 @@ class MatchEngine:
             if role is None or role.group != self.group[i]:
                 raise ValueError(f"{role_key} isn't a role for {self.position[i]}")
             self.role[i] = role
-            self._layouts.clear()
+            self._reshaped()
             self.roles[team][self.slot[i]] = role.key
             self.lineup_version += 1
             self._announce("tactics", team, f"{self.players[i].player.name} now plays as "
@@ -1008,7 +1023,7 @@ class MatchEngine:
         self._load(int(idx), entering)
         if role is not None:  # the user chose how he plays the outgoing player's position
             self.role[idx] = self.defs.roles[role]
-            self._layouts.clear()
+            self._reshaped()
             self.roles[team][self.slot[idx]] = role
         # The replacement comes on at the halfway line and jogs to his position.
         self.pos[idx] = (MID_X, -0.8)

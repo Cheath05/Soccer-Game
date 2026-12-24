@@ -14,7 +14,7 @@ from footsim.match.engine import actions, chase, defence
 from footsim.match.engine.actions import KEEPER_DIVE, _save_window
 from footsim.match.engine.engine import MatchEngine
 from footsim.match.engine.pitch import GOAL_HALF, LENGTH, MID_Y, goal_covered
-from footsim.match.engine.state import PassInfo
+from footsim.match.engine.state import PassInfo, ShotInfo
 from footsim.match.synthetic import synthetic_sheet
 from footsim.world.context import World, get_world
 
@@ -80,6 +80,75 @@ def test_a_shot_past_a_keeper_out_of_his_goal_is_the_better_chance(world: World)
 
     assert goal_covered(LENGTH - 14.0, MID_Y, LENGTH - 2.0, MID_Y, KEEPER_DIVE) > 0.8
     assert chance(LENGTH - 2.0, MID_Y + 12.0) > 1.5 * chance(LENGTH - 2.0, MID_Y)
+
+
+def _saves(world: World, metres: float, handling: float, shots: int = 300) -> dict[str, int]:
+    """What becomes of ``shots`` straight at the keeper from ``metres`` out, all of them saved."""
+    engine, keeper = _keeper_at(world, LENGTH - 1.0, MID_Y)
+    engine.attr[keeper, ATTR_INDEX["gk_handling"]] = handling
+    start = engine.pos[keeper].copy()
+    for _ in range(shots):
+        engine.owner, engine.state, engine.restart = -1, "shot", None
+        engine.pos[keeper] = start
+        engine.ball = np.array(engine.to_pitch(SHOOTER, LENGTH - 1.5, MID_Y + 0.5))
+        engine.ball_v = np.array([25.0, 0.0]) * engine.attack_dir[SHOOTER]
+        engine.shot_info = ShotInfo(9, "saved", 0.1, keeper, metres, travelled=metres)
+        actions.shot_tick(engine)
+        assert engine.owner == keeper or engine.restart is not None or engine.state == "loose"
+    how = [e.data["how"] for e in engine.log if e.kind == "save"]
+    assert len(how) == shots
+    return {kind: how.count(kind) for kind in ("catch", "tip", "parry")}
+
+
+def test_the_longer_he_sees_a_shot_the_more_often_he_holds_it(world: World) -> None:
+    close, far = _saves(world, 9.0, 81), _saves(world, 26.0, 81)
+    assert 0.17 < close["catch"] / 300 < 0.37  # real keepers hold 28% from 8 to 16 m...
+    assert 0.52 < far["catch"] / 300 < 0.72  # ...and 59% from 22 to 28 m
+    assert close["tip"] > 40 and close["parry"] > 80  # the rest go behind or stay in play
+    assert _saves(world, 16.0, 95)["catch"] > _saves(world, 16.0, 45)["catch"] + 40
+
+
+def test_a_blocked_shot_mostly_stays_in_play(world: World) -> None:
+    engine, _ = _keeper_at(world, LENGTH - 1.0, MID_Y)
+    engine.log.clear()
+    for _ in range(300):
+        engine.owner, engine.state, engine.restart = -1, "shot", None
+        engine.ball = np.array(engine.to_pitch(SHOOTER, LENGTH - 14.0, MID_Y))
+        engine.ball_v = np.array([25.0, 0.0]) * engine.attack_dir[SHOOTER]
+        engine.shot_info = ShotInfo(9, "blocked", 0.1, None, 2.0, travelled=2.0)
+        actions.shot_tick(engine)
+    how = [e.data["how"] for e in engine.log if e.kind == "block"]
+    assert 0.55 < how.count("loose") / len(how) < 0.73
+    assert engine.stats[SHOOTER].corners == how.count("corner") > 45
+
+
+@pytest.mark.parametrize("metres", [8.0, 16.0, 25.0, 32.0])
+def test_a_goal_goes_in_under_the_bar_and_between_the_posts(world: World, metres: float) -> None:
+    # The ball drops as it flies, tick by tick: worked out any other way a goal from far out
+    # crossed the line above the bar, or bounced in.
+    engine, keeper = _keeper_at(world, LENGTH - 1.0, MID_Y)
+    outfield = [i for i in range(len(engine.players)) if i != keeper]
+    seen = 0
+    for _ in range(200):
+        engine.pos[outfield] = (-50.0, -50.0)
+        engine.pos[9] = engine.ball = np.array(engine.to_pitch(SHOOTER, LENGTH - metres, 30.0))
+        engine.ball_z = 0.0
+        engine.owner, engine.state, engine.restart, engine.shot_info = 9, "owned", None, None
+        actions.start_shot(engine, 9)
+        if engine.shot_info is None or engine.shot_info.outcome != "goal":
+            continue
+        x = 0.0
+        for _ in range(40):
+            was, y = x, float(engine.ball[1])
+            engine._ball_tick()
+            x = engine.to_att(SHOOTER, *engine.ball.tolist())[0]
+            if x >= LENGTH:
+                break
+        crosses = y + (float(engine.ball[1]) - y) * (LENGTH - was) / (x - was)
+        assert abs(crosses - MID_Y) < GOAL_HALF
+        seen += 1
+        assert engine.score[SHOOTER] == seen
+    assert seen > 0
 
 
 # --- balls he comes for --------------------------------------------------------------------

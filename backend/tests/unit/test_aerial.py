@@ -81,6 +81,7 @@ def test_a_headed_pass_goes_to_a_team_mate_with_room(world: World) -> None:
     engine.pos[FORWARD] = (60.0, 34.0)
     engine.pos[8], engine.pos[7] = (70.0, 34.0), (60.0, 46.0)
     engine.pos[DEFENDER] = (60.0, 45.5)  # one of the two is marked
+    engine.pos[engine.team_indices(1)[:3]] = [(103.0, 34.0), (85.0, 20.0), (85.0, 48.0)]  # onside
     _drops(engine, 60.0, 34.0, "pass")
     assert aerial._finds_somebody(engine, FORWARD, False)
     header = _last(engine, "pass")
@@ -98,7 +99,7 @@ def test_nobody_to_find_and_he_heads_it_away_or_down(world: World) -> None:
     engine = _engine(world)
     engine.pos[DEFENDER] = (95.0, 34.0)  # alone in his own box
     _drops(engine, 95.0, 34.0, "pass")
-    aerial._heads_it_away(engine, DEFENDER)
+    aerial._heads_it_away(engine, DEFENDER, False)
     assert _last(engine, "clearance")["headed"]
     assert engine.owner == -1 and engine.last_touch == DEFENDER
     assert float(engine.ball_v[0]) < 0  # away from his goal
@@ -135,3 +136,36 @@ def test_headed_pass_zones_go_up_the_pitch(world: World) -> None:
         HeadedPassDef.model_validate(rules | {"zones": [45.0, 10.0]})
     with pytest.raises(ValidationError):
         HeadedPassDef.model_validate(rules | {"clears": [0.8]})
+
+
+def test_nobody_is_headed_a_ball_he_can_see_is_offside(world: World) -> None:
+    engine = _engine(world)
+    keeper = engine.keeper(1)
+    assert keeper is not None
+    engine.attr[FORWARD, ATTR_INDEX["decisions"]] = 99.0  # he sees them all
+    mate, beyond = 6, 8
+    engine.pos[keeper], engine.pos[DEFENDER] = (102.0, 34.0), (80.0, 20.0)
+    engine.pos[FORWARD], engine.pos[mate], engine.pos[beyond] = (72.0, 34.0), (66.0, 26.0), (
+        84.0, 34.0)
+    to = set()
+    for _ in range(40):
+        _drops(engine, 72.0, 34.0, "pass")
+        engine.last_touch = FORWARD
+        assert aerial._finds_somebody(engine, FORWARD, False)
+        assert engine.pass_info is not None
+        to.add(engine.pass_info.receiver)
+    assert to == {mate}
+
+
+def test_a_headed_ball_to_a_man_offside_is_given(world: World) -> None:
+    # A poor reader of the game doesn't see that he's just off, and the flag goes up.
+    engine = _engine(world)
+    keeper = engine.keeper(1)
+    assert keeper is not None
+    engine.attr[FORWARD, ATTR_INDEX["decisions"]] = 0.0
+    engine.pos[keeper], engine.pos[DEFENDER] = (102.0, 34.0), (80.0, 20.0)
+    engine.pos[FORWARD], engine.pos[8] = (72.0, 34.0), (81.5, 34.0)
+    _drops(engine, 72.0, 34.0, "pass")
+    assert aerial._finds_somebody(engine, FORWARD, False)
+    assert engine.stats[0].offsides == 1
+    assert engine.restart is not None and engine.restart.team == 1

@@ -27,6 +27,19 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.178"
+  date: "2026-12-24"
+  title: The new match engine plays like the real thing
+  changes:
+    - "Matches now look like real ones by the numbers, checked against 220 real matches: goals, shots, passing, tackles, corners, fouls, offsides, how far players run and how long the ball is in play."
+    - "Sides keep their shape. The back line steps up and drops off together, midfielders and forwards move with the ball, wide players hold the touchline, and someone always attacks the box when the ball goes wide."
+    - "Runs have a reason: in behind, on the overlap, inside the full-back, late into the box. Each one is timed to stay onside, and defenders pick runners up, pass them on or lose them."
+    - "A pass gets cut out by the man standing in its way, hardly ever by one at full stretch, and a player who sees the danger hits it harder to get it past him."
+    - "Keepers come for a ball only when they'll get there first, stand off their line like real ones, and don't hold everything: many shots are tipped behind for a corner or pushed out for somebody to pounce on."
+    - "Roles count for more in what players do: wingers cross where inside forwards cut in, an overlapping full-back keeps to his wing, and a sweeper keeper starts further out."
+    - "Heading matters: crosses and long balls are fought for in the air, and a header goes at goal, to a team-mate or clear."
+    - "Still to come in this overhaul: ratings and tactics that count for more, and a completely new match picture."
+
 - version: "1.173"
   date: "2026-12-23"
   title: The new match engine, work in progress

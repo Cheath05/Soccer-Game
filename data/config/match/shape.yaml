@@ -9,6 +9,9 @@
 # wide, with nine of the ten outfield players within 27, 21, 18, 15 and 13 m of them. So a real
 # side is deeper, shorter and narrower than the engine's was, and the room is in front of it and
 # out wide. How high the back line stands is the defensive-line instruction (tactics.yaml line).
+lead: 0.5                   # s of the ball's movement a side allows for in where it stands...
+leads_pass: 0.5             # ...and this share of the way to where a pass is going
+kickoff: [22.0, 49.0]       # m from our goal the back line and the forwards stand at a kick-off
 defending:
   back_base: -2.0           # m from our goal the back line stands, before the instruction's share of
   back_least: 6.5           # the ball's distance from it, and never deeper than this in open play.
@@ -19,7 +22,8 @@ defending:
   outlet: {base: 30.0, per_metre: 0.38}  # m from our goal the quickest of the men furthest forward
                             # stays up, at least, to give us somebody to find when we win it.
                             # With the ball 10 to 17 m from its goal a real side has one man 30 m
-                            # or more away in three pictures out of four
+                            # or more away in three pictures out of four...
+  up_front: 0.04            # ...and they're this close to the furthest forward of all (formation x)
   width: {base: 26.0, per_metre: 0.21, most: 43.0}  # m the formation is spread over
   slides: [0.36, 0.48]      # how far the back line, and everyone else, slides across with the ball
                             # (share of its distance from the middle)
@@ -34,7 +38,7 @@ defending:
 # A tired side holds a looser shape (match-believability.md section J): its tiredness is 1 minus
 # its outfield players' mean stamina (0 at kick-off, about 0.2-0.3 late on). It presses from
 # closer in (its pressing trigger x (1 - press x tiredness)) and lets the gaps behind its
-# midfield and forwards open wider (their widest x (1 + gap x tiredness)).
+# midfield and forwards open wider (x (1 + gap x tiredness)).
 fatigue:
   press: 0.0
   gap: 0.0

@@ -98,11 +98,11 @@ def test_a_change_made_while_highlights_wait_still_reaches_the_viewer(world: Wor
 
 def test_a_cross_headed_away_is_cleared_with_the_head(played: MatchEngine) -> None:
     won = [k for k, e in enumerate(played.log) if e.kind == "aerial" and e.data["won"] == "defence"]
-    assert won
-    for k in won:
-        after = next(e for e in played.log[k + 1:] if e.t == played.log[k].t
-                     and e.kind == "clearance")
-        assert after.data["headed"]
+    cleared = [e for k in won for e in played.log[k + 1:k + 4]
+               if e.kind == "clearance" and (e.t, e.player) == (played.log[k].t,
+                                                                played.log[k].player)]
+    assert cleared  # (or he heads it to a team-mate)
+    assert all(e.data["headed"] for e in cleared)
 
 
 def _shades(kit: dict[str, Any]) -> tuple[str, ...]:

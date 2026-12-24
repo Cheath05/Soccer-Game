@@ -1,4 +1,4 @@
-# Going for goal in the agent engine (actions.decide, actions._aerial, actions.shot_chance).
+# Going for goal in the agent engine (actions.decide, actions.shot_chance, aerial._goes_up).
 
 # A shot's chance of scoring, blocks included, for an average Premier League shooter against
 # an average Premier League keeper: a logistic in the terms below. It was fitted to 9,415 open-play
@@ -35,6 +35,37 @@ reference:
 finishing: {base: 0.7, slope: 0.35}
 keeping: {base: 1.3, slope: 0.6}
 
+# How often a shot that isn't blocked is on target, for a shooter at the reference rating (one that's
+# a goal always is). Fitted to the same shots: by foot it doesn't matter who's near him.
+on_target:
+  foot: [0.60, 0.0127]    # from `close` or nearer, and this much less for every metre further out
+  header: [0.49, 0.0041]
+  close: 8.0              # m from goal
+  pressed: 0.16           # off a header with an opponent right on him
+  skill: 0.4          # for every 100 points above the reference
+  least: 0.10
+
+# What becomes of one the keeper gets to. Real keepers held 45% of 895 (28% from 8-16 m, 46% from
+# 16-22 m, 59% from 22-28 m and half of all headers, which come slower); 20% went behind for a
+# corner, 20% to a team-mate and 14% to an opponent.
+saved:
+  holds: [0.08, 0.52]     # the chance he holds it: this, and this for every second it took to reach him...
+  handling: 0.5           # ...and this for every 100 points of handling above the reference keeper's...
+  most: 0.95              # ...up to this
+  corner: 0.36            # of the rest, this many he tips behind
+  out: [3.0, 8.0]         # ...and the others he pushes away: m/s out from goal...
+  aside: [6.0, 13.0]      # ...to the side...
+  lift: [0.5, 3.0]        # ...and up
+
+# What becomes of one that's blocked. Of 1,261 real ones 24% went behind, 5% out for a throw-in, 11%
+# were cleared at once, and the rest ran loose, to either side about as often.
+blocked:
+  cleared: 0.12
+  corner: 0.24
+  pace: [4.0, 10.0]       # m/s off him, back the way it came...
+  lift: [0.0, 3.0]        # ...this much of it up...
+  spread: 0.9             # ...give or take this (radians)
+
 # When a player with the ball goes for goal is choosing.yaml's shots. A header is decided as it's
 # met:
-header_xg: 0.04       # a header this good goes for goal; otherwise it's knocked down
+header_xg: 0.04       # a header this good goes for goal; otherwise he looks for a team-mate

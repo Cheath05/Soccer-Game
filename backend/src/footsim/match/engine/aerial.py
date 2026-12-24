@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from footsim.match.engine import actions, duels
-from footsim.match.engine.pitch import LENGTH, WIDTH, clamp, norm, norms
+from footsim.match.engine.pitch import LENGTH, WIDTH, clamp, norm, norms, offside_line
 
 if TYPE_CHECKING:
     from footsim.match.engine.engine import MatchEngine
@@ -97,7 +97,7 @@ def high_ball(eng: "MatchEngine", info: "PassInfo") -> bool:
     alone = clamp((near - rules.reach) / (rules.alone - rules.reach), 0.0, 1.0)
     if eng.rng.random() < rules.heads[0] + (rules.heads[1] - rules.heads[0]) * alone:
         eng.emit("aerial", 1 - team, man, won="defence", contested=False, rival=None)
-        _heads_it_away(eng, man)
+        _heads_it_away(eng, man, fought=False)
     else:
         actions._take(eng, man, info)
     return True
@@ -143,7 +143,7 @@ def _goes_up(eng: "MatchEngine", info: "PassInfo", us: int, them: int) -> bool:
     eng.emit("aerial", team if won else 1 - team, man, won="attack" if won else "defence",
              contested=fought, rival=rival if fought else None)
     if not won:
-        _heads_it_away(eng, man)
+        _heads_it_away(eng, man, fought)
         return True
     actions.completes(eng, info, man)
     x, y = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
@@ -160,13 +160,13 @@ def _goes_up(eng: "MatchEngine", info: "PassInfo", us: int, them: int) -> bool:
     return True
 
 
-def _heads_it_away(eng: "MatchEngine", k: int) -> None:
-    """Defender ``k`` heads it: clear, nearly always close to his own goal, or to a team-mate if
-    he can find one."""
+def _heads_it_away(eng: "MatchEngine", k: int, fought: bool) -> None:
+    """Defender ``k`` heads it, with somebody up there with him if it's ``fought`` for: clear,
+    nearly always close to his own goal, or to a team-mate if he can find one."""
     rules = eng.defs.duels.aerial.passes
     x, _ = eng.to_att(int(eng.team_of[k]), float(eng.ball[0]), float(eng.ball[1]))
     clears = float(np.interp(x, rules.zones, rules.clears))
-    if eng.rng.random() < clears or not _finds_somebody(eng, k, True):
+    if eng.rng.random() < clears or not _finds_somebody(eng, k, fought):
         actions._clear(eng, k, headed=True)
 
 
@@ -181,8 +181,10 @@ def _finds_somebody(eng: "MatchEngine", k: int, fought: bool) -> bool:
     away = norms(pts - ball, axis=1)
     opps = eng.att_points(team, eng.pos[eng.outfield_indices(1 - team)])
     room = norms(pts[:, None, :] - opps[None, :, :], axis=2).min(axis=1, initial=99.0)
+    line = offside_line(eng.att_points(team, eng.pos[eng.team_indices(1 - team)]), float(ball[0]))
     choice = np.flatnonzero((mates != k) & (away > rules.nearest) & (away < rules.furthest)
-                            & (room > rules.room))
+                            & (room > rules.room)
+                            & ~actions.sees_offside(eng, k, pts[:, 0], float(ball[0]), line))
     if not len(choice):
         return False
     appeal = (rules.free * np.minimum(room[choice], rules.enough)
@@ -192,7 +194,7 @@ def _finds_somebody(eng: "MatchEngine", k: int, fought: bool) -> bool:
     best = int(choice[int(np.argmax(appeal + careless * eng.rng.gumbel(size=len(choice))))])
     j = int(mates[best])
     seconds = float(away[best]) / rules.pace
-    lead = eng.vel[j] * eng.attack_dir[team] * min(seconds, 1.0) * 0.6
+    lead = eng.vel[j] * eng.attack_dir[team] * min(seconds, 1.0) * rules.leads
     tx = clamp(float(pts[best, 0] + lead[0]), 1.0, LENGTH - 1.0)
     ty = clamp(float(pts[best, 1] + lead[1]), 1.0, WIDTH - 1.0)
     distance = max(math.hypot(tx - ball[0], ty - ball[1]), 1.0)
@@ -208,6 +210,7 @@ def _finds_somebody(eng: "MatchEngine", k: int, fought: bool) -> bool:
     actions.on_its_way(eng, k, j, (float(aim[0]), float(aim[1])), way, up, rules.height,
                        kind="pass", lofted=False, intended=eng.to_pitch(team, tx, ty),
                        length=distance, headed=True)
+    actions.check_offside(eng, k, j, team, float(ball[0]))
     return True
 
 

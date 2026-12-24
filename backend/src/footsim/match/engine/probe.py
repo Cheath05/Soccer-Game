@@ -39,7 +39,8 @@ FAILURES = ("intercepted", "recovered", "blocked", "loose", "offside", "aerial_l
 REGATHER_WINDOW = 3.0  # s: a completed pass may be gathered this long after it stopped
 # Volume metrics also reported per minute of ball in play (the calibration principles).
 PER_BIP_MINUTE = ("goals", "shots", "shots_on_target", "xg", "passes", "corners", "fouls",
-                  "yellows", "reds", "offsides", "penalties", "tackles", "interceptions",
+                  "yellows", "reds", "offsides", "penalties", "tackles", "tackles_won",
+                  "interceptions",
                   "throw_ins", "goal_kicks", "high_regains")
 
 

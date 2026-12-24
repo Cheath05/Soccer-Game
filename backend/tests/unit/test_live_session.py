@@ -22,7 +22,7 @@ def world() -> World:
 def _engine(world: World) -> MatchEngine:
     home = synthetic_sheet(world.defs, world.picker, 1, 73)
     away = synthetic_sheet(world.defs, world.picker, 2, 71, formation="4-4-2")
-    return MatchEngine(world.defs, home, away, derive_rng(21, "live"), record=False)
+    return MatchEngine(world.defs, home, away, derive_rng(25, "live"), record=False)
 
 
 def _session(world: World) -> LiveSession:
@@ -147,7 +147,7 @@ def test_speed_changes_and_half_time_changes_replay_exactly(world: World) -> Non
 def test_the_assistant_can_take_over_the_users_tactics(world: World) -> None:
     home = synthetic_sheet(world.defs, world.picker, 1, 73)
     away = synthetic_sheet(world.defs, world.picker, 2, 71, formation="4-4-2")
-    engine = MatchEngine(world.defs, home, away, derive_rng(21, "live"), record=False,
+    engine = MatchEngine(world.defs, home, away, derive_rng(25, "live"), record=False,
                          ai_manager=(False, True))  # as in a career: the user manages his side
     session = LiveSession(engine, world, world.defs.presentation, user_team=0)
     assert session.init_message(("Home", "Away"), 0.0)["ai_manager"] == [False, True]

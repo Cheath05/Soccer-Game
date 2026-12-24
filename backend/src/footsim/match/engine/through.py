@@ -53,9 +53,10 @@ class Ball:
 
 def best_balls(eng: "MatchEngine", i: int, team: int, going: list[int], up: list[int], pts: Array,
                vel: Array, ball: Array, opps: npt.NDArray[np.int64], opp_pts: Array,
-               pressure: float) -> list[Ball]:
+               pressure: float, first: bool = False) -> list[Ball]:
     """The best ball player ``i`` could play ahead of each of the men ``going`` for one, and over
-    the top for those ``up`` against their last line, who go when they see it hit."""
+    the top for those ``up`` against their last line, who go when they see it hit. ``first``: he'd
+    play it first time."""
     rules = eng.defs.passing.through
     runners = going + up
     who = np.array(runners)
@@ -79,10 +80,13 @@ def best_balls(eng: "MatchEngine", i: int, team: int, going: list[int], up: list
     inside &= (distance > 5.0) & (distance < rules.furthest) & (close > 3.0)
     if not inside.any():
         return []
-    worth, clean = _worth(eng, spots, seconds, opps, opp_pts)
-    lost = loss_cost(eng.defs.worth, (spots[:, 0] + ball[0]) / 2, (spots[:, 1] + ball[1]) / 2)
-    ground = _on_the_ground(eng, i, team, ball, unit, distance, seconds, opps, opp_pts, pressure)
-    above = _over_the_top(eng, i, team, spots, distance, seconds, opps, opp_pts, pressure)
+    worth = _worth(eng, spots, seconds, opps, opp_pts)
+    # Lost on its way along the ground, and where it comes down in the air (actions._pass_options).
+    midway = loss_cost(eng.defs.worth, (spots[:, 0] + ball[0]) / 2, (spots[:, 1] + ball[1]) / 2)
+    beyond = loss_cost(eng.defs.worth, spots[:, 0], spots[:, 1])
+    ground = _on_the_ground(eng, i, team, ball, unit, distance, seconds, opps, opp_pts, pressure,
+                            first)
+    above = _over_the_top(eng, i, team, spots, distance, seconds, opps, opp_pts, pressure, first)
     found = []
     for r, j in enumerate(runners):
         rows = slice(r * len(leads), (r + 1) * len(leads))
@@ -90,6 +94,7 @@ def best_balls(eng: "MatchEngine", i: int, team: int, going: list[int], up: list
         best_utility = 0.0
         standing = r >= len(going)
         for lofted, success in ((True, above),) if standing else ((False, ground), (True, above)):
+            lost = beyond if lofted else midway
             utility = np.where(inside[rows], success[rows] * worth[rows]
                                - (1 - success[rows]) * lost[rows], -np.inf)
             k = int(np.argmax(utility))
@@ -106,15 +111,15 @@ def best_balls(eng: "MatchEngine", i: int, team: int, going: list[int], up: list
 
 
 def _worth(eng: "MatchEngine", spots: Array, seconds: Array, opps: npt.NDArray[np.int64],
-           opp_pts: Array) -> tuple[Array, npt.NDArray[np.bool_]]:
+           opp_pts: Array) -> Array:
     """What having the ball at each of ``spots`` in ``seconds`` is worth: the threat there, or a
     good deal more with only the keeper left to beat."""
     outfield = np.array([eng.group[int(o)] is not PositionGroup.GK for o in opps], dtype=bool)
     men, theirs = opps[outfield], opp_pts[outfield]
     value = threat(eng.defs.worth, spots[:, 0], spots[:, 1], theirs[:, 0])
     clean = clean_through(eng, spots, seconds, men, theirs)
-    value = np.where(clean, np.maximum(value, prospect(eng, spots)), value)
-    return value - eng.defs.worth.reply, clean
+    result: Array = np.where(clean, np.maximum(value, prospect(eng, spots)), value)
+    return result - eng.defs.worth.reply
 
 
 def prospect(eng: "MatchEngine", spots: Array) -> Array:
@@ -122,7 +127,8 @@ def prospect(eng: "MatchEngine", spots: Array) -> Array:
     to shoot, from a decent angle."""
     rules = eng.defs.passing.through
     away = np.hypot(LENGTH - spots[:, 0], MID_Y - spots[:, 1])
-    square = clip(1.15 - np.abs(spots[:, 1] - MID_Y) / 40.0, 0.3, 1.0)
+    side = rules.square
+    square = clip(1 - (np.abs(spots[:, 1] - MID_Y) - side.within) / side.falls, side.least, 1.0)
     result: Array = (rules.clean * square
                      * np.exp(-np.maximum(0.0, away - rules.finish.shoots) / rules.fades))
     return result
@@ -156,7 +162,7 @@ def _cut_off(eng: "MatchEngine", start: Array, end: Array, begins: Array, runs: 
     rx = theirs[None, :, 0] - start[:, 0, None]
     ry = theirs[None, :, 1] - start[:, 1, None]
     along = (rx * ux + ry * uy)[..., None]
-    across = np.abs(rx * uy - ry * ux)[..., None]
+    across = (rx * uy - ry * ux)[..., None]  # to one side of his way or the other
     # Each goes for the nearest point of his way, or one further along it. One who's behind
     # him has to catch him up.
     ahead = along + _FURTHER_ON
@@ -166,7 +172,11 @@ def _cut_off(eng: "MatchEngine", start: Array, end: Array, begins: Array, runs: 
     rules = eng.defs.passing.through.finish
     time = (begins[:, None, None] + np.minimum(on, runs) / rules.runs
             + np.maximum(on - runs, 0.0) / rules.shot)
-    can = run_distance(eng, men[None, :, None], time - eng.reads_pass[men][None, :, None])
+    # Each is on his way somewhere already: along his way and across it.
+    vx, vy = (eng.vel[men] * eng.attack_dir[1 - int(eng.team_of[men[0]])]).T
+    pace = ((on - along) * (vx * ux + vy * uy)[..., None]
+            - across * (vx * uy - vy * ux)[..., None]) / np.maximum(need, 1e-6)
+    can = run_distance(eng, men[None, :, None], time - eng.reads_pass[men][None, :, None], pace)
     result: npt.NDArray[np.bool_] = ((ahead >= 0) & (can + rules.in_the_way >= need)).any(
         axis=(1, 2))
     return result
@@ -174,7 +184,7 @@ def _cut_off(eng: "MatchEngine", start: Array, end: Array, begins: Array, runs: 
 
 def _on_the_ground(eng: "MatchEngine", i: int, team: int, ball: Array, unit: Array,
                    distance: Array, seconds: Array, opps: npt.NDArray[np.int64], opp_pts: Array,
-                   pressure: float) -> Array:
+                   pressure: float, first: bool) -> Array:
     """The chance each ball, rolled so that it gets there in ``seconds``, comes off."""
     rules = eng.defs.passing.through
     friction = eng.roll_friction
@@ -188,12 +198,12 @@ def _on_the_ground(eng: "MatchEngine", i: int, team: int, ball: Array, unit: Arr
                           ball + unit * distance[:, None], opps, opp_pts)
     clear = np.prod(1 - cut, axis=1)
     return np.where(possible, clear * _struck_right(eng, i, team, distance, seconds, False,
-                                                    pressure), 0.0)
+                                                    pressure, first), 0.0)
 
 
 def _over_the_top(eng: "MatchEngine", i: int, team: int, spots: Array, distance: Array,
                   seconds: Array, opps: npt.NDArray[np.int64], opp_pts: Array,
-                  pressure: float) -> Array:
+                  pressure: float, first: bool) -> Array:
     """The chance each ball, lifted over them to drop there, comes off: he has to be there as it
     comes down, and with a defender under it too it's a header."""
     rules = eng.defs.passing.through
@@ -205,18 +215,19 @@ def _over_the_top(eng: "MatchEngine", i: int, team: int, spots: Array, distance:
     else:
         rel = spots[:, None, :] - opp_pts[None, :, :]
         need = np.sqrt((rel * rel).sum(axis=2))
-        can = run_distance(eng, opps[None, :], flight[:, None] - eng.reads_pass[opps][None, :])
-        there = actions._sigmoid((can + eng.defs.duels.aerial.reach - 0.6 - need)
-                                 / rules.scale)
+        going = eng.vel[opps] * eng.attack_dir[team]
+        can = run_distance(eng, opps[None, :], flight[:, None] - eng.reads_pass[opps][None, :],
+                           (rel * going).sum(axis=2) / np.maximum(need, 1e-6))
+        there = actions._sigmoid((can + eng.defs.passing.estimate.under - need) / rules.scale)
         cut = np.asarray(there * (1 - rules.header))
     clear = 1 - cut.max(axis=1)  # one of them goes up with him
     result: Array = np.where(distance > rules.over_from, meets * clear * _struck_right(
-        eng, i, team, distance, flight, True, pressure), 0.0)
+        eng, i, team, distance, flight, True, pressure, first), 0.0)
     return result
 
 
 def _struck_right(eng: "MatchEngine", i: int, team: int, distance: Array, seconds: Array,
-                  lofted: bool, pressure: float) -> Array:
+                  lofted: bool, pressure: float, first: bool) -> Array:
     """The chance player ``i`` strikes it near enough to where he means to for the runner to
     adjust to, and the runner then keeps it."""
     rules = eng.defs.passing.through
@@ -224,7 +235,8 @@ def _struck_right(eng: "MatchEngine", i: int, team: int, distance: Array, second
                      actions.pass_skill(eng, i, "through", 10.0))
     spread, length_spread = actions.pass_error(
         eng, team, skill, pressure, 1 - float(eng.stamina[i]), distance, lofted,
-        eng.a(i, "composure"), crowd=False)
+        eng.a(i, "composure"), crowd=False,
+        first_touch=eng.a(i, "first_touch") if first else None)
     result: Array = rules.control * actions.strikes_it_right(
         eng, actions.mishits(eng, skill, pressure, eng.a(i, "composure"), lofted),
         distance * spread, distance * length_spread,

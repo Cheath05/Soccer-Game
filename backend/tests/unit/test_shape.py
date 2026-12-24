@@ -118,8 +118,11 @@ def _settle(engine: MatchEngine, i: int, x: float, y: float = MID_Y) -> dict[int
 
 
 def test_the_side_with_the_ball_keeps_both_wings(engine: MatchEngine) -> None:
-    layout = engine.layout(0)
     team = engine.team_indices(0)
+    for k in engine.layout(0).front_wide:  # (test_off_the_ball.py has the ones who come inside)
+        engine.role[int(team[k])] = engine.defs.roles["winger"]
+    engine._reshaped()
+    layout = engine.layout(0)
     middle = int(team[next(k for k in layout.outfield if k not in layout.back_line
                            and k not in layout.front_wide)])
     y = _settle(engine, middle, 65.0)

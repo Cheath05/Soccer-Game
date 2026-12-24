@@ -2,10 +2,10 @@
 
 Only the defender closest to the ball carrier challenges him. He first sizes the carrier up
 (quicker with better anticipation), then either commits to a tackle, at a rate per second
-set by his instructions, aggression, booking and fatigue, or keeps jockeying, which is
-pressure without a tackle. A carrier who runs straight at a defender tries to take him on,
-once. A beaten defender may stop a counter-attack with a tactical foul. A foul's severity
-decides the card. Parameters: data/config/match/duels.yaml.
+set by his instructions, aggression and fatigue, or keeps jockeying, which is pressure
+without a tackle. A carrier who chose to run at a defender takes him on, once; one who only
+finds a man in his way nearly always checks. A beaten defender may stop a counter-attack with
+a tactical foul. A foul's severity decides the card. Parameters: data/config/match/duels.yaml.
 """
 
 import math
@@ -117,10 +117,9 @@ def _tackle_rate(eng: "MatchEngine", k: int, i: int) -> float:
     """Tackle attempts per second by defender ``k`` engaged with carrier ``i``."""
     p = eng.defs.duels
     team = int(eng.team_of[k])
-    pressing = eng.instructions[team].get("pressing", "normal")
     x, y = eng.to_att(team, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
     rate = p.tackle_rate_deep if x < 35 else p.tackle_rate
-    rate *= p.pressing_commitment.get(pressing, 1.0)
+    rate *= float(eng.effect(team, "pressing").commits)
     rate *= 0.6 + eng.a(k, "aggression") / 250
     rate *= 0.7 + 0.3 * float(eng.stamina[k])
     if in_own_box(x, y):
@@ -164,6 +163,8 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
         eng.lines[eng.players[k].player_id].tackles += 1
         eng.commentate(defending, f"{eng.players[k].player.short_name} wins it with a tackle "
                                   f"on {eng.players[i].player.short_name}")
+        # The man who has lost it has to size the other up before he can go for it himself.
+        eng.tackle_ready[i] = max(float(eng.tackle_ready[i]), eng.t + 2 * DT)
         midfield, deep = p.keep_after_tackle
         out = actions.goes_out(eng, k)
         if not out and eng.rng.random() < (deep if carrier_x < 35 else midfield):
@@ -192,7 +193,7 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
 def _counter_on(eng: "MatchEngine", i: int) -> bool:
     """Is carrier ``i`` running at a thin defence on a counter-attack?"""
     team = int(eng.team_of[i])
-    start = eng.possession_start  # (team, time, x where it was won)
+    start = eng.possession_start  # (team, time, x where it was won, how)
     if start is None or start[0] != team or eng.t - start[1] > 12 or start[2] > LENGTH / 2:
         return False
     x, _ = eng.to_att(team, float(eng.pos[i, 0]), float(eng.pos[i, 1]))

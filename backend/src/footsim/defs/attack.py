@@ -15,11 +15,23 @@ class TucksDef(DefModel):
     follows: float = Field(ge=0, le=1)
     share: float = Field(ge=0, le=1)
     takes_over: tuple[float, float]
-    over: float = Field(ge=0)
+    over: tuple[float, float]
+    far: float = Field(gt=0)
+    joins: float = Field(ge=0)
+    leaves: float = Field(ge=0)
+
+
+class KeeperUpDef(DefModel):
+    """Where a keeper stands with his own side on the ball."""
+
+    behind: float = Field(ge=0)
+    out: tuple[float, float]
+    across: float = Field(ge=0, le=1)
 
 
 class AttackShapeDef(DefModel):
     trail: tuple[float, float]
+    between: tuple[float, float]
     back: tuple[float, float]
     meets: float
     length: tuple[float, float]
@@ -27,11 +39,15 @@ class AttackShapeDef(DefModel):
     reach: float = Field(ge=0)
     front: float = Field(gt=0, le=105)
     shift: float = Field(ge=0, le=1)
+    keeper: KeeperUpDef
+    flank: float = Field(ge=0, le=0.5)
     tucks: TucksDef
     phases: dict[Phase, float]  # ball x at which each phase's shape is taken up in full
     lifts: dict[PositionGroup, dict[Phase, float]]
     ease: float = Field(gt=0)
     catch_up: float = Field(gt=0)
+    hurries: float = Field(gt=0, le=1)
+    onside: float = Field(gt=0, le=1)
 
 
 class SpaceDef(DefModel):
@@ -41,10 +57,26 @@ class SpaceDef(DefModel):
     support: float = Field(gt=0)
     gap: float = Field(gt=0)
     lane: float = Field(ge=0)
+    clear: float = Field(ge=0)
     drift: float = Field(ge=0)
     support_drift: float = Field(ge=0)
     travel: float = Field(ge=0)
     misjudged: float = Field(ge=0)
+
+
+class WhenDef(DefModel):
+    """When a run is on, in m: the ball's place, and his own from it."""
+
+    ball: tuple[float, float]  # up the pitch
+    wide: tuple[float, float] = (0.0, 34.0)  # the ball's distance from the middle
+    ahead: tuple[float, float] = (-105.0, 105.0)  # of the ball
+    away: tuple[float, float] = (0.0, 130.0)  # from the ball
+    out: tuple[float, float] = (-34.0, 34.0)  # his own, on the ball's side of the middle
+
+    def on(self, bx: float, wide: float, ahead: float, away: float, out: float) -> bool:
+        return (self.ball[0] <= bx <= self.ball[1] and self.wide[0] <= wide <= self.wide[1]
+                and self.ahead[0] <= ahead <= self.ahead[1] and self.away[0] <= away <= self.away[1]
+                and self.out[0] <= out <= self.out[1])
 
 
 class RunDef(DefModel):
@@ -52,43 +84,99 @@ class RunDef(DefModel):
     lasts: tuple[float, float]
     rest: tuple[float, float]  # s before the next one
     effort: float = Field(gt=0, le=1)  # share of top speed
+    when: WhenDef
+
+
+class LapsDef(DefModel):
+    """Overlaps and underlaps."""
+
+    ahead: tuple[float, float]
+    short: float = Field(ge=0)
+    overlap: float = Field(ge=0, le=34)
+    underlap: float = Field(ge=0, le=34)
+    calls: float = Field(ge=0)
+
+
+class ArrivesDef(DefModel):
+    short: float = Field(gt=0)
+    across: tuple[float, float]
+    onside: float = Field(ge=0)
+    calls: float = Field(ge=0)
+
+
+class DropsDef(DefModel):
+    ahead: float = Field(ge=0)
+    back: float = Field(ge=0)
+    across: float = Field(ge=0, le=1)
+
+
+class DriftsDef(DefModel):
+    ahead: float
+    between: tuple[float, float]
+    out: float = Field(ge=0, le=34)
+
+
+class InvertsDef(DefModel):
+    wide: float = Field(ge=0, le=34)
+    ahead: float
+    short: float = Field(ge=0)
+    out: float = Field(ge=0, le=34)
 
 
 class BehindDef(DefModel):
     """The run in behind the last line."""
 
-    ball: float = Field(ge=0)
-    start: float = Field(gt=0)
+    start: tuple[float, float]
     room: float = Field(ge=0)
     beyond: float = Field(gt=0)
+    short: float = Field(gt=0)
+    bends: float = Field(ge=0, le=1)
+    last: float = Field(gt=0)
+    gap: float = Field(gt=0)
+    far: float = Field(ge=0)
+    misread: float = Field(ge=0)
     margin: tuple[float, float]
     slip: float = Field(ge=0)
     release: float = Field(ge=0)
     starts: float = Field(ge=0)
     pace: float = Field(gt=0, le=1)
+    slants: float = Field(ge=1)
     waits: float = Field(ge=0)
+    goes_on: float = Field(ge=0)
     outside: float = Field(gt=0)
 
 
+class HurriesDef(DefModel):
+    away: float = Field(ge=0)
+    effort: float = Field(gt=0, le=1)
+
+
 class BoxDef(DefModel):
+    spots: list[tuple[float, float]] = Field(min_length=1)
+    within: float = Field(gt=0)
+    up: float = Field(ge=0)
+    further_on: float = Field(ge=0)
     start: float = Field(gt=0)
     wide: float = Field(ge=0)
     close: float = Field(gt=0)
     lasts: float = Field(gt=0)
     waits: float = Field(ge=0)
     darts: float = Field(ge=0)
+    hurries: HurriesDef
 
 
 class ReboundsDef(DefModel):
     men: int = Field(ge=0, le=5)
     within: float = Field(gt=0)
     to: float = Field(gt=0)
+    apart: tuple[float, float]
 
 
 class SeeingDef(DefModel):
     base: float = Field(ge=0, le=1)
     vision: float = Field(ge=0, le=1)
     busy: float = Field(ge=0, le=1)
+    tight: float = Field(ge=0)
 
 
 class AttackDef(DefModel):
@@ -96,10 +184,17 @@ class AttackDef(DefModel):
     shape: AttackShapeDef
     space: SpaceDef
     runs: dict[RunType, RunDef]
+    laps: LapsDef
+    arrives: ArrivesDef
+    drops: DropsDef
+    drifts: DriftsDef
+    inverts: InvertsDef
     wind: float = Field(ge=0, le=1)
     off_ball: tuple[float, float]
     counter: float = Field(gt=0)
+    counter_runners: int = Field(ge=0)
     pressed: float = Field(ge=0, le=1)
+    pressed_within: float = Field(ge=0)
     taste: dict[PositionGroup, dict[RunType, Unit]]
     behind: BehindDef
     box: BoxDef

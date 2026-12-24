@@ -40,19 +40,24 @@ def taken(eng: "MatchEngine", team: int, ball: Array, unit: Array, struck: Array
     pace = (dx * going[None, None, :, 0] + dy * going[None, None, :, 1]) / np.maximum(need, 1e-6)
     can = run_distance(eng, opps[None, None, :],
                        times[..., None] - eng.reads_pass[opps][None, None, :], pace)
-    reach = np.full(need.shape, actions.CONTROL_RADIUS * 0.7)
-    # A keeper only has his hands (and his reach) inside his box.
-    boxed = (points[..., 0] > LENGTH - 16.5) & (np.abs(points[..., 1] - MID_Y) < 20.16)
-    if boxed.any():
-        keepers = [n for n, o in enumerate(opps.tolist()) if o == eng.keeper(1 - team)]
-        reach[..., keepers] = np.where(boxed[..., None], actions.KEEPER_REACH, reach[..., keepers])
-    read = times[..., None] >= eng.reads_pass[opps][None, None, :]
-    goes = (actions._sigmoid((can + reach - need) / rules.through.scale) * read
-            * actions.average_take(eng, speed, rules.goes_for_it)[..., None]).max(axis=1)
+    reckons = rules.estimate
+    reach = np.full(need.shape, actions.CONTROL_RADIUS * reckons.reach)
     # They all throw themselves at one into their box.
     scale = np.where(into_box(target), rules.box.cuts, rules.intercept_scale)[:, None]
-    cut: Array = (actions._sigmoid((reach - need) / 0.3) * read
-                  * actions.average_take(eng, speed, scale)[..., None]).max(axis=1)
+    sent = actions.average_take(eng, speed, rules.goes_for_it)[..., None]
+    passing = actions.average_take(eng, speed, scale)[..., None]
+    # A keeper only has his hands (and his reach) inside his box, and there he hardly ever misses.
+    boxed = (points[..., 0] > LENGTH - BOX_DEPTH) & (np.abs(points[..., 1] - MID_Y) < BOX_HALF)
+    keeper = eng.keeper(1 - team)
+    if keeper is not None and boxed.any():
+        his = opps == keeper
+        in_reach = boxed[..., None] & his
+        reach = np.where(in_reach, actions.KEEPER_REACH, reach)
+        gathers = actions.gathers(eng, keeper)
+        sent, passing = np.where(in_reach, gathers, sent), np.where(in_reach, gathers, passing)
+    read = times[..., None] >= eng.reads_pass[opps][None, None, :]
+    goes = (actions._sigmoid((can + reach - need) / rules.through.scale) * read * sent).max(axis=1)
+    cut: Array = (actions._sigmoid((reach - need) / reckons.edge) * read * passing).max(axis=1)
     rows = np.arange(len(cut))
     first = goes.argmax(axis=1)
     cut[rows, first] = np.maximum(cut[rows, first], goes[rows, first])
@@ -78,5 +83,17 @@ def blocked(eng: "MatchEngine", ball: Array, unit: Array, struck: Array, target:
     across = np.abs(unit[:, 0, None] * rel[None, :, 1] - unit[:, 1, None] * rel[None, :, 0])
     unread = (along > 0) & (along < struck[:, None] * eng.reads_pass[opps][None, :])
     # Not quite a sharp edge: he can't place it to the centimetre.
-    result: Array = chance * unread * np.clip((reach + 0.15 - across) / 0.3, 0.0, 1.0)
+    edge = eng.defs.passing.estimate.edge
+    result: Array = chance * unread * np.clip((reach - across) / edge + 0.5, 0.0, 1.0)
+    return result
+
+
+def at_his_foot(eng: "MatchEngine", ball: Array, unit: Array, pts: Array) -> npt.NDArray[np.bool_]:
+    """Which of the men at ``pts`` are close enough to block each cross struck along ``unit`` as it
+    leaves his foot (defending.yaml cross_block)?"""
+    rules = eng.defs.defending.cross_block
+    rel = pts - ball
+    along = unit @ rel.T
+    across = np.abs(unit[:, 0, None] * rel[None, :, 1] - unit[:, 1, None] * rel[None, :, 0])
+    result: npt.NDArray[np.bool_] = (along > 0.2) & (along < rules.within) & (across < rules.reach)
     return result

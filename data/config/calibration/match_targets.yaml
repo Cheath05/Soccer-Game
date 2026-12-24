@@ -59,7 +59,7 @@ ENG1:
   offsides:           {range: [2.5, 4.5], kind: volume, ref: "approx"}
   penalties:          {range: [0.15, 0.30], kind: volume, ref: "pl 0.17 per match (24/25), 0.26 ten-season average"}
   save_rate:          {range: [0.64, 0.74], ref: "approx: (on target - goals) / on target"}
-  tackles:            {range: [28.0, 45.0], kind: volume, ref: "approx: tackles attempted"}
+  tackles_won:        {range: [28.0, 45.0], kind: volume, ref: "taking the ball off the man, as Opta counts a tackle; StatsBomb PL 2015/16: 37 a match"}
   interceptions:      {range: [14.0, 26.0], kind: volume, ref: "approx"}
   throw_ins:          {range: [32.0, 42.0], kind: volume, ref: "opta 32.9 (24/25), 38.1 (25/26); study 33"}
   goal_kicks:         {range: [14.0, 20.0], kind: volume, ref: "approx"}
@@ -113,7 +113,7 @@ EFL:  # Championship, League One, League Two
   offsides:           {range: [2.5, 4.5], kind: volume, ref: "approx"}
   penalties:          {range: [0.15, 0.32], kind: volume, ref: "approx"}
   save_rate:          {range: [0.62, 0.72], ref: "approx"}
-  tackles:            {range: [28.0, 45.0], kind: volume, ref: "approx"}
+  tackles_won:        {range: [28.0, 45.0], kind: volume, ref: "approx"}
   interceptions:      {range: [14.0, 26.0], kind: volume, ref: "approx"}
   throw_ins:          {range: [32.0, 44.0], kind: volume, ref: "approx"}
   goal_kicks:         {range: [14.0, 21.0], kind: volume, ref: "approx"}

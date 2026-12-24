@@ -28,10 +28,12 @@ timing:
 
 second_phase: 3.5             # s after a ball into the box from one that everyone stays in there...
 second_phase_range: 32.0      # ...while it's still within this far (m) of the goal line
+keeper_stays: 15.0            # m off his own line the attacking side's keeper stands meanwhile
 
 quick_free_kick_chance: 0.2   # a side fouled away from goal restarts before the defence sets
 corner_attackers: 5           # attackers who go into the box for a corner
 min_corner_attackers: 4       # a corner waits for this many in the box (until max_setup)
+corner_in: 0.5                # m in from both lines the ball is put down, inside the quarter circle
 long_throw_range: 32          # metres from goal within which a long throw is aimed at the box
 long_throw_strength: 75       # strength needed to throw it that far
 taker_hurry_margin: 2.0       # s: the taker jogs to the ball, and runs only if jogging would

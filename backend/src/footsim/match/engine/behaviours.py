@@ -19,14 +19,10 @@ from footsim.defs.formations import Phase
 from footsim.defs.positions import PositionGroup
 from footsim.match.engine import attack, chase, defence, set_pieces
 from footsim.match.engine.pitch import LENGTH, MID_Y, WIDTH, clip, norm, norms
-from footsim.match.engine.state import TAKER_REACH, Restart
+from footsim.match.engine.state import TAKER_REACH, UPDATE, Restart
 
 if TYPE_CHECKING:
     from footsim.match.engine.engine import MatchEngine
-
-UPDATE = 0.3  # s between updates (engine.TARGET_EVERY ticks)
-LEAD = 0.5  # s of the ball's movement a side allows for in where it stands
-KICKOFF_LINES = (22.0, 49.0)  # m from our goal: the back line and the forwards at a kick-off
 
 
 def update_targets(eng: "MatchEngine") -> None:
@@ -37,9 +33,9 @@ def update_targets(eng: "MatchEngine") -> None:
     if eng.owner < 0 and eng.state in ("pass", "loose"):
         chase.reckon(eng)
     # The side with the ball first: the other one answers what it's doing now, whichever is home.
-    first = eng.possession_team() or 0
+    first = _side_on_it(eng)
     for team in (first, 1 - first):
-        _team(eng, team)
+        _team(eng, team, team == first)
     if eng.restart is not None and eng.restart.taker is not None:
         _taker(eng, eng.restart, eng.restart.taker)
     if eng.owner >= 0:
@@ -49,38 +45,48 @@ def update_targets(eng: "MatchEngine") -> None:
         eng.effort[eng.owner] = eng.carry_effort
 
 
+def _side_on_it(eng: "MatchEngine") -> int:
+    """The side with the ball. While it runs loose that's still the one that last had it: a block,
+    a save or a tackle that pokes it away doesn't turn everybody round until somebody has it."""
+    if eng.state == "loose" and eng.possession_start is not None:
+        return eng.possession_start[0]
+    return eng.possession_team() or 0
+
+
 def _taker(eng: "MatchEngine", restart: Restart, i: int) -> None:
     """The taker goes to the ball and stops on it. He jogs over while there's time, and runs
     only if jogging would get him there too late. Once he's on the ball there's nothing to
     hurry for: he takes it from where he stands (restarts.tick)."""
     eng.target[i] = restart.spot
     eng.settle[i] = True
-    eng.effort[i] = 0.0
+    jog = eng.defs.movement.gaits.jog
+    eng.effort[i] = jog
     distance = float(norm(eng.pos[i] - np.array(restart.spot)))
-    jog = eng.defs.movement.gaits.jog * float(eng.top[i])
-    arrival = eng.t + distance / max(jog, 0.5) + eng.defs.restarts.taker_hurry_margin
+    arrival = (eng.t + distance / max(jog * float(eng.top[i]), 0.5)
+               + eng.defs.restarts.taker_hurry_margin)
     eng.urgent[i] = distance > TAKER_REACH and arrival >= restart.ready_at
 
 
 def _reference(eng: "MatchEngine", team: int) -> tuple[float, float]:
     """Where the side takes the ball to be: a little ahead of where it is, as it moves."""
     x, y = float(eng.ball[0]), float(eng.ball[1])
+    shape = eng.defs.shape
     if eng.state == "pass" and eng.pass_info is not None:
         tx, ty = eng.pass_info.target
-        x, y = x + 0.5 * (tx - x), y + 0.5 * (ty - y)
+        x, y = x + shape.leads_pass * (tx - x), y + shape.leads_pass * (ty - y)
     elif eng.state in ("owned", "loose"):
-        x, y = x + LEAD * float(eng.ball_v[0]), y + LEAD * float(eng.ball_v[1])
+        x, y = x + shape.lead * float(eng.ball_v[0]), y + shape.lead * float(eng.ball_v[1])
     return eng.to_att(team, min(max(x, 0.0), LENGTH), min(max(y, 0.0), WIDTH))
 
 
-def _team(eng: "MatchEngine", team: int) -> None:
+def _team(eng: "MatchEngine", team: int, attacking: bool) -> None:
     idx = eng.team_indices(team)
     if len(idx) == 0:
         return
     layout = eng.layout(team)
     restart = eng.restart
     shape = eng.shapes[team]
-    attacking = eng.possession_team() == team
+    shape.cuts_out = -1
     if attacking != shape.attacking:
         shape.attacking = attacking
         shape.looks = 0  # think afresh
@@ -92,7 +98,7 @@ def _team(eng: "MatchEngine", team: int) -> None:
     kickoff = restart is not None and restart.kind == "kickoff"
     three: tuple[float, float, float] | None = None
     if kickoff:
-        back, front = KICKOFF_LINES
+        back, front = eng.defs.shape.kickoff
         width = eng.defs.shape.defending.width.at(LENGTH)
         form = layout.places[Phase.PROGRESSION if attacking else Phase.DEF_MID]
         places = np.empty_like(form)
@@ -119,11 +125,14 @@ def _team(eng: "MatchEngine", team: int) -> None:
         }
 
     if restart is not None:
+        eng.offset[idx] = 0.0
+        eng.offset_until[idx] = 0.0
         if layout.keeper >= 0 and not kickoff:
-            places[layout.keeper] = ((min(max(back - 18, 4.0), 18.0), MID_Y) if attacking
+            places[layout.keeper] = ((attack.keeper_x(eng, back), MID_Y) if attacking
                                      else defence.keeper_spot(eng, bx, by))
         eng.place[idx] = eng.att_points(team, places)
         set_pieces.arrange(eng, team, idx, places, attacking)
+        eng.shapes[team].busy = ()
         eng.target[idx] = eng.att_points(team, places)
         return
     # Everyone's place follows the ball with a little lag: least when he has to drop back with it.
@@ -165,6 +174,7 @@ def _team(eng: "MatchEngine", team: int) -> None:
         if chaser is not None:
             eng.target[chaser] = eng.meet_spot[chaser]
             eng.urgent[chaser] = True
+            eng.running[chaser] = False
     if attacking and layout.keeper >= 0 and receiver != int(idx[layout.keeper]):
         # Off one of ours it can still be going into our goal, or running loose near it.
         keeper = int(idx[layout.keeper])
@@ -183,24 +193,26 @@ def _phase(eng: "MatchEngine", ball_x: float, attacking: bool) -> Phase:
 
 def _react(eng: "MatchEngine", idx: np.ndarray, targets: np.ndarray, team: int) -> None:
     """Just after losing the ball players need a moment to react: until then they carry on
-    with what they were doing (a full-back caught upfield really is caught). The two nearest
+    with what they were doing (a full-back caught upfield really is caught). The men nearest
     the ball counter-press at once."""
     since = eng.t - eng.turnover_at
-    low, high = eng.defs.tactics.transition.reaction
+    rules = eng.defs.tactics.transition
+    low, high = rules.reaction
     if since >= high:
         return
     away = norms(eng.pos[idx] - eng.ball, axis=1)
-    nearest = np.argsort(away, kind="stable")[:2].tolist()
+    nearest = np.argsort(away, kind="stable")[:rules.at_once].tolist()
     for k, i in enumerate(idx.tolist()):
         if k in nearest or eng.group[i] is PositionGroup.GK:
             continue
         alertness = (eng.a(i, "reactions") + eng.a(i, "work_rate")) / 200
-        alertness *= 1 - eng.defs.tactics.transition.reaction_fatigue * (1 - float(eng.stamina[i]))
+        alertness *= 1 - rules.reaction_fatigue * (1 - float(eng.stamina[i]))
         if since < low + (high - low) * (1 - alertness):
-            ahead = eng.pos[i] + eng.vel[i] * 0.8
+            ahead = eng.pos[i] + eng.vel[i] * rules.runs_on
             targets[k] = eng.to_att(team, float(ahead[0]), float(ahead[1]))
             eng.urgent[i] = False
-            eng.effort[i] = min(0.7, float(eng.pace[i]) / max(float(eng.top[i]), 1e-6))
+            eng.effort[i] = min(rules.runs_on_effort,
+                                float(eng.pace[i]) / max(float(eng.top[i]), 1e-6))
             if eng.debug and i in eng.shape_debug[team].get("pressers", []):
                 eng.shape_debug[team]["pressers"].remove(i)
 
@@ -267,14 +279,15 @@ def _stay_in_the_box(eng: "MatchEngine", team: int, idx: np.ndarray,
         if layout.keeper >= 0:
             defence._keeper(eng, team, idx.tolist(), layout, targets, own, *ball)
     elif layout.keeper >= 0:
-        targets[layout.keeper] = (15.0, MID_Y)
+        targets[layout.keeper] = (eng.defs.restarts.keeper_stays, MID_Y) \
+            if team == eng.box_team else defence.keeper_spot(eng, *ball)
     return targets
 
 
 def _attack_the_cross(eng: "MatchEngine", team: int, idx: np.ndarray, targets: np.ndarray,
                       attacking: bool) -> None:
     """A cross is in the air: once they've read it, the men nearest to where it's dropping go for
-    it (two of each side, as well as the man it's for)."""
+    it (a couple of each side, as well as the man it's for)."""
     info = eng.pass_info
     assert info is not None
     landing = np.array(info.target)
@@ -283,7 +296,7 @@ def _attack_the_cross(eng: "MatchEngine", team: int, idx: np.ndarray, targets: n
     going = 0
     for k in np.argsort(away, kind="stable").tolist():
         i = int(idx[k])
-        if away[k] > reach or going >= 2:
+        if away[k] > reach or going >= eng.defs.passing.cross.contesters:
             return
         if eng.group[i] is PositionGroup.GK or i == info.receiver:
             continue

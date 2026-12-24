@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 Array = npt.NDArray[np.float64]
 
-FLANK = 0.3  # formation y within this of a touchline is out on that wing
 MARKERS = {PositionGroup.CB, PositionGroup.FB, PositionGroup.DM, PositionGroup.CM}
 BACK = {PositionGroup.CB, PositionGroup.FB}
 RUN_TYPES = tuple(RunType)
@@ -29,7 +28,8 @@ RUN_TYPES = tuple(RunType)
 class Layout:
     """One row (or entry) per player on the pitch, in ``team_indices`` order."""
 
-    places: dict[Phase, Array]  # formation coordinates (0-1) in each phase, role included
+    places: dict[Phase, Array]  # formation coordinates (0-1) in each phase, role included...
+    leans: dict[Phase, Array]  # ...and the role's own part of it: up the pitch, and out to his wing
     furthest: Array  # formation x no further forward than this with the ball near our goal
     keeper: int  # his row, or -1
     outlet: int  # row of the one who stays up when the side's pinned back, or -1
@@ -38,6 +38,7 @@ class Layout:
     front_wide: tuple[int, int]  # rows of the men furthest forward on the left and right wings...
     back_wide: tuple[int, int]  # ...and of those behind them (-1: nobody)
     centre_backs: list[int]
+    full_backs: list[int]
     back_line: list[int]  # rows of its defenders
     markers: list[int]  # rows of those who pick men up...
     forwards: list[int]  # ...and of those who do only near our goal, or pressing high
@@ -48,12 +49,13 @@ class Layout:
 def build(eng: "MatchEngine", team: int) -> Layout:
     idx = [int(i) for i in eng.team_indices(team)]
     slots = {s.id: s for s in eng.formation[team].slots}
-    drop = eng.defs.shape.defending.drop
-    rules = eng.defs.attack
+    defending, rules = eng.defs.shape.defending, eng.defs.attack
+    wing = rules.shape.flank
     base = [(s.base.x, s.base.y) if (s := slots.get(eng.slot[i])) else (0.4, 0.5) for i in idx]
-    places = {}
+    places, leans = {}, {}
     for phase in Phase:
         rows = np.array(base, dtype=float).reshape(len(idx), 2)
+        own = np.zeros_like(rows)
         for k, i in enumerate(idx):
             slot = slots.get(eng.slot[i])
             if slot and phase in slot.phase_offsets:
@@ -64,9 +66,10 @@ def build(eng: "MatchEngine", team: int) -> Layout:
                 y = rows[k, 1]
                 side = 0.0 if abs(y - 0.5) < 0.05 else (1.0 if y > 0.5 else -1.0)
                 rows[k] += (role.dx, role.d_out * side)
-        places[phase] = rows
+                own[k] = (role.dx, role.d_out)
+        places[phase], leans[phase] = rows, own
     groups = [eng.group[i] for i in idx]
-    flank = [-1 if y < FLANK else 1 if y > 1 - FLANK else 0 for _, y in base]
+    flank = [-1 if y < wing else 1 if y > 1 - wing else 0 for _, y in base]
     front, back = [], []
     for side in (-1, 1):
         out = sorted((k for k in range(len(idx)) if flank[k] == side), key=lambda k: -base[k][0])
@@ -76,22 +79,24 @@ def build(eng: "MatchEngine", team: int) -> Layout:
     taste = []
     for i, group in zip(idx, groups, strict=True):
         usual = rules.taste.get(group, {})
-        own = eng.role[i].movement.runs
-        taste.append(tuple(min(1.0, usual.get(run, 0.0) + own.get(run, 0.0))
+        likes = eng.role[i].movement.runs
+        taste.append(tuple(min(1.0, usual.get(run, 0.0) + likes.get(run, 0.0))
                            for run in RUN_TYPES))
     low, per = rules.space.reach
     highest = max((base[k][0] for k in outfield), default=0.0)
     return Layout(
         places=places,
-        furthest=np.array([drop.get(g, 2.0) for g in groups]),
+        leans=leans,
+        furthest=np.array([defending.drop.get(g, 2.0) for g in groups]),
         keeper=next((k for k, g in enumerate(groups) if g is PositionGroup.GK), -1),
-        outlet=max((k for k in outfield if base[k][0] > highest - 0.04),
+        outlet=max((k for k in outfield if base[k][0] > highest - defending.up_front),
                    key=lambda k: float(eng.top[idx[k]]), default=-1),
         outfield=outfield,
         flank=flank,
         front_wide=(front[0], front[1]),
         back_wide=(back[0], back[1]),
         centre_backs=[k for k in outfield if groups[k] is PositionGroup.CB],
+        full_backs=[k for k in outfield if groups[k] is PositionGroup.FB],
         back_line=[k for k in outfield if groups[k] in BACK],
         markers=[k for k in outfield if groups[k] in MARKERS],
         forwards=[k for k in outfield if groups[k] in (PositionGroup.AM, PositionGroup.W)],

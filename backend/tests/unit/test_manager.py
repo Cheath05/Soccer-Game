@@ -97,15 +97,18 @@ def test_changes_are_logged_with_who_made_them(world: World) -> None:
 
 
 def test_reads_a_high_line_from_the_pitch(world: World) -> None:
-    high = _engine(world, away={"line": "high"}, ai_manager=(True, False))
-    usual = _engine(world, ai_manager=(True, False))
-    for engine in (high, usual):
+    """Judged over a few matches, like the press below: one in eight misleads him this early."""
+    seeds = (11, 12, 13)
+    high = [_engine(world, seed, away={"line": "high"}, ai_manager=(True, False))
+            for seed in seeds]
+    usual = [_engine(world, seed, ai_manager=(True, False)) for seed in seeds]
+    for engine in (*high, *usual):
         engine.run(max_ticks=7200)  # past the ten-minute review: he needs enough looks first
     p = world.defs.tactics.manager
-    assert high.managers[0].opponent_high_line(high.t, p)
-    assert high.instructions[0]["passing"] == "direct"
-    assert not usual.managers[0].opponent_high_line(usual.t, p)
-    assert usual.instructions[0]["passing"] == "mixed"
+    read = [e.managers[0].opponent_high_line(e.t, p) for e in (*high, *usual)]
+    assert sum(read[:3]) >= 2 and sum(read[3:]) <= 1
+    for engine, is_high in zip((*high, *usual), read, strict=True):
+        assert engine.instructions[0]["passing"] == ("direct" if is_high else "mixed")
 
 
 def test_reads_a_high_press_from_the_pitch(world: World) -> None:

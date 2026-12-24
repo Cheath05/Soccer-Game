@@ -62,7 +62,16 @@ class CarryPullDef(DefModel):
     central: float = Field(ge=0)
     at_a_man: float
     waits: float
-    clears: float
+    before: float = Field(ge=0)
+    again: tuple[float, float]
+
+
+class ClearingDef(DefModel):
+    pull: float
+    within: float = Field(ge=0)
+    pressed: float = Field(ge=0, le=1)
+    length: float = Field(gt=0)
+    wide: float = Field(ge=0)
     kept: float = Field(ge=0, le=1)
 
 
@@ -73,6 +82,7 @@ class LeaningsDef(DefModel):
     longer: float = Field(ge=0)
     risk: float = Field(ge=0)
     dribble: float = Field(ge=0)
+    crosses: float = Field(ge=0)
     shoots: float = Field(ge=0)
     long_shots: float = Field(ge=0)
 
@@ -82,6 +92,14 @@ class FirstTimeDef(DefModel):
     per_metre: float = Field(ge=0)
     least: float = Field(ge=0, le=1)
     touch: float
+
+
+class OnTheRunDef(DefModel):
+    faster: float = Field(ge=0)
+    leans: tuple[float, float]
+    ahead: float = Field(ge=0)
+    through: float = Field(ge=0)
+    effort: float = Field(gt=0, le=1)
 
 
 class StrollDef(DefModel):
@@ -98,8 +116,10 @@ class ChoosingDef(DefModel):
     shots: ShotPullDef
     crosses: CrossPullDef
     carries: CarryPullDef
+    clearing: ClearingDef
     leanings: LeaningsDef
     first_time: FirstTimeDef
     spread: float = Field(ge=0)
     presses: float = Field(gt=0)
+    on_the_run: OnTheRunDef
     strolls: StrollDef

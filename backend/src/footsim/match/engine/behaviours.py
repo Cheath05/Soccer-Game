@@ -203,7 +203,31 @@ def _meet_ball(eng: "MatchEngine", i: int) -> np.ndarray:
     if info.lofted and eng.ball_z > 1.0 and not info.run_on:
         return np.array(info.target)
     spot: np.ndarray = eng.meet_spot[i]
+    if not info.run_on and not info.lofted and info.intended is not None:
+        waits = _lets_it_come(eng, i, np.array(info.intended))
+        if waits is not None:
+            return waits
     return spot
+
+
+def _lets_it_come(eng: "MatchEngine", i: int, there: np.ndarray) -> np.ndarray | None:
+    """Where receiver ``i`` waits for a ground pass meant for him at ``there``, with nobody near
+    enough to nip in: where it passes closest to that. None if he had better go and meet it (an
+    opponent could get to it first, or it won't come that far)."""
+    speed = float(norm(eng.ball_v))
+    if speed < 1.0:
+        return None
+    way = eng.ball_v / speed
+    along = float((there - eng.ball) @ way)
+    left = speed * speed - 2.0 * eng.roll_friction * along
+    if along <= 0.0 or left <= 1.0:
+        return None
+    comes = (speed - math.sqrt(left)) / eng.roll_friction  # s until it's there
+    opps = eng.team_indices(1 - int(eng.team_of[i]))
+    if float(np.min(eng.meet_at[opps])) < comes + eng.defs.passing.control.lets_it_come:
+        return None
+    waits: np.ndarray = eng.ball + way * along
+    return waits
 
 
 # --- the box ------------------------------------------------------------------------------

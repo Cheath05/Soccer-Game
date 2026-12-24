@@ -99,7 +99,7 @@ always: the world data has no grounds.
 Each is a commit on `phase-1-match-believability` with its tests, a golden History note where the
 match changes, a changelog entry, and an entry in `progress.md`.
 
-- [ ] V1 protocol (backend)
+- [x] V1 protocol (backend)
 - [ ] E1 running
 - [ ] E2 + E3 attack and defence intents (together: runs without trackers would flood the goals)
 - [ ] E4 ratings

@@ -40,7 +40,7 @@ tempo:        # hold: seconds a player takes over a ball he has controlled (the 
               # before he does something with it; first: how often he plays it first time instead
               # (x, choosing.yaml first_time); hurry: extra pass error; care: noise
   slow:   {hold: 1.55, first: 0.65, hurry: -0.1, care: -0.002}
-  normal: {hold: 1.10, first: 1.0,  hurry: 0.0,  care: 0.0}
+  normal: {hold: 1.45, first: 1.0,  hurry: 0.0,  care: 0.0}
   fast:   {hold: 0.75, first: 1.4,  hurry: 0.35, care: 0.004}
 passing:      # directness: preference for balls forward over keeping possession; support: how many
               # come to the man on the ball; behind, drop: how often forwards go in behind, and

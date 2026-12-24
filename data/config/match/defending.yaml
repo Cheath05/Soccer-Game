@@ -36,13 +36,13 @@ line:                      # stepping up and dropping off with the ball (tactics
   drops_at: 3.0            # m/s the line falls back at...
   steps_at: 1.8            # ...and steps up at
 press:
-  stand_off: {base: 0.6, per_metre: 0.045}  # m goal-side of the ball the first man holds him up
+  stand_off: {base: 1.2, per_metre: 0.072}  # m goal-side of the ball the first man holds him up
                            # from, further off the further the ball is from our goal. The nearest
                            # opponent to a real player on the ball is 1.6 m away in the box, 2.8 m
                            # 25 m out, 3.7 m around halfway and 5 m in his own third (medians of
                            # the frames in shape.yaml)
   close: 0.7               # ...and when he goes in for it
-  commits: 0.20            # how often he goes in, a second (x the pressing instruction's
+  commits: 0.15            # how often he goes in, a second (x the pressing instruction's
                            # commitment and his aggression)...
   lasts: 1.2               # ...for this long (s)
   goes_up: 0.5             # s after the man a ball in the air is for that he can still get to it
@@ -62,6 +62,10 @@ keeper:
   sure: [0.7, 0.1]         # s sooner than an attacker he must get there, gk_rushing_out 0 to 100
   closes: 26.0             # m from goal he comes out to a man clean through on him...
   halfway: [0.25, 0.50]    # ...this share of the way to him, gk_one_on_ones 0 to 100
+  holds: [3.5, 8.0]        # s he keeps the ball in his hands while his side gets up the pitch (the
+                           # law allows eight; before 2025 they took 12 to 17)...
+  quick: [0.8, 2.5]        # ...but he lets it go this soon...
+  caught: 4                # ...with this many or fewer of them back in their own half
 
 marking:
   # Ratings at which the values below are as they were before 2.3f: an average marker
@@ -132,6 +136,12 @@ clearances:
                             # against (1.2 - this / 100)
   behind_within: 9.0        # m from his goal line a clearance may just go behind for a corner...
   behind: 0.30              # ...this often
+  wide: 0.55                # share he puts out towards a touchline...
+  near_side: 0.85           # ...the nearer one, this often. Of real clearances kicked away 23% go
+                            # out for a throw-in and 6% for a corner, and headed ones 11% and 4%.
+                            # The next touch is 11 to 32 m away 2.3 s later, or 9 to 21 m and 1.9 s
+  kicked: {pace: [12.0, 21.0], lift: [5.0, 10.0]}  # m/s along the ground and up
+  headed: {pace: [7.0, 13.0], lift: [3.0, 6.0]}
 cross_block:                # getting something on a cross as it's struck. Real corners, 10 a match,
                             # come mostly from crosses and shots blocked behind
   within: 3.2               # m from the ball, along its line...

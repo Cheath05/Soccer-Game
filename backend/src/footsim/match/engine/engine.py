@@ -181,6 +181,8 @@ class MatchEngine:
         self.shot_info: ShotInfo | None = None
         self.last_touch = -1
         self.decide_at = 0.0
+        self.got_at = 0.0  # when the man on the ball got it
+        self.in_hands = False  # a keeper has it in his hands: nobody can challenge him
         self.act_from = 0.0  # the soonest he can act, when an opponent's coming
         self.facing = 0.0  # which way he's turned (radians, pitch coordinates)
         self.look_at = math.inf  # when the man on the ball looks for a run he has seen

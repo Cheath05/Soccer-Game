@@ -22,13 +22,21 @@ execution:
                          # 88% of the time with an opponent within 2 m, 4 m and further off, against
                          # 83%, 90% and 94% for one he has controlled first
   per_metre: 0.0015      # extra error per metre beyond 15 m, for any pass
-  lofted_per_metre: 0.0065  # and more for a ball in the air: 0.008 in all, round 5's "e2"
-  lofted: 0.015          # a ball in the air is harder to place
+  lofted_per_metre: 0.0005  # and more for a ball in the air...
+  lofted: 0.012          # ...which is harder to place at all
   length_skill: 0.07     # spread of how far the pass goes (fraction of its length)
-  length_per_metre: 0.008  # a ground pass's pace error grows with distance...
-  lofted_length_per_metre: 0.014  # ...and a ball in the air lands short or long far more: 0.022
-                                  # in all, e2. Round 5 measured e2 on every pass, which mis-hit
-                                  # calm ground passes (P7); provisional until 2.3e's rating terms
+  length_per_metre: 0.002  # ...which grows with distance
+  lofted_length_per_metre: 0.0  # ...and with a ball in the air. So with nobody near him an average
+                         # passer (70) puts a 20 m ball within about 1.5 m, and a 45 m one within
+                         # 5 or 6. Until the match overhaul long balls landed up to half their
+                         # length out (.022 a metre), because there was nobody to fight for them:
+                         # now what decides them is who gets up to it
+  mishits:               # now and then he gets one badly wrong
+    chance: 0.04         # of a pass on the ground, passing 70 (times ((120 - passing) / 50)^2)...
+    lofted: 1.0          # ...this share more for one in the air...
+    pressure: 1.5        # ...and this with an opponent right on him (his composure decides it)
+    worse: 3.5           # it goes astray this many times as far. Real passes go out of play untouched
+                         # about 17 times a match: 1 in 15 of those in the air, 1 in 120 on the ground
 control:
   slips: 0.012           # how often a player with a first touch of 70 miscontrols a ball with nobody
                          # near him: x ((120 - first_touch) / 50) squared, so a third as often at 90
@@ -37,21 +45,28 @@ control:
   read_delay: [0.2, 0.6]  # s before the receiver reads where a pass is really going: he first
                           # moves to where it was meant to go (0.2 s with anticipation 100, 0.6 s
                           # with 0)
-  retouch_lockout: 0.6   # s after a heavy touch before the same player can touch it again: the
-                          # ball has got away from him, and it's a contest
+  retouch_lockout: 0.6   # s after a heavy touch, a block or a tackle that pokes it away before
+                          # the same players can touch it again: it's got away from them
+  lets_it_come: 0.4       # a man with this long (s) to spare on every opponent waits for a pass
+                          # to reach him; otherwise he goes to meet it
   pressure_radius: 4.0   # an opponent this close pressures the first touch
-  pressure_penalty: 0.38 # share of the chance lost with an opponent on top of him, for a first
+  pressure_penalty: 0.25 # share of the chance lost with an opponent on top of him, for a first
                          # touch of 70 (x 1.7 - first_touch / 100)
-  heavy_touch_speed: [2.5, 5.5]  # m/s a miscontrolled ball runs away at
+  heavy_touch_speed: [3.5, 9.5]  # m/s a miscontrolled ball runs away at...
+  heavy_touch_turns: 0.9  # ...give or take this (radians) from the way it was going: it gets under
+                          # his foot or off his shin, and near a touchline often out. The next touch
+                          # of a real one is 3 to 9 m away, and 15% go out for a throw-in
 pace:                     # how hard ground passes are struck, and how the ball slows
   roll_friction: 4.0      # m/s^2 a ball on the ground loses (every rolling ball, not only passes)
-  arrive: 6.0             # m/s a ground pass reaches its target at...
-  arrive_per_metre: 0.17  # ...plus this much per metre of the pass. With the friction this gives
-                          # Metrica's real travel times: 0.99 s for 9.5 m, 1.60 s for 20 m
-                          # (docs/calibration/20260930-pass-pace-metrica.md)
+  arrive: 3.4             # m/s a ground pass reaches its target at...
+  arrive_per_metre: 0.18  # ...plus this much per metre of the pass. The man it's for comes to meet
+                          # it, so it's 1.1 s from foot to foot over 10 to 15 m and 1.4 s over 15 to
+                          # 20, as in 61,000 real ones (the matches in shape.yaml)
   arrive_back: 2.0        # m/s for a pass back towards our own goal area, played softly
   back_zone: 20.0         # m from our own goal line where that applies
 estimate:                 # what the passer reckons on
+  strays: [8.0, 0.9]      # one that's off target still finds its man if he has this much room (m)...
+                          # ...this often; less in proportion with an opponent nearer
   regather: [0.65, 0.2]   # a heavy touch won back by his side: nobody near, an opponent on him
                           # (measured after Step 2.3b: about half overall)
   closing: 0.25           # share of his running the nearest opponent spends closing the
@@ -62,7 +77,6 @@ offside_blind_spot: 1.0      # m: how far offside a receiver can be without a pa
                              # decision-making at all noticing; scaled by (1 - decisions / 100),
                              # so 0.3 m at decisions 70. Only marginal offsides slip past
                              # (4 synthetic matches: 14.5 offsides with the old re-roll, 4.25)
-clearance_wide_share: 0.45   # clearances under pressure aimed out wide, often out of play
 aerial_contest_radius: 3.0   # an opponent this close to where a long ball drops contests it
 header_to_feet: 0.7          # a receiver who wins the header keeps it (else it runs loose)
 goes_for_it: 0.8             # the same for the one opponent who sets off to cut it out, once he
@@ -77,8 +91,25 @@ intercept_scale: 0.3         # how readily an opponent in a pass's path cuts it 
 blocked:                     # until an opponent has read a pass (defending.yaml reading) he only
                              # gets something on one that's struck straight at him
   reach: 0.4                 # m either side of him
-  chance: 0.6
-  comes_off: [4.0, 12.0]     # m/s it comes off him at, back or to one side: near a touchline, out
+  chance: 0.5
+  comes_off: [4.0, 12.0]     # m/s it comes off him at, back or to one side...
+  turns: 1.2                 # ...give or take this (radians): near a touchline, often out
+cut_out:                     # an opponent who gets to a pass doesn't always keep it: a real
+                             # interception goes out 14% of the time, and the next touch is 4 to 13 m
+                             # away and 1.5 s later (Premier League 2015/16, StatsBomb open data)
+  keeps: [0.2, 0.75]         # how often he brings it under control: at full stretch, and with it
+                             # right at him (first touch 70; x .3 + first_touch / 100)
+  turns: 0.7                 # radians it's turned by otherwise, give or take...
+  runs_on: [0.3, 0.8]        # ...with this share of its pace...
+  slowest: 2.5               # ...and at least this (m/s)
+air:                         # a ball to feet goes along the ground up to here (m)...
+  never: 22.0
+  always: 40.0               # ...in the air from here, and whichever's better in between (real
+                             # ones: 7-11% in the air at 20 to 25 m, half of them at 35 m)
+loose_ball:                  # bringing down a ball nobody has: anyone near it can at this pace or
+  calm: 6.0                  # less (m/s), and hardly anyone (least) at this pace or more
+  wild: 16.0
+  least: 0.08
 slow_ball:                   # an opponent in reach of a ball going slowly past him just takes it
   slow: 3.0                  # m/s: at this pace or less he takes it this often (takes); up to
   fast: 8.5                  # this one his chance falls to the interception's above

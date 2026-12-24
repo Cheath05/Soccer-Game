@@ -8,15 +8,24 @@ from footsim.defs.positions import PositionGroup
 from footsim.defs.roles import RunType
 
 
+class TucksDef(DefModel):
+    """Where the man on a wing who isn't keeping the width there goes."""
+
+    inside: float
+    follows: float = Field(ge=0, le=1)
+    share: float = Field(ge=0, le=1)
+
+
 class AttackShapeDef(DefModel):
     trail: tuple[float, float]
     back: tuple[float, float]
     meets: float
-    length: float = Field(gt=0)
+    length: tuple[float, float]
     pins: float = Field(ge=0, le=1)
     reach: float = Field(ge=0)
     front: float = Field(gt=0, le=105)
     shift: float = Field(ge=0, le=1)
+    tucks: TucksDef
     phases: dict[Phase, float]  # ball x at which each phase's shape is taken up in full
     lifts: dict[PositionGroup, dict[Phase, float]]
     ease: float = Field(gt=0)

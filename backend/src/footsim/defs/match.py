@@ -179,6 +179,7 @@ class PressedDef(DefModel):
     """When the man on the ball moves it on early, with an opponent coming."""
 
     within: float = Field(gt=0)
+    sees: float = Field(ge=0, le=180)
     contact: tuple[float, float]
     settles: tuple[float, float]
 
@@ -193,6 +194,8 @@ class DuelsDef(DefModel):
     pressing_commitment: dict[str, float]
     careful_in_own_box: float = Field(ge=0, le=1)
     box_foul_scale: float = Field(ge=0, le=1)
+    poked: tuple[float, float]
+    near_touchline: float = Field(ge=0)
     touchline_knock_out: float = Field(ge=0, le=1)
     tackle_cooldown: float = Field(ge=0)
     beaten_recovery: float = Field(ge=0)
@@ -223,6 +226,15 @@ class DuelsDef(DefModel):
         return self
 
 
+class MishitsDef(DefModel):
+    """Passes a player gets badly wrong."""
+
+    chance: float = Field(ge=0, le=1)
+    lofted: float = Field(ge=0)
+    pressure: float = Field(ge=0)
+    worse: float = Field(ge=1)
+
+
 class PassExecutionDef(DefModel):
     base: float = Field(ge=0)
     skill: float = Field(ge=0)
@@ -236,6 +248,7 @@ class PassExecutionDef(DefModel):
     length_skill: float = Field(ge=0)
     length_per_metre: float = Field(ge=0)  # a ground pass's pace
     lofted_length_per_metre: float = Field(ge=0)  # more for where a ball in the air lands
+    mishits: MishitsDef
 
 
 class ControlDef(DefModel):
@@ -243,9 +256,11 @@ class ControlDef(DefModel):
     teammate: float = Field(ge=0, le=1)
     read_delay: tuple[float, float]  # s to read a pass's real path: best to worst anticipation
     retouch_lockout: float = Field(ge=0)  # s before a player can touch his own heavy touch again
+    lets_it_come: float  # s to spare on every opponent with which he waits for a pass
     pressure_radius: float = Field(gt=0)
     pressure_penalty: float = Field(ge=0, le=1)
     heavy_touch_speed: tuple[float, float]
+    heavy_touch_turns: float = Field(ge=0)
 
 
 class PaceDef(DefModel):
@@ -259,6 +274,8 @@ class PaceDef(DefModel):
 class EstimateDef(DefModel):
     """What the passer reckons on beyond the pass itself."""
 
+    strays: tuple[float, float]  # m of room at which its man still gets to one off target, and
+                                 # how often
     regather: tuple[float, float]  # heavy touch won back: no opponent near, one on top of him
     closing: float = Field(ge=0, le=1)  # share of his running the nearest opponent spends
                                         # closing the receiver down before the ball arrives
@@ -350,6 +367,9 @@ class KeeperOutDef(DefModel):
     sure: tuple[float, float]
     closes: float = Field(ge=0)
     halfway: tuple[float, float]
+    holds: tuple[float, float]
+    quick: tuple[float, float]
+    caught: int = Field(ge=0)
 
 
 class BlocksDef(DefModel):
@@ -542,6 +562,13 @@ class TouchPressureDef(DefModel):
     per_point: float = Field(ge=0)
 
 
+class ClearedDef(DefModel):
+    """How a clearance leaves him: m/s along the ground, and up."""
+
+    pace: tuple[float, float]
+    lift: tuple[float, float]
+
+
 class ClearancesDef(DefModel):
     box: float = Field(ge=0, le=1)
     third: float = Field(ge=0, le=1)
@@ -549,6 +576,10 @@ class ClearancesDef(DefModel):
     composure_reference: float = Field(ge=0, le=100)
     behind_within: float = Field(ge=0)
     behind: float = Field(ge=0, le=1)
+    wide: float = Field(ge=0, le=1)
+    near_side: float = Field(ge=0, le=1)
+    kicked: ClearedDef
+    headed: ClearedDef
 
 
 class CrossBlockDef(DefModel):
@@ -598,6 +629,31 @@ class BlockedDef(DefModel):
     reach: float = Field(ge=0)
     chance: float = Field(ge=0, le=1)
     comes_off: tuple[float, float]
+    turns: float = Field(ge=0)
+
+
+class AirDef(DefModel):
+    """How far a ball to feet has to go before it's played in the air."""
+
+    never: float = Field(ge=0)
+    always: float = Field(gt=0)
+
+
+class LooseBallDef(DefModel):
+    """How hard a ball nobody has is to bring down, by its pace."""
+
+    calm: float = Field(ge=0)
+    wild: float = Field(gt=0)
+    least: float = Field(ge=0, le=1)
+
+
+class CutOutDef(DefModel):
+    """What becomes of a pass an opponent gets to."""
+
+    keeps: tuple[float, float]
+    turns: float = Field(ge=0)
+    runs_on: tuple[float, float]
+    slowest: float = Field(ge=0)
 
 
 class ThroughDef(DefModel):
@@ -640,13 +696,15 @@ class PassingDef(DefModel):
     execution: PassExecutionDef
     control: ControlDef
     offside_blind_spot: float = Field(ge=0)  # m beyond the line a passer may not notice
-    clearance_wide_share: float = Field(ge=0, le=1)
     target_area: float = Field(gt=0)
     goes_for_it: float = Field(gt=0, le=2)
     intercept_scale: float = Field(gt=0, le=2)
     aerial_contest_radius: float = Field(gt=0)
     header_to_feet: float = Field(ge=0, le=1)
     blocked: BlockedDef
+    cut_out: CutOutDef
+    loose_ball: LooseBallDef
+    air: AirDef
     slow_ball: SlowBallDef
     through: ThroughDef
     cross: CrossDef

@@ -11,14 +11,12 @@ decide it, because they decide the race when the ball is really played (passing.
 Everything here is in the attacking side's frame (x from its own goal).
 """
 
-import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 
-from footsim.core.special import erf
 from footsim.defs.positions import PositionGroup
 from footsim.match.engine import actions, lanes
 from footsim.match.engine.movement import run_distance
@@ -38,7 +36,6 @@ if TYPE_CHECKING:
 Array = npt.NDArray[np.float64]
 
 _ON_THE_WAY = np.array([0.3, 0.55, 0.8, 1.0])  # shares of its travel at which it can be cut out
-_SQRT2 = math.sqrt(2.0)
 FINISHING_RANGE = 14.0  # m from goal: a man clean through goes no closer before he shoots
 WITH_BALL = 6.8  # m/s he runs at with the ball
 SHOT_PACE = 20.0  # m/s
@@ -222,9 +219,9 @@ def _struck_right(eng: "MatchEngine", i: int, team: int, distance: Array, second
     spread, length_spread = actions.pass_error(
         eng, team, skill, pressure, 1 - float(eng.stamina[i]), distance, lofted,
         eng.a(i, "composure"), crowd=False)
-    aside = actions.CONTROL_RADIUS + rules.bends * seconds
-    along = actions.CONTROL_RADIUS + rules.adjusts * seconds
-    result: Array = (rules.control
-                     * erf(aside / (_SQRT2 * np.maximum(distance * spread, 1e-6)))
-                     * erf(along / (_SQRT2 * np.maximum(distance * length_spread, 1e-6))))
+    result: Array = rules.control * actions.strikes_it_right(
+        eng, actions.mishits(eng, skill, pressure, eng.a(i, "composure"), lofted),
+        distance * spread, distance * length_spread,
+        actions.CONTROL_RADIUS + rules.bends * seconds,
+        actions.CONTROL_RADIUS + rules.adjusts * seconds)
     return result

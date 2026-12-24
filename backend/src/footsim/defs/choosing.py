@@ -1,17 +1,41 @@
 """What the man on the ball does with it, and how soon: data/config/match/choosing.yaml
 (match/engine/actions.py decide)."""
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from footsim.defs.common import DefModel
 
 
+class SpaceDef(DefModel):
+    """How much room the man a pass is for has (m)."""
+
+    least: float = Field(ge=0)
+    usual: float
+    most: float
+
+
 class PassPullDef(DefModel):
     safe: float = Field(ge=0)
-    near: float = Field(ge=0)
+    zones: list[float] = Field(min_length=2)
+    near: list[float]
+    usual: float = Field(gt=0)
     far: float = Field(gt=0)
-    high: float
-    restarts: dict[str, float]  # x near, for a pass that takes a restart
+    beyond: list[float]
+    ahead: list[float]
+    behind: float = Field(ge=0)
+    closest: float = Field(ge=0)
+    cramped: float = Field(ge=0)
+    throws: float
+    free: float = Field(ge=0)
+    room: SpaceDef
+
+    @model_validator(mode="after")
+    def _by_zone(self) -> "PassPullDef":
+        if sorted(self.zones) != self.zones:
+            raise ValueError("zones must go up the pitch")
+        if not len(self.zones) == len(self.near) == len(self.beyond) == len(self.ahead):
+            raise ValueError("near, beyond and ahead need a value for each zone")
+        return self
 
 
 class ShotPullDef(DefModel):
@@ -38,7 +62,7 @@ class LeaningsDef(DefModel):
     """How far instructions and roles move a pull."""
 
     forward: float = Field(ge=0)
-    longer: float = Field(ge=0, lt=1)
+    longer: float = Field(ge=0)
     risk: float = Field(ge=0)
     dribble: float = Field(ge=0)
     shoots: float = Field(ge=0)

@@ -59,18 +59,21 @@ _SHOWS = np.array([-0.7, 0.0, 0.7])  # radians either side of the line to his pl
 def places(eng: "MatchEngine", team: int, layout: Layout, bx: float, by: float
            ) -> tuple[Array, tuple[float, float], float]:
     """Everyone's place with the ball at (bx, by): the back line trails it, or comes up to meet
-    their forwards; ours stand ``length`` further up or nearer their last line; and the formation
-    is stretched between them. Also those two lines and the width."""
+    their forwards; ours stand ``length`` further up, less the nearer the ball is to goal, or
+    nearer their last line; and the formation is stretched between them. Also those two lines and
+    the width."""
     rules = eng.defs.attack.shape
     push = eng.effect(team, "mentality").push
     low, high = rules.back
     far, near = rules.trail
-    back = bx - (far + (near - far) * clamp((bx - 18.0) / 58.0, 0.0, 1.0))
+    up = clamp((bx - 18.0) / 58.0, 0.0, 1.0)
+    back = bx - (far + (near - far) * up)
     theirs = eng.att_points(team, eng.pos[eng.outfield_indices(1 - team)])[:, 0]
     if len(theirs) > 2:
         back = max(back, float(np.partition(theirs, 1)[1]) - rules.meets)
     back = clamp(back + push, low, high + push)
-    front = back + rules.length + push * 0.5
+    long, short = rules.length
+    front = back + long + (short - long) * up + push * 0.5
     line = offside_line(eng.att_points(team, eng.pos[eng.team_indices(1 - team)]), bx)
     front = min(front + rules.pins * clamp(line - 1.0 - front, 0.0, rules.reach), rules.front)
     width = float(eng.effect(team, "width").width)
@@ -221,17 +224,21 @@ def _hold_width(eng: "MatchEngine", team: int, players: list[int], layout: Layou
                 targets: Array, bx: float, by: float) -> None:
     """Somebody always stretches them on each wing once play is out of our own third: the man
     furthest forward there, or the one behind him when he has gone inside or in behind. With
-    the ball over on the other side he comes in a few metres."""
+    the ball over on the other side he comes in a few metres. The other man on that wing doesn't
+    stand out there with him: he comes inside, further the further away the ball is."""
     share = clamp((bx - 30.0) / 20.0, 0.0, 1.0)
-    if share <= 0:
-        return
     touch = eng.effect(team, "width").touch
+    tucks = eng.defs.attack.shape.tucks
     for side, front, back in ((-1.0, layout.front_wide[0], layout.back_wide[0]),
                               (1.0, layout.front_wide[1], layout.back_wide[1])):
         k = front
         if front >= 0 and eng.intent[players[front]] and back >= 0 and bx > 50.0:
             k = back
-        if k < 0 or eng.intent[players[k]]:
+        other = back if k == front else front
+        if other >= 0 and other != k and not eng.intent[players[other]]:
+            inside = MID_Y + side * (tucks.inside + tucks.follows * (by - MID_Y) * side)
+            targets[other, 1] += (inside - targets[other, 1]) * tucks.share
+        if k < 0 or share <= 0 or eng.intent[players[k]]:
             continue
         away = clamp((by - MID_Y) * -side / 25.0, 0.0, 1.0)  # how far over the ball is
         wide = MID_Y + side * (MID_Y - touch - 7.0 * away)

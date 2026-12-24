@@ -13,32 +13,47 @@ worth: [0.047, 0.017]    # goals of worth that add 1 to a pull, decisions 0 to 1
                          # players): the smaller, the more often he finds the better ball...
 tired: 0.010             # ...and this much more with nothing left in his legs
 passes:
-  safe: 3.65             # added for a ball that's sure to come off, over one that's sure not to
-  near: 1.42             # taken off for every 10 m it has to go...
-  far: 26.0              # ...up to this many...
-  restarts: {goal_kick: 0.35, free_kick: 0.7, throw: 1.0, kickoff: 1.0}  # ...x this from a restart
-  high: 1.4              # added for a long one in the air. One open-play pass in eleven goes over
-                         # 30 m (from a side's own box, one in four)
+  safe: 4.0              # added for a ball that's sure to come off, over one that's sure not to
+                         # (3.65 in the fit, whose odds were further apart than a passer's here)
+  # How far they go depends on where they're played from: from deep it pays to go long, and near
+  # their goal there's no room to. Real passes go 28 m from our own fifth of the pitch, 18 m from
+  # our half, 16 m from halfway and 10 m from their last 20 m. With the ball this far (m) from our
+  # goal line...
+  zones:  [10, 28, 44, 61, 78, 95]
+  near:   [-0.25, 0.3, 0.7, 1.05, 2.3, 5.0]  # ...this is taken off for every 10 m a pass goes...
+  usual: 12.0                                # ...beyond the usual (m)...
+  far: 30.0                                  # ...up to this far, and...
+  beyond: [2.5, 1.9, 1.1, 0.5, 0.0, 0.0]     # ...this added for every 10 m it goes past that
+  ahead:  [0.0, 0.0, -0.9, -1.7, -1.3, -2.0]  # ...and this for every 10 m it goes forward: with a
+                         # set defence in front of them, players look after it, and find somebody
+                         # square or just behind them more often than what's on ahead would suggest.
+                         # Not on a counter
+  behind: 1.2            # taken off for every 10 m it goes back beyond the first ten
+  closest: 8.0           # one shorter than this (m) is no easier...
+  cramped: 0.25          # ...and gets them nowhere: this much off for every metre
+  throws: 1.4            # near for a throw-in and a kick-off, wherever they are
+  free: 0.22             # added for every metre of room its man has over the usual...
+  room: {least: 3.0, usual: 7.0, most: 13.0}  # ...and taken off for every metre less
 shots:                   # against the passes that were on, in the same matches. At 8 to 12 m 69% of
                          # the balls played are shots, at 12 to 16.5 m 44%, to 20 m 32%, to 25 m
                          # 17%, to 30 m 5%
-  tenth: 5.4             # pull of a chance of scoring of one in ten, straight in front...
+  tenth: 5.9             # pull of a chance of scoring of one in ten, straight in front...
   per_log: [1.4, 2.2]    # ...and this much more for each time that chance goes up 2.7 times,
                          # decisions 0 to 100: a poor judge shoots from anywhere...
   wide: 0.19             # ...less this for every metre to the side of the goal's middle
   least: 0.012           # no chance smaller than this is worth a shot
 crosses:                 # from 70 m up and 12 m out (passing.yaml cross), all of them together
-  base: 0.55             # with the ball 90 m up...
+  base: 1.1              # with the ball 90 m up...
   per_10m: 1.2           # ...more for each 10 m further...
   per_man: 0.37          # ...and for each team-mate there to aim for
 carries:
-  runs: -2.5             # going on a run with it (each way there is to go)
-  at_a_man: 0.5          # more for going at a man to beat him
-  waits: -3.5            # standing over it with nothing on
-  clears: 1.0            # getting it away, under pressure near our own goal
+  runs: -0.9             # going on a run with it (each way there is to go)
+  at_a_man: 1.0          # more for going at a man to beat him
+  waits: -2.0            # standing over it with nothing on
+  clears: 1.7            # getting it away, under pressure near our own goal
 leanings:                # what instructions and roles add
   forward: 0.15          # for each 10 m a ball goes forward, x the side's directness...
-  longer: 0.25           # ...which takes this share off the cost of its length (or adds it)
+  longer: 0.3            # ...and this much less taken off for each 10 m of its length
   risk: 0.15             # share of the worth a ball gains or gives up, x the role's pass_risk
   dribble: 0.5           # for running with it, x the role's dribble_bias
   shoots: 0.8            # for shooting, x the role's shoot_bias and the side's mentality...
@@ -52,8 +67,8 @@ first_time:
   most: 0.62             # share of balls he plays first time with an opponent on him...
   per_metre: 0.075       # ...less this for every metre away the nearest is...
   least: 0.06            # ...and at least this
-  touch: 2.0             # pull of taking a touch after all, if there's nothing on
-spread: 0.6              # how much the time he takes varies (e^this either way: about 2 in 3)
+  touch: 2.6             # pull of taking a touch after all, if there's nothing on
+spread: 0.75             # how much the time he takes varies (e^this either way: about 2 in 3)
 presses: 4.5             # m: an opponent this close starts to press him, all of it on top of him
 strolls:                 # while he looks up he takes it into the room there is
   effort: 0.36           # share of his top speed

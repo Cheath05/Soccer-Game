@@ -55,6 +55,8 @@ def contest(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> b
     # lapse. Halfway between, so the clock's rounding can't tip it either way.
     if carrier != i or eng.t - last > 2.5 * DT:
         since = eng.t  # a new engagement, or one he had let lapse: he sizes the carrier up again
+        if eng.t - eng.got_at < 1.5 * DT:
+            since -= p.reaction[1]  # he was tight on him before the ball came, and ready for it
     eng.engaged[k] = (i, since, eng.t)
 
     # A carrier running with the ball into a defender who blocks his path takes him on if that's
@@ -167,7 +169,7 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
             eng.owner = -1
             eng.state = "loose"
             y = float(eng.ball[1])
-            near_line = min(y, WIDTH - y) < 12
+            near_line = min(y, WIDTH - y) < p.near_touchline
             if near_line and eng.rng.random() < p.touchline_knock_out:
                 direction = np.array([float(eng.rng.normal(0, 0.3)), -1.0 if y < MID_Y else 1.0])
                 direction /= float(norm(direction))
@@ -175,8 +177,10 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
                 angle = float(eng.rng.normal(0, 1.0))
                 direction = np.array([math.cos(angle) * eng.attack_dir[defending],
                                       math.sin(angle)])
-            eng.ball_v = direction * float(eng.rng.uniform(4, 10))
+            eng.ball_v = direction * float(eng.rng.uniform(*p.poked))
             eng.last_touch = k
+            # It has gone from both of them: they have to turn and go after it.
+            eng.touch_ready[[k, i]] = eng.t + eng.defs.passing.control.retouch_lockout
         return True
     eng.tackle_ready[k] = eng.t + p.beaten_recovery  # wrong-footed: needs a moment
     eng.emit("duel", defending, k, outcome="beaten", carrier=i, xa=round(tackler_x, 1),

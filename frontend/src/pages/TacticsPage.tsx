@@ -288,7 +288,7 @@ export default function TacticsPage() {
             />
           )}
         </Group>
-        <Group w={phone ? '100%' : undefined} wrap={phone ? 'wrap' : 'nowrap'}>
+        <Group w={phone ? '100%' : undefined}>
           <Select
             data={t.formations.map((f) => ({ value: f.key, label: f.name }))}
             value={t.formation}

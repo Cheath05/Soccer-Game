@@ -253,7 +253,8 @@ export function resolveMenu(c: NavContext, path: string, tab: string): ShownGrou
     label: g.label,
     items: g.items.map((i) => {
       const pages = (i.pages ?? []).filter(shows)
-      return { ...page(i, i === current), icon: i.icon, phoneTab: !!i.phoneTab, pages: pages.length > 1 ? pages.map((p) => page(p, here(p))) : [] }
+      // Only the current entry's tabs are marked: a manager's country is under International's address.
+      return { ...page(i, i === current), icon: i.icon, phoneTab: !!i.phoneTab, pages: pages.length > 1 ? pages.map((p) => page(p, i === current && here(p))) : [] }
     }),
   }))
 }

@@ -69,7 +69,7 @@ export default function Layout() {
     tab,
   )
   const items = groups.flatMap((g) => g.items)
-  const section = items.find((i) => i.pages.some((p) => p.active))
+  const section = items.find((i) => i.active && i.pages.length > 0)
   const matchToday = data.next_fixture?.date === data.date
 
   const onContinue = () => {

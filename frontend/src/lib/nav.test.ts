@@ -52,6 +52,9 @@ describe('the entry for an address', () => {
     expect(active(context('nation'), '/international', 'cwc')).toEqual(['World Cup', 'Club World Cup'])
     expect(active(context('club', { country: true }), '/international', 'mine')).toEqual(['My country', undefined])
     expect(active(context('club'), '/international', 'mine')).toEqual(['Competitions', 'International'])
+    // My country isn't one of the Competitions tabs, though it shares International's address.
+    const marked = resolveMenu(context('club', { country: true }), '/international', 'mine').flatMap((g) => g.items).flatMap((i) => i.pages).filter((p) => p.active)
+    expect(marked).toEqual([])
   })
 
   it('puts the SuperDraft under Transfers for an MLS club, and by college soccer for the rest', () => {

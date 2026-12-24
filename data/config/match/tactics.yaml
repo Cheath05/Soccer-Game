@@ -26,8 +26,8 @@ pressing:     # starts: m from our goal the ball must be within before anybody g
               # goal (defending.yaml press danger), where every side does it alike; all_mark: its forwards pick men
               # up in the other half too; hunt: s after losing it that this many (hunters) go
               # straight after it
-  low:    {starts: 52.0,  trigger: 11.0, closes: 1.1,  pressers: 1, commits: 0.8, all_mark: false,
-           fatigue: 0.9, hunt: 2.0, hunters: 1}
+  low:    {starts: 55.0,  trigger: 13.0, closes: 1.0,  pressers: 1, commits: 0.8, all_mark: false,
+           fatigue: 0.9, hunt: 2.5, hunters: 2}
   normal: {starts: 74.0,  trigger: 14.0, closes: 1.0,  pressers: 1, commits: 1.0, all_mark: false,
            fatigue: 1.0, hunt: 3.0, hunters: 2}
   high:   {starts: 105.0, trigger: 20.0, closes: 0.8,  pressers: 2, commits: 1.2, all_mark: true,
@@ -35,8 +35,10 @@ pressing:     # starts: m from our goal the ball must be within before anybody g
 line:         # share: how high the back line stands, as a share of the ball's distance from our
               # goal, up to this many m from it (most); drop: m it falls back from a man with time
               # on the ball; step: m it steps up when he's shut down; gaps: how far apart our three
-              # lines are (x): a side that sits deep packs them together
-  deep:   {share: 0.57, most: 46.0, drop: 1.5, step: 0.5, gaps: 0.8}
+              # lines are (x): a side that sits deep packs them together. It
+              # waits near its box from the start (most) rather than falling back onto its own goal: when
+              # its share was less instead, it let them shoot more often, and from nearer (24 Dec)
+  deep:   {share: 0.63, most: 30.0, drop: 1.0, step: 0.5, gaps: 0.8}
   normal: {share: 0.63, most: 58.0, drop: 2.0, step: 1.5, gaps: 1.0}
   high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5, gaps: 1.0}
 width:        # width: m the shape is spread over; touch: m from the touchline the man holding the
@@ -58,8 +60,8 @@ tempo:        # hold: seconds a player takes over a ball he has controlled (the 
            breaks: 0.4}
   normal: {hold: 1.6,  keeper: 0.7, first: 1.0,  hurry: 0.0,  care: 0.0,
            breaks: 1.0}
-  fast:   {hold: 1.15, keeper: 0.4, first: 1.35, hurry: 0.3,  care: 0.004,
-           breaks: 1.6}
+  fast:   {hold: 1.3,  keeper: 0.4, first: 1.35, hurry: 0.2,  care: 0.003,
+           breaks: 2.4}
 passing:      # directness: preference for balls forward over keeping possession; support: how many
               # come to the man on the ball; behind, drop: how often forwards go in behind, and
               # drop towards the ball (x); wary: how much they'd rather find a man with room (x): one

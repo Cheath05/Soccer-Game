@@ -16,10 +16,10 @@ dribble: {dribbling: 0.45, agility: 0.2, balance: 0.15, strength: 0.2}  # keepin
 
 # Going for goal
 shot: {finishing: 1.0}
-first_time: {finishing: 0.5, volleys: 0.5}         # as it comes to him
+first_time: {finishing: 0.4, volleys: 0.35, off_ball: 0.25}  # as it comes to him: he has to have got there right
 long_shot: {long_shots: 0.7, shot_power: 0.2, curve: 0.1}  # from over 18 m
 free_kick: {free_kicks: 0.7, curve: 0.3}
-header: {heading_accuracy: 1.0}
+header: {heading_accuracy: 0.75, off_ball: 0.25}   # and the same
 
 # In goal
 save_close: {gk_reflexes: 0.6, gk_diving: 0.15, gk_positioning: 0.25}  # struck from close in

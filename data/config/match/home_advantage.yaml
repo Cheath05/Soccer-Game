@@ -48,5 +48,5 @@ referee:
   foul: 0.02       # challenges by the away side are called fouls this much more often
   card: 0.08       # the away side's fouls draw a card this much more often
 crowd:             # both scale with pressure: nothing unchallenged, all of it with a man on him
-  decisions: 0.85  # extra decision noise for the away side's player on the ball
-  execution: 0.85  # extra error in the away side's passes
+  decisions: 0.4   # extra decision noise for the away side's player on the ball
+  execution: 0.4   # extra error in the away side's passes

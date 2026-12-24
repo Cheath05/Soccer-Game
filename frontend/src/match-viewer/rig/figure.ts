@@ -103,7 +103,7 @@ function worn(pattern: number, x: number, v: number, big: number): number {
   let other = false
   if (pattern === 1) other = (Math.floor((x + 0.5 * band) / band) & 1) !== 0
   else if (pattern === 2) other = (Math.floor(v / 0.088) & 1) !== 0
-  else if (pattern === 3) other = x > 0
+  else if (pattern === 3) other = x < 0 // halves: the first colour on the left, seen from in front
   else if (pattern === 5) other = Math.abs(v - 0.25 - 1.15 * x) < 0.075
   else if (pattern === 6) other = v > 0.25 && v < 0.36
   else if (pattern === 7) other = x + 10 - Math.floor((x + 10) / 0.052) * 0.052 < 0.012
@@ -254,7 +254,7 @@ export function drawMan(r: Raster, sk: Skeleton, look: Look, suit: Suit, eye: Ey
     const n = 12 + k * 3
     const mine = k ? M.sleeveR : M.sleeveL
     // from the neck out over the shoulder
-    r.capsule(lerp(v[top], v[neck], 0.4), lerp(v[top + 1], v[neck + 1], 0.4), lerp(v[top + 2], v[neck + 2], 0.4), v[sh], v[sh + 1], v[sh + 2], 0.05 * thick, 0.073 * thick, suit.pattern === 3 ? (k ? M.second : M.shirt) : M.shirt, 11)
+    r.capsule(lerp(v[top], v[neck], 0.4), lerp(v[top + 1], v[neck + 1], 0.4), lerp(v[top + 2], v[neck + 2], 0.4), v[sh], v[sh + 1], v[sh + 2], 0.05 * thick, 0.073 * thick, suit.pattern === 3 && !k ? M.second : M.shirt, 11)
     if (suit.pattern === 2) {
       // hoops go round the sleeves too
       limb(r, sh, elbow, 0, 0.3, 0.075 * thick, 0.07 * thick, M.second, n)

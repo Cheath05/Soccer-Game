@@ -2,10 +2,12 @@
 # here changes how a match is played.
 #
 # A kit is "pattern shirt [second] | shorts | socks", in the colour names below. Patterns: plain
-# (a second colour is its trim), stripes, hoops, halves, sleeves, sash, band, pinstripes.
+# (a second colour is its trim), stripes, hoops, halves (the first colour on the left, seen from in
+# front), sleeves, sash, band (across the chest), pinstripes.
 # Clubs go by the name the game shows. A club that isn't here gets colours picked from its name.
 # How far apart two colours are is a CIE76 distance: 0 the same, about 100 black and white.
-clash: 34      # shirts closer than this are too alike to tell apart, so the visitors change
+clash: 42      # shirts closer than this are too alike to tell apart, so the visitors change (red and
+               # claret, or royal and navy, are about 40)
 readable: 45   # numbers are white if they're this far from every colour of the shirt, else black...
 colors:
   white: "#f4f4f0"
@@ -48,5 +50,785 @@ changes:   # for a visiting side whose home and away kits both clash
   - plain red white | red | red
 palette: [red, royal, white, navy, green, amber, claret, sky, black, orange, blue, crimson, forest, violet, yellow]
 clubs:
-  Grimsby Town: {home: stripes white black | black | red, away: plain sky navy | navy | sky}
+  # No pattern has a stripe down the middle, so the five clubs with one wear the nearest: Ajax and Go
+  # Ahead Eagles (a wide panel) sleeves; Paris SG, US Boulogne and Philadelphia (a narrow stripe) plain
+  # with its colour as the trim. Quarters and checks are halves or stripes: Bristol Rovers, Wycombe,
+  # CE Sabadell, Moreirense.
+  # ENG1
+  AFC Bournemouth: {home: stripes red black | black | black, away: plain purple white | purple | purple}
+  Arsenal: {home: sleeves red white | white | white, away: plain yellow navy | navy | yellow}
+  Aston Villa: {home: sleeves claret sky | white | sky, away: plain white claret | white | white}
+  Brentford: {home: stripes red white | black | black, away: plain navy white | navy | navy}
+  Brighton: {home: stripes blue white | blue | blue, away: plain yellow blue | blue | yellow}
+  Chelsea: {home: plain royal white | royal | white, away: plain yellow royal | royal | yellow}
+  Coventry City: {home: plain sky white | sky | sky, away: plain white sky | white | white}
+  Crystal Palace: {home: stripes blue red | blue | blue, away: sash white blue | white | white}
+  Everton: {home: plain royal white | white | white, away: plain white navy | navy | white}
+  Fulham: {home: plain white black | black | white, away: plain red black | black | red}
+  Hull City: {home: stripes amber black | black | amber, away: plain white black | black | white}
+  Ipswich: {home: plain blue white | white | blue, away: plain cream black | black | cream}
+  Leeds United: {home: plain white royal | white | white, away: plain yellow royal | royal | yellow}
   Liverpool: {home: plain red white | red | red, away: plain white black | black | white}
+  Man Utd: {home: plain red black | white | black, away: plain white black | black | white}
+  Manchester City: {home: plain sky white | white | sky, away: stripes red black | black | black}
+  Newcastle Utd: {home: stripes black white | black | black, away: plain green white | white | green}
+  "Nott'm Forest": {home: plain red white | white | red, away: plain forest white | forest | forest}
+  Spurs: {home: plain white navy | navy | white, away: plain navy white | navy | navy}
+  Sunderland: {home: stripes red white | black | black, away: plain navy white | navy | navy}
+  # ENG2
+  Birmingham City: {home: plain royal white | white | royal, away: plain yellow royal | royal | yellow}
+  Blackburn Rovers: {home: halves blue white | white | blue, away: halves red black | black | black}
+  Bolton: {home: plain white navy | navy | white, away: plain claret black | black | claret}
+  Bristol City: {home: plain red white | white | red, away: plain white black | black | white}
+  Burnley: {home: sleeves claret sky | white | claret, away: plain white claret | white | white}
+  Cardiff City: {home: plain blue white | white | blue, away: plain yellow blue | blue | yellow}
+  Charlton Ath: {home: plain red white | white | red, away: plain black white | black | black}
+  Derby County: {home: plain white black | black | white, away: plain blue white | blue | blue}
+  Lincoln City: {home: stripes red white | black | red, away: sleeves azure navy | navy | navy}
+  Middlesbrough: {home: plain red white | red | red, away: stripes blue black | black | black}
+  Millwall: {home: plain navy white | white | navy, away: plain white navy | white | white}
+  Norwich: {home: plain yellow green | green | yellow, away: pinstripes black white | black | black}
+  Portsmouth: {home: plain royal white | white | red, away: plain yellow royal | royal | white}
+  Preston: {home: plain white navy | navy | white, away: plain blue white | white | blue}
+  QPR: {home: hoops blue white | white | white, away: hoops red black | black | black}
+  Sheffield Utd: {home: stripes red white | black | red, away: plain yellow black | black | yellow}
+  Southampton: {home: stripes red white | black | white, away: plain yellow blue | blue | yellow}
+  Stoke City: {home: stripes red white | white | red, away: plain navy white | navy | navy}
+  Swansea City: {home: plain white black | white | white, away: plain black white | black | black}
+  Watford: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  West Brom: {home: stripes navy white | white | navy, away: stripes yellow green | green | yellow}
+  West Ham: {home: sleeves claret sky | white | white, away: plain sky claret | sky | sky}
+  Wolves: {home: plain amber black | black | amber, away: plain white black | black | white}
+  Wrexham: {home: plain red white | white | red, away: plain sky white | sky | charcoal}
+  # ENG3
+  AFC Wimbledon: {home: plain royal yellow | royal | royal, away: plain red yellow | red | red}
+  Barnsley: {home: plain red white | white | red, away: plain white red | white | white}
+  Blackpool: {home: plain orange white | white | orange, away: plain white orange | white | white}
+  Bradford City: {home: stripes claret amber | black | black, away: plain white claret | claret | white}
+  Bromley FC: {home: plain white black | black | white, away: plain pink black | black | black}
+  Burton Albion: {home: plain yellow black | black | yellow, away: plain azure white | azure | azure}
+  Cambridge Utd: {home: plain amber black | black | black, away: plain sky white | sky | sky}
+  Doncaster: {home: hoops red white | black | red, away: plain black red | red | black}
+  Huddersfield: {home: stripes blue white | white | black, away: plain red black | black | red}
+  Leicester City: {home: plain royal white | white | royal, away: plain claret white | white | claret}
+  Leyton Orient: {home: plain red white | red | red, away: plain white red | white | white}
+  Luton Town: {home: plain orange navy | navy | orange, away: plain white navy | white | white}
+  MK Dons: {home: plain white black | white | white, away: plain black red | black | black}
+  Mansfield Town: {home: plain yellow royal | royal | yellow, away: plain white royal | white | white}
+  Notts County: {home: stripes black white | black | black, away: plain green white | green | white}
+  Oxford United: {home: plain yellow navy | navy | yellow, away: plain black yellow | black | black}
+  Peterborough: {home: plain blue white | white | white, away: plain black white | black | black}
+  Plymouth Argyle: {home: plain forest white | white | forest, away: pinstripes white blue | blue | blue}
+  Reading: {home: hoops royal white | white | white, away: plain yellow black | black | yellow}
+  Sheffield Wed: {home: stripes blue white | black | blue, away: pinstripes yellow black | yellow | yellow}
+  Stevenage: {home: plain white red | red | white, away: plain black blue | black | black}
+  Stockport: {home: plain blue white | white | blue, away: stripes sky white | black | white}
+  Wigan Athletic: {home: stripes blue white | blue | blue, away: plain charcoal black | black | black}
+  Wycombe: {home: halves navy sky | navy | navy, away: plain yellow navy | yellow | yellow}
+  # ENG4
+  Accrington: {home: plain red white | red | red, away: plain azure white | white | white}
+  Barnet: {home: plain amber black | black | black, away: stripes white purple | white | white}
+  Bristol Rovers: {home: halves blue white | white | blue, away: plain black blue | black | black}
+  Cheltenham Town: {home: stripes red white | red | red, away: sleeves yellow navy | navy | yellow}
+  Chesterfield: {home: plain blue white | white | blue, away: plain black blue | black | black}
+  Colchester: {home: stripes blue white | white | white, away: plain black white | black | black}
+  Crawley Town: {home: plain red white | red | red, away: plain black red | black | black}
+  Crewe Alexandra: {home: plain red white | white | red, away: plain black white | black | black}
+  Exeter City: {home: stripes red white | black | white, away: plain sky white | sky | sky}
+  Fleetwood Town: {home: sleeves red white | white | red, away: plain sky white | sky | sky}
+  Gillingham: {home: plain blue white | white | white, away: plain cream blue | cream | cream}
+  Grimsby Town: {home: stripes white black | black | red, away: plain sky navy | navy | sky}
+  Newport County: {home: plain amber black | black | amber, away: plain forest black | forest | forest}
+  Northampton: {home: plain claret white | white | claret, away: plain pink black | black | pink}
+  Oldham Athletic: {home: plain royal white | royal | royal, away: plain black white | black | black}
+  Port Vale: {home: plain white black | black | white, away: plain amber black | black | amber}
+  Rochdale: {home: stripes blue black | white | white, away: plain yellow blue | yellow | yellow}
+  Rotherham Utd: {home: sleeves red white | white | red, away: plain gold black | gold | gold}
+  Salford City: {home: plain orange black | orange | orange, away: plain white orange | white | white}
+  Shrewsbury: {home: plain blue amber | blue | blue, away: plain amber blue | blue | blue}
+  Swindon Town: {home: plain red white | white | red, away: plain black white | black | black}
+  Tranmere Rovers: {home: plain white navy | white | white, away: plain claret orange | orange | orange}
+  Walsall: {home: plain red white | white | red, away: plain white red | white | white}
+  York City: {home: plain red navy | navy | red, away: plain yellow navy | yellow | yellow}
+  # ESP1
+  Athletic Club: {home: stripes red white | black | black, away: plain black red | red | red}
+  Atlético de Madrid: {home: stripes red white | blue | red, away: plain black red | black | black}
+  CA Osasuna: {home: plain red navy | navy | navy, away: plain white navy | white | white}
+  Celta: {home: plain sky white | white | sky, away: plain black sky | black | black}
+  D. Alavés: {home: stripes blue white | blue | white, away: plain black white | black | black}
+  Elche CF: {home: band white green | white | white, away: plain green white | green | green}
+  FC Barcelona: {home: stripes blue crimson | blue | blue, away: plain yellow blue | blue | yellow}
+  Getafe CF: {home: plain blue white | blue | blue, away: plain claret white | claret | claret}
+  Levante UD: {home: stripes blue claret | blue | blue, away: stripes white black | black | white}
+  Málaga CF: {home: stripes azure white | royal | white, away: plain pink cream | pink | pink}
+  R. Racing Club: {home: plain white green | black | green, away: plain forest white | forest | forest}
+  RC Deportivo: {home: stripes blue white | blue | blue, away: plain black white | black | black}
+  RCD Espanyol: {home: stripes blue white | blue | blue, away: plain red white | red | red}
+  Rayo Vallecano: {home: sash white red | white | white, away: sash red white | red | red}
+  Real Betis: {home: stripes green white | white | green, away: plain black green | black | black}
+  Real Madrid: {home: plain white gold | white | white, away: plain navy white | navy | navy}
+  Real Sociedad: {home: stripes blue white | white | white, away: plain black white | black | black}
+  Sevilla FC: {home: plain white red | white | white, away: plain red white | red | red}
+  Valencia CF: {home: plain white black | black | white, away: plain orange black | black | orange}
+  Villarreal CF: {home: plain yellow navy | yellow | yellow, away: plain navy yellow | navy | navy}
+  # ESP2
+  AD Ceuta FC: {home: plain white black | white | white, away: plain blue white | blue | blue}
+  Albacete BP: {home: plain white black | white | white, away: plain teal white | teal | teal}
+  Burgos CF: {home: plain white black | black | white, away: plain black white | black | black}
+  CD Castellón: {home: stripes black white | white | white, away: plain green white | green | green}
+  CD Eldense: {home: stripes blue crimson | blue | blue, away: plain white blue | white | white}
+  CD Leganés: {home: stripes blue white | white | white, away: plain black blue | black | black}
+  CD Tenerife: {home: plain white blue | blue | white, away: plain claret white | claret | claret}
+  CE Sabadell FC: {home: halves blue white | blue | blue, away: plain black green | black | black}
+  Celta Fortuna: {home: plain sky white | white | sky, away: plain black sky | black | black}
+  Cádiz CF: {home: plain yellow blue | blue | yellow, away: plain black yellow | black | black}
+  Córdoba CF: {home: stripes green white | white | white, away: plain navy white | navy | navy}
+  FC Andorra: {home: plain navy yellow | yellow | red, away: plain white blue | blue | white}
+  Girona FC: {home: stripes red white | white | white, away: plain black red | black | black}
+  Granada CF: {home: hoops red white | blue | white, away: plain navy white | navy | navy}
+  R. Oviedo: {home: plain blue white | white | blue, away: plain silver blue | silver | silver}
+  R. Sporting: {home: stripes red white | blue | red, away: plain black red | black | black}
+  R. Valladolid CF: {home: stripes purple white | white | white, away: plain black purple | black | black}
+  RCD Mallorca: {home: plain red black | black | black, away: plain black red | black | black}
+  Real Sociedad B: {home: stripes blue white | white | white, away: plain black white | black | black}
+  SD Eibar: {home: stripes blue crimson | blue | blue, away: plain white blue | white | white}
+  UD Almería: {home: stripes red white | red | white, away: plain black red | black | black}
+  UD Las Palmas: {home: plain yellow blue | blue | blue, away: plain blue yellow | yellow | yellow}
+  # ITA1
+  AS Roma: {home: plain crimson amber | crimson | crimson, away: plain white crimson | white | white}
+  Atalanta: {home: stripes blue black | black | black, away: plain white blue | white | white}
+  Bologna: {home: stripes red navy | white | navy, away: plain white navy | navy | white}
+  Cagliari: {home: halves crimson navy | navy | navy, away: plain white crimson | white | white}
+  Como: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Fiorentina: {home: plain purple white | purple | purple, away: plain white purple | white | white}
+  Frosinone: {home: plain yellow blue | blue | yellow, away: plain white blue | white | white}
+  Genoa: {home: halves crimson navy | navy | navy, away: plain white crimson | white | white}
+  Juventus: {home: stripes black white | white | white, away: plain pink black | black | pink}
+  Lazio: {home: plain sky white | white | white, away: plain navy sky | navy | navy}
+  Lecce: {home: stripes yellow red | navy | navy, away: plain white red | white | white}
+  Inter: {home: stripes blue black | black | black, away: plain white blue | white | white}
+  AC Milan: {home: stripes red black | white | black, away: plain white red | white | white}
+  Monza: {home: plain red white | red | red, away: plain white red | white | white}
+  Parma: {home: band white black | black | black, away: hoops yellow blue | blue | yellow}
+  SSC Napoli: {home: plain azure white | white | azure, away: plain white azure | white | white}
+  Sassuolo: {home: stripes green black | black | black, away: plain white green | white | white}
+  Torino: {home: plain maroon white | white | maroon, away: plain white maroon | maroon | white}
+  Udinese: {home: stripes white black | black | black, away: plain royal white | royal | royal}
+  Venezia: {home: plain black orange | black | black, away: plain white orange | white | white}
+  # ITA2
+  Arezzo: {home: plain claret white | black | claret, away: plain white claret | claret | white}
+  Ascoli: {home: stripes black white | white | white, away: plain blue white | blue | blue}
+  Avellino: {home: plain green white | green | green, away: plain white green | white | white}
+  Benevento: {home: stripes yellow red | black | black, away: plain white red | white | white}
+  Carrarese Calcio: {home: plain blue yellow | blue | blue, away: plain yellow blue | yellow | yellow}
+  Catanzaro: {home: stripes yellow red | red | red, away: plain white red | red | white}
+  Cesena: {home: plain white black | black | white, away: plain black white | white | black}
+  Cremonese: {home: stripes red grey | grey | grey, away: plain white red | white | white}
+  Empoli: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Entella: {home: stripes sky white | white | white, away: plain black sky | black | black}
+  Hellas Verona: {home: plain navy yellow | navy | navy, away: plain yellow navy | yellow | yellow}
+  L. R. Vicenza: {home: stripes red white | white | white, away: plain black red | black | black}
+  Mantova: {home: plain white red | white | white, away: plain red white | red | red}
+  Modena: {home: plain yellow navy | navy | navy, away: plain navy yellow | navy | navy}
+  Padova: {home: plain white red | white | white, away: plain red white | red | red}
+  Palermo: {home: plain pink black | black | pink, away: plain black pink | black | black}
+  Pisa: {home: stripes blue black | black | black, away: plain white blue | white | white}
+  SS Juve Stabia: {home: stripes yellow navy | navy | navy, away: plain white navy | white | white}
+  Sampdoria: {home: band blue white | white | blue, away: band white blue | white | white}
+  Südtirol: {home: plain white red | red | white, away: plain black red | black | black}
+  # GER1
+  "1. FC Köln": {home: plain white red | white | white, away: plain red white | red | red}
+  "1. FSV Mainz 05": {home: plain red white | red | red, away: plain white red | white | white}
+  Borussia Dortmund: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  FC Augsburg: {home: plain white red | red | white, away: plain teal white | teal | teal}
+  FC Bayern München: {home: plain red white | red | red, away: plain white red | white | white}
+  FC Schalke 04: {home: plain royal white | white | royal, away: plain white royal | white | white}
+  Frankfurt: {home: stripes red black | black | black, away: plain white black | black | white}
+  Hamburger SV: {home: plain white blue | red | blue, away: plain blue black | black | black}
+  Leverkusen: {home: stripes red black | black | black, away: plain white black | white | white}
+  "M'gladbach": {home: plain white green | white | white, away: plain black green | black | black}
+  RB Leipzig: {home: plain white red | red | red, away: plain red white | red | red}
+  SC Freiburg: {home: plain red white | red | red, away: plain white red | white | white}
+  SC Paderborn 07: {home: stripes blue black | black | black, away: plain red white | red | red}
+  SV Elversberg: {home: plain white black | white | white, away: plain black white | black | black}
+  SV Werder Bremen: {home: plain green white | white | green, away: plain white green | green | white}
+  TSG Hoffenheim: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Union Berlin: {home: plain red white | red | red, away: plain charcoal white | black | black}
+  VfB Stuttgart: {home: band white red | white | white, away: plain red white | red | red}
+  # GER2
+  "1. FC Magdeburg": {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  "1. FC Nürnberg": {home: plain crimson black | black | crimson, away: plain white crimson | white | white}
+  Arminia Bielefeld: {home: plain blue white | black | white, away: plain white blue | white | white}
+  Braunschweig: {home: plain yellow blue | blue | yellow, away: plain blue yellow | yellow | blue}
+  Dynamo Dresden: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Energie Cottbus: {home: plain red white | white | red, away: plain black red | black | black}
+  FC St. Pauli: {home: plain brown white | brown | brown, away: plain white brown | white | white}
+  Fürth: {home: plain white green | green | white, away: plain green white | white | green}
+  Hannover 96: {home: plain red black | black | white, away: plain white black | white | white}
+  Heidenheim: {home: plain red blue | red | red, away: plain blue white | blue | blue}
+  Hertha BSC: {home: stripes blue white | white | white, away: plain black white | black | black}
+  Holstein Kiel: {home: plain blue white | white | red, away: plain white blue | blue | red}
+  Kaiserslautern: {home: plain red white | red | red, away: plain white red | white | white}
+  Karlsruher SC: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  SV Darmstadt 98: {home: plain blue white | white | white, away: plain white blue | white | white}
+  VfL Bochum 1848: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  VfL Osnabrück: {home: plain violet white | violet | violet, away: plain white violet | white | white}
+  VfL Wolfsburg: {home: plain lime forest | lime | lime, away: plain white green | white | white}
+  # FRA1
+  AJ Auxerre: {home: plain white blue | white | white, away: plain blue white | blue | blue}
+  AS Monaco: {home: halves red white | red | red, away: plain maroon white | maroon | maroon}
+  Angers SCO: {home: stripes black white | black | black, away: plain gold black | gold | gold}
+  ESTAC Troyes: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  FC Lorient: {home: plain orange black | black | orange, away: plain white orange | white | white}
+  Havre AC: {home: halves sky navy | navy | navy, away: plain white navy | white | white}
+  LOSC Lille: {home: plain red navy | navy | navy, away: plain white red | white | white}
+  Le Mans FC: {home: stripes red yellow | red | red, away: plain forest yellow | forest | forest}
+  OGC Nice: {home: stripes red black | black | black, away: plain white red | white | white}
+  OL: {home: plain white blue | white | white, away: plain red navy | navy | red}
+  OM: {home: plain white azure | white | white, away: plain navy azure | navy | navy}
+  Paris FC: {home: plain navy sky | navy | navy, away: plain white navy | white | navy}
+  Paris SG: {home: plain navy red | navy | navy, away: plain white navy | white | white}
+  RC Lens: {home: stripes yellow red | red | red, away: plain black yellow | black | black}
+  Stade Brestois 29: {home: plain red white | white | red, away: plain white navy | navy | white}
+  Stade Rennais FC: {home: plain red black | black | black, away: plain white black | white | white}
+  Strasbourg: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Toulouse FC: {home: plain purple white | purple | purple, away: plain white purple | white | white}
+  # FRA2
+  AS Nancy Lorraine: {home: plain white red | white | white, away: plain red white | red | red}
+  AS Saint-Étienne: {home: plain green white | white | green, away: plain white green | green | white}
+  Clermont Foot 63: {home: stripes crimson navy | navy | navy, away: plain white navy | white | white}
+  Dijon Football Côte d’Or: {home: plain red white | red | red, away: plain black red | black | black}
+  En Avant Guingamp: {home: plain red black | black | red, away: plain white red | white | white}
+  FC Annecy: {home: plain red white | red | red, away: pinstripes white red | white | white}
+  FC Metz: {home: plain maroon white | white | maroon, away: plain white maroon | white | white}
+  FC Nantes: {home: plain yellow green | yellow | yellow, away: plain green yellow | green | green}
+  FC Sochaux-Montbéliard: {home: plain yellow navy | navy | yellow, away: plain navy yellow | navy | navy}
+  Grenoble Foot 38: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Laval MFC: {home: plain orange black | black | orange, away: plain white orange | white | white}
+  Montpellier: {home: plain navy orange | orange | navy, away: plain white navy | white | white}
+  Pau FC: {home: pinstripes yellow blue | blue | yellow, away: plain navy yellow | navy | navy}
+  Red Star FC: {home: stripes forest white | forest | forest, away: plain claret white | black | black}
+  Rodez AF: {home: plain red yellow | red | red, away: plain amber red | amber | amber}
+  Stade de Reims: {home: sleeves red white | white | red, away: plain white red | white | white}
+  US Boulogne: {home: plain red black | black | red, away: plain black red | black | black}
+  USL Dunkerque: {home: plain royal white | white | royal, away: plain crimson white | crimson | crimson}
+  # POR1
+  Académico de Viseu FC: {home: plain black white | black | black, away: plain white black | white | white}
+  Arouca: {home: plain yellow blue | blue | yellow, away: plain navy yellow | navy | navy}
+  Casa Pia AC: {home: plain black white | black | black, away: plain white black | white | white}
+  Estoril Praia: {home: plain yellow blue | blue | blue, away: plain white blue | white | white}
+  Estrela Amadora: {home: stripes forest claret | white | white, away: plain white claret | white | white}
+  FC Alverca: {home: plain blue red | blue | blue, away: plain white blue | white | white}
+  FC Famalicão: {home: plain white blue | white | white, away: plain navy white | navy | navy}
+  FC Porto: {home: stripes blue white | blue | white, away: plain maroon white | maroon | maroon}
+  Gil Vicente: {home: plain red blue | red | red, away: plain blue red | blue | blue}
+  Marítimo da Madeira: {home: stripes green red | white | red, away: plain navy white | navy | navy}
+  Moreirense FC: {home: stripes green white | white | white, away: plain blue black | black | black}
+  Nacional: {home: stripes black white | black | black, away: plain yellow black | yellow | yellow}
+  Rio Ave FC: {home: stripes green white | green | green, away: plain navy sky | navy | navy}
+  SC Braga: {home: sleeves red white | white | red, away: plain white red | red | white}
+  SL Benfica: {home: plain red white | white | red, away: plain white red | white | white}
+  Santa Clara: {home: plain red white | white | red, away: plain white navy | navy | yellow}
+  Sporting CP: {home: hoops green white | black | green, away: plain gold black | gold | gold}
+  Vitória SC: {home: plain white black | white | white, away: plain black white | black | black}
+  # NED1
+  ADO Den Haag: {home: pinstripes yellow forest | yellow | yellow, away: plain black yellow | black | black}
+  AZ: {home: plain red white | white | white, away: sleeves blue white | blue | blue}
+  Ajax: {home: sleeves red white | white | white, away: plain black red | black | black}
+  Excelsior: {home: plain black red | red | red, away: plain crimson cream | cream | cream}
+  FC Groningen: {home: stripes white green | white | white, away: plain black green | black | black}
+  FC Twente: {home: plain red white | red | red, away: plain black red | black | black}
+  FC Utrecht: {home: sash red white | red | red, away: plain azure white | azure | azure}
+  Feyenoord: {home: halves red white | black | black, away: plain sky black | sky | sky}
+  Fortuna Sittard: {home: plain yellow green | green | yellow, away: plain green yellow | green | green}
+  Go Ahead Eagles: {home: sleeves yellow red | white | red, away: plain white navy | navy | white}
+  N.E.C. Nijmegen: {home: band red green | black | black, away: plain black green | white | white}
+  PEC Zwolle: {home: hoops blue white | white | white, away: plain forest white | white | forest}
+  PSV: {home: stripes red white | white | white, away: plain navy white | navy | navy}
+  SC Cambuur: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  SC Telstar: {home: plain white navy | white | white, away: plain navy white | navy | navy}
+  Sparta Rotterdam: {home: stripes red white | black | white, away: plain sky navy | sky | sky}
+  Willem II: {home: stripes red navy | white | white, away: plain white navy | white | white}
+  sc Heerenveen: {home: stripes blue white | white | black, away: plain claret cream | cream | cream}
+  # BEL1
+  Cercle Brugge: {home: plain green black | black | black, away: plain white green | white | white}
+  Club Brugge: {home: stripes blue black | black | black, away: plain white blue | white | white}
+  KAA Gent: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  KRC Genk: {home: plain blue white | white | blue, away: plain white blue | blue | white}
+  KV Kortrijk: {home: plain red white | red | red, away: plain white red | red | white}
+  KV Mechelen: {home: stripes yellow red | black | red, away: plain white red | white | white}
+  KVC Westerlo: {home: plain yellow blue | blue | yellow, away: plain navy yellow | navy | navy}
+  Lommel SK: {home: plain green white | white | green, away: plain white green | green | white}
+  OH Leuven: {home: plain white green | white | white, away: plain navy white | navy | navy}
+  R. Union St.-G.: {home: plain yellow navy | navy | navy, away: plain sky azure | azure | azure}
+  RAAL La Louvière: {home: plain green white | green | green, away: plain navy white | navy | navy}
+  RSC Anderlecht: {home: plain purple white | purple | purple, away: plain white purple | purple | purple}
+  Royal Antwerp FC: {home: plain red white | white | red, away: plain white red | red | white}
+  STVV: {home: plain yellow blue | blue | yellow, away: plain black yellow | black | black}
+  Sp. Charleroi: {home: stripes black white | white | white, away: plain yellow black | black | yellow}
+  Standard Liège: {home: plain red white | red | red, away: plain black red | black | black}
+  Waasland-Beveren: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Zulte Waregem: {home: band red white | red | red, away: sleeves white forest | white | white}
+  # SCO1
+  Aberdeen: {home: plain red white | red | red, away: plain navy white | navy | navy}
+  Celtic: {home: hoops green white | white | white, away: plain yellow green | green | yellow}
+  Dundee FC: {home: plain navy white | white | navy, away: plain sky navy | white | sky}
+  Dundee United: {home: plain orange black | black | orange, away: plain silver black | silver | silver}
+  Falkirk: {home: plain navy white | white | red, away: plain white navy | navy | white}
+  Hearts: {home: plain maroon white | white | maroon, away: plain white maroon | maroon | white}
+  Hibernian: {home: sleeves forest white | white | forest, away: plain white forest | forest | white}
+  Kilmarnock: {home: stripes blue white | blue | blue, away: plain yellow blue | blue | yellow}
+  Motherwell: {home: band amber claret | claret | amber, away: plain claret amber | claret | claret}
+  Rangers: {home: plain royal white | white | black, away: plain white royal | white | white}
+  St. Johnstone: {home: plain royal white | white | royal, away: plain red white | red | red}
+  St. Mirren: {home: stripes black white | black | black, away: plain red black | black | red}
+  # TUR1
+  Alanyaspor: {home: stripes orange green | green | orange, away: plain white orange | white | white}
+  Amed Sportif Faaliyetler: {home: pinstripes green red | green | green, away: plain black green | black | black}
+  Başakşehir: {home: plain orange navy | orange | orange, away: plain navy orange | navy | navy}
+  Beşiktaş: {home: plain white black | black | white, away: plain black white | black | black}
+  Erzurumspor Futbol Kulübü: {home: stripes blue white | white | blue, away: plain black blue | black | black}
+  Eyüpspor: {home: stripes purple yellow | purple | purple, away: plain white purple | white | white}
+  Fenerbahçe: {home: stripes yellow navy | white | navy, away: plain white navy | white | white}
+  Galatasaray: {home: halves red amber | red | red, away: plain black amber | black | black}
+  Gaziantep: {home: stripes red black | black | black, away: plain white red | white | white}
+  Gençlerbirliği: {home: stripes red black | black | black, away: plain white red | white | white}
+  Göztepe: {home: stripes red yellow | red | red, away: plain white red | white | white}
+  Kasımpaşa: {home: stripes navy white | white | white, away: plain blue navy | navy | navy}
+  Kocaelispor: {home: stripes green black | green | green, away: plain white green | white | white}
+  Konyaspor: {home: plain green white | green | green, away: plain white green | green | white}
+  Samsunspor: {home: stripes red white | red | red, away: plain blue navy | blue | blue}
+  Trabzonspor: {home: stripes claret azure | claret | claret, away: plain white claret | white | white}
+  Çaykur Rizespor: {home: stripes blue green | green | blue, away: plain white green | green | blue}
+  Çorum Futbol Kulübü: {home: stripes red black | black | black, away: plain white red | white | white}
+  # USA1
+  Atlanta United: {home: stripes red black | black | black, away: plain white teal | white | white}
+  Austin FC: {home: stripes emerald black | black | emerald, away: plain white black | white | white}
+  CF Montréal: {home: stripes blue black | black | blue, away: plain white blue | white | white}
+  Charlotte FC: {home: plain azure white | azure | azure, away: plain black azure | black | black}
+  Chicago Fire FC: {home: band red white | red | red, away: plain white red | white | white}
+  Colorado Rapids: {home: plain claret sky | claret | claret, away: plain white claret | white | white}
+  Columbus Crew: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  D.C. United: {home: plain black red | black | black, away: plain white black | white | white}
+  FC Cincinnati: {home: plain blue orange | blue | blue, away: plain white orange | white | white}
+  FC Dallas: {home: hoops crimson navy | crimson | crimson, away: plain white red | white | white}
+  Houston Dynamo: {home: plain orange black | orange | orange, away: plain black orange | black | black}
+  Inter Miami CF: {home: plain pink black | pink | pink, away: plain black pink | black | black}
+  LA Galaxy: {home: sash white navy | white | white, away: plain navy gold | navy | navy}
+  LAFC: {home: plain black gold | black | black, away: plain white gold | white | white}
+  Minnesota United: {home: plain charcoal sky | charcoal | charcoal, away: plain sky charcoal | sky | sky}
+  Nashville SC: {home: plain yellow navy | yellow | yellow, away: plain navy yellow | navy | navy}
+  New England: {home: plain navy red | navy | navy, away: plain white navy | white | white}
+  New York City FC: {home: plain sky navy | sky | sky, away: plain navy orange | navy | orange}
+  Orlando City: {home: plain purple white | purple | purple, away: plain yellow purple | purple | yellow}
+  Philadelphia: {home: plain navy gold | navy | navy, away: plain sky cream | cream | sky}
+  Portland Timbers: {home: plain forest gold | forest | forest, away: plain cream forest | white | cream}
+  Real Salt Lake: {home: sleeves red navy | navy | red, away: plain white crimson | crimson | white}
+  Red Bulls: {home: plain white red | red | white, away: plain navy red | navy | navy}
+  SJ Earthquakes: {home: plain blue black | black | blue, away: plain white blue | white | white}
+  San Diego FC: {home: plain navy azure | navy | navy, away: plain white blue | blue | white}
+  Sounders FC: {home: plain green blue | green | green, away: plain navy aqua | aqua | aqua}
+  Sporting KC: {home: plain sky navy | sky | sky, away: plain navy sky | navy | navy}
+  St. Louis CITY SC: {home: plain red navy | red | red, away: plain gold navy | gold | gold}
+  Toronto FC: {home: plain red white | red | red, away: plain white red | white | white}
+  Whitecaps FC: {home: band white navy | navy | white, away: plain navy white | navy | navy}
+  # --- The other leagues: only the clubs whose colours I know ---
+  # GER3
+  Aleman. Aachen: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Düsseldorf: {home: plain red white | white | red, away: plain white red | red | white}
+  FC Hansa Rostock: {home: plain blue white | white | blue, away: plain white blue | blue | white}
+  FC Ingolstadt 04: {home: stripes red black | black | black, away: plain white red | white | white}
+  FC Würzburger Kickers: {home: plain red white | red | red, away: plain white red | red | white}
+  MSV Duisburg: {home: hoops blue white | blue | white, away: plain black blue | black | black}
+  Rot-Weiss Essen: {home: plain red white | white | red, away: plain white red | red | white}
+  SC Fortuna Köln: {home: plain red white | white | red, away: plain white red | red | white}
+  SV Meppen: {home: plain blue white | white | blue, away: plain white blue | blue | white}
+  SV Waldhof: {home: stripes blue black | black | blue, away: plain white blue | white | white}
+  Saarbrücken: {home: stripes blue black | black | blue, away: plain white blue | white | white}
+  TSG Hoffenheim II: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  VfB Stuttgart II: {home: band white red | white | white, away: plain red white | red | red}
+  Wehen Wiesbaden: {home: plain red black | black | red, away: plain white red | white | white}
+  # ARG1
+  Aldosivi: {home: stripes green yellow | green | green, away: plain white green | white | white}
+  Argentinos Jrs.: {home: plain red white | red | red, away: plain white red | white | white}
+  Atlético Tucumán: {home: stripes sky white | white | sky, away: plain navy sky | navy | navy}
+  Banfield: {home: stripes green white | white | green, away: plain black green | black | black}
+  Barracas Central: {home: stripes red white | red | red, away: plain black red | black | black}
+  Belgrano: {home: plain sky white | sky | sky, away: plain navy sky | navy | navy}
+  Boca Juniors: {home: band royal yellow | royal | royal, away: plain yellow royal | yellow | yellow}
+  Defensa: {home: plain yellow green | green | yellow, away: plain green yellow | green | green}
+  Estudiantes: {home: stripes red white | black | black, away: plain black red | black | black}
+  Gimnasia: {home: band white navy | white | white, away: plain navy white | navy | navy}
+  Huracán: {home: plain white red | white | white, away: plain red white | red | red}
+  Ind. Rivadavia: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Independiente: {home: plain red white | red | red, away: plain white red | white | white}
+  Instituto: {home: stripes red white | white | red, away: plain black red | black | black}
+  Lanús: {home: plain claret white | claret | claret, away: plain white claret | white | white}
+  "Newell's": {home: halves red black | black | black, away: plain white red | white | white}
+  Platense: {home: band white brown | brown | white, away: plain brown white | brown | brown}
+  Racing Club: {home: stripes sky white | navy | navy, away: plain navy sky | navy | navy}
+  River Plate: {home: sash white red | black | white, away: stripes red black | black | black}
+  Rosario Central: {home: stripes royal yellow | royal | royal, away: plain white royal | white | white}
+  San Lorenzo: {home: stripes royal red | royal | royal, away: plain white royal | white | white}
+  Sarmiento: {home: plain green white | white | green, away: plain white green | white | white}
+  Talleres: {home: stripes navy white | navy | navy, away: plain red navy | navy | red}
+  Tigre: {home: band blue red | blue | blue, away: plain white blue | white | white}
+  Unión: {home: stripes red white | black | black, away: plain black red | black | black}
+  Vélez Sarsfield: {home: plain white blue | white | white, away: plain blue white | blue | blue}
+  # BRA1
+  Athletico Paranaense: {home: stripes red black | black | black, away: plain white red | white | white}
+  Atlético Mineiro: {home: stripes black white | black | white, away: plain grey black | grey | grey}
+  Bahia: {home: plain white blue | blue | red, away: stripes blue red | blue | blue}
+  Botafogo: {home: stripes black white | black | grey, away: plain grey black | grey | grey}
+  Chapecoense: {home: plain green white | green | green, away: plain white green | white | white}
+  Corinthians: {home: plain white black | black | white, away: plain black white | black | black}
+  Coritiba: {home: band white green | black | white, away: plain green white | green | green}
+  Cruzeiro: {home: plain royal white | white | white, away: plain white royal | royal | white}
+  Flamengo: {home: hoops red black | white | red, away: plain white red | white | white}
+  Fluminense: {home: stripes claret green | white | white, away: plain white claret | white | white}
+  Grêmio: {home: stripes azure black | black | white, away: plain white azure | white | white}
+  Internacional: {home: plain red white | white | white, away: plain white red | red | white}
+  Mirassol: {home: plain yellow green | green | yellow, away: plain green yellow | green | green}
+  Palmeiras: {home: plain forest white | white | forest, away: plain white forest | forest | white}
+  Red Bull Bragantino: {home: plain white red | red | white, away: plain navy red | navy | navy}
+  Remo: {home: plain navy white | navy | navy, away: plain white navy | white | white}
+  Santos: {home: plain white black | white | white, away: plain black white | black | black}
+  São Paulo: {home: band white red | white | white, away: stripes red black | black | black}
+  Vasco da Gama: {home: sash black white | black | black, away: sash white black | white | white}
+  Vitória: {home: hoops red black | black | red, away: plain white red | white | white}
+  # MEX1
+  Atlante FC: {home: stripes crimson blue | blue | blue, away: plain white blue | white | white}
+  Atlas FC: {home: stripes red black | black | red, away: plain white red | white | white}
+  Atlético de San Luis: {home: stripes red white | blue | red, away: plain navy red | navy | navy}
+  CF Cruz Azul: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Club América: {home: plain yellow navy | navy | yellow, away: plain navy yellow | navy | navy}
+  Club Guadalajara: {home: stripes red white | navy | navy, away: plain navy red | navy | navy}
+  Club León: {home: plain green white | green | green, away: plain white green | white | white}
+  Club Necaxa: {home: stripes red white | white | red, away: plain black red | black | black}
+  Club Pachuca: {home: stripes blue white | blue | blue, away: plain black blue | black | black}
+  Club Puebla: {home: sash white blue | white | white, away: plain blue white | blue | blue}
+  Club Tigres: {home: plain amber blue | blue | amber, away: plain blue amber | blue | blue}
+  Club Tijuana: {home: plain red black | black | red, away: plain white red | white | white}
+  FC Juárez: {home: plain green black | green | green, away: plain white green | white | white}
+  Monterrey: {home: stripes navy white | navy | navy, away: plain sky navy | sky | sky}
+  Pumas: {home: plain white navy | white | white, away: plain navy gold | navy | navy}
+  Querétaro FC: {home: stripes blue black | black | black, away: plain white blue | white | white}
+  Santos Laguna: {home: hoops green white | white | green, away: plain black green | black | black}
+  Toluca FC: {home: plain red white | red | red, away: plain white red | white | white}
+  # AUT1
+  FK Austria Wien: {home: plain violet white | violet | violet, away: plain white violet | white | white}
+  Grazer AK: {home: plain red white | white | red, away: plain white red | white | white}
+  LASK: {home: stripes black white | black | black, away: plain pink black | black | pink}
+  RB Salzburg: {home: plain white red | red | white, away: plain navy red | navy | navy}
+  SC Austria: {home: plain green white | white | green, away: plain white green | white | white}
+  SK Rapid: {home: plain green white | white | green, away: plain white green | green | white}
+  SK Sturm Graz: {home: plain black white | black | black, away: plain white black | white | white}
+  SV Oberbank Ried: {home: stripes green black | black | black, away: plain white green | white | white}
+  TSV Hartberg: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  WSG Tirol: {home: plain green white | green | green, away: plain white green | white | white}
+  Wolfsberger AC: {home: plain white black | black | white, away: plain black white | black | black}
+  # SUI1
+  BSC Young Boys: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  FC Basel 1893: {home: halves red royal | royal | royal, away: plain white red | white | white}
+  FC Lugano: {home: plain black white | black | black, away: plain white black | white | white}
+  FC Luzern: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  FC Sion: {home: plain white red | white | white, away: plain red white | red | red}
+  FC St. Gallen: {home: plain green white | white | green, away: plain white green | white | white}
+  FC Thun: {home: plain red white | red | red, away: plain white red | white | white}
+  FC Zürich: {home: plain white blue | white | white, away: plain blue white | blue | blue}
+  GC Zürich: {home: halves blue white | white | blue, away: plain black white | black | black}
+  Lausanne-Sport: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Servette FC: {home: plain claret white | claret | claret, away: plain white claret | white | white}
+  # GRE1
+  AEK Athens: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Aris: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Asteras Tripolis: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Atromitos: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  OFI: {home: plain white black | black | white, away: plain black white | black | black}
+  Olympiacos FC: {home: stripes red white | red | red, away: plain black red | black | black}
+  PAOK FC: {home: stripes black white | black | black, away: plain grey black | grey | grey}
+  Panathinaikos: {home: plain green white | green | green, away: plain white green | white | white}
+  Panetolikos: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  # CZE1
+  Baník Ostrava: {home: plain blue white | white | blue, away: plain white blue | blue | white}
+  Bohemians 1905: {home: plain green white | white | green, away: plain white green | green | white}
+  Sigma Olomouc: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Slavia Praha: {home: halves red white | white | white, away: plain black red | black | black}
+  Slovan Liberec: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Sparta Praha: {home: plain claret white | white | black, away: plain white claret | white | white}
+  Teplice: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Viktoria Plzeň: {home: stripes red blue | blue | blue, away: plain white blue | white | white}
+  # POL1
+  Cracovia: {home: stripes red white | white | red, away: plain black red | black | black}
+  GKS Katowice: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Górnik Zabrze: {home: plain white blue | blue | red, away: plain blue red | blue | blue}
+  Jagiellonia: {home: stripes yellow red | red | red, away: plain white red | white | white}
+  KS Wieczysta Kraków: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Korona Kielce: {home: plain yellow red | red | yellow, away: plain white red | white | white}
+  Lech Poznań: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Legia Warszawa: {home: plain white green | white | white, away: plain green white | green | green}
+  Motor Lublin: {home: plain yellow blue | blue | yellow, away: plain white blue | white | white}
+  Piast Gliwice: {home: plain blue red | blue | blue, away: plain white blue | white | white}
+  Pogoń Szczecin: {home: stripes claret navy | navy | navy, away: plain white claret | white | white}
+  Radomiak Radom: {home: plain green white | green | green, away: plain white green | white | white}
+  Raków: {home: plain red blue | red | red, away: plain white blue | white | white}
+  Widzew Łódź: {home: plain red white | white | red, away: plain white red | white | white}
+  Wisła Kraków: {home: plain red white | white | red, away: plain white red | white | white}
+  Wisła Płock: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Zagłębie Lubin: {home: plain orange white | orange | orange, away: plain white orange | white | white}
+  Śląsk Wrocław: {home: plain green white | white | green, away: plain white green | white | white}
+  # DEN1
+  AC Horsens: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  AGF: {home: plain white blue | blue | white, away: plain blue white | blue | blue}
+  Brøndby IF: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  F.C. København: {home: plain white blue | white | white, away: plain navy white | navy | navy}
+  FC Midtjylland: {home: plain black red | black | black, away: plain white red | white | white}
+  FC Nordsjælland: {home: plain red yellow | red | red, away: plain white red | white | white}
+  Lyngby BK: {home: plain royal white | white | royal, away: plain white royal | white | white}
+  Odense BK: {home: stripes blue white | blue | white, away: plain black blue | black | black}
+  Randers FC: {home: plain azure white | white | azure, away: plain white azure | white | white}
+  Silkeborg IF: {home: plain red white | white | red, away: plain white red | white | white}
+  Sønderjyske: {home: plain sky white | white | sky, away: plain navy sky | navy | navy}
+  Viborg FF: {home: plain green white | white | green, away: plain white green | white | white}
+  # NOR1
+  Aalesunds FK: {home: plain orange blue | blue | orange, away: plain white orange | white | white}
+  FK Bodø/Glimt: {home: plain yellow black | yellow | yellow, away: plain white black | white | white}
+  Fredrikstad FK: {home: plain white red | red | white, away: plain red white | red | red}
+  HamKam Fotball: {home: plain green white | white | green, away: plain white green | white | white}
+  IK Start: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Lillestrøm SK: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Molde FK: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Rosenborg BK: {home: plain white black | black | white, away: plain black white | black | black}
+  SK Brann: {home: plain red white | red | red, away: plain white red | white | white}
+  Sarpsborg 08: {home: stripes blue white | blue | blue, away: plain black blue | black | black}
+  Tromsø IL: {home: plain red white | red | red, away: plain white red | white | white}
+  Viking FK: {home: plain navy white | white | navy, away: plain white navy | white | white}
+  Vålerenga Fotball: {home: plain blue red | blue | blue, away: plain white blue | white | white}
+  # SWE1
+  AIK: {home: plain black yellow | white | black, away: plain white black | white | white}
+  BK Häcken: {home: stripes yellow black | black | black, away: plain white black | white | white}
+  Brommapojkarna: {home: stripes red black | black | black, away: plain white red | white | white}
+  Degerfors IF: {home: plain red white | white | red, away: plain white red | white | white}
+  Djurgårdens IF: {home: stripes sky navy | navy | navy, away: plain red navy | red | red}
+  GAIS: {home: stripes green black | black | black, away: plain white green | white | white}
+  Halmstads BK: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Hammarby IF: {home: stripes green white | white | white, away: plain black green | black | black}
+  IF Elfsborg: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  IFK Göteborg: {home: stripes blue white | blue | blue, away: plain red white | red | red}
+  IK Sirius: {home: stripes blue black | black | black, away: plain white blue | white | white}
+  Kalmar FF: {home: plain red white | red | red, away: plain white red | white | white}
+  Malmö FF: {home: plain sky white | white | sky, away: plain navy sky | navy | navy}
+  Mjällby AIF: {home: stripes yellow black | black | yellow, away: plain white black | white | white}
+  Västerås SK: {home: plain green white | white | green, away: plain white green | white | white}
+  Örgryte IS: {home: plain red blue | blue | red, away: plain white blue | white | white}
+  # CRO1
+  Dinamo Zagreb: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Hajduk Split: {home: plain white blue | blue | blue, away: stripes red blue | blue | blue}
+  Istra 1961: {home: plain green yellow | green | green, away: plain yellow green | yellow | yellow}
+  Osijek: {home: plain white blue | blue | white, away: plain blue white | blue | blue}
+  Rijeka: {home: plain white blue | white | white, away: plain blue white | blue | blue}
+  Slaven Belupo: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  # SRB1
+  Novi Pazar: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  OFK Beograd: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Partizan: {home: stripes black white | black | black, away: plain grey black | grey | grey}
+  Red Star Belgrade: {home: stripes red white | red | red, away: plain blue white | blue | blue}
+  Vojvodina: {home: halves red white | white | red, away: plain blue white | blue | blue}
+  # UKR1
+  Chornomorets Odesa: {home: stripes blue black | black | black, away: plain white blue | white | white}
+  Dynamo Kyiv: {home: plain white blue | white | white, away: plain blue white | blue | blue}
+  Karpaty Lviv: {home: plain green white | green | green, away: plain white green | white | white}
+  Kryvbas Kryvyi Rih: {home: plain red white | red | red, away: plain white red | white | white}
+  Shakhtar Donetsk: {home: stripes orange black | black | orange, away: plain white orange | white | white}
+  Veres Rivne: {home: stripes red black | black | black, away: plain white red | white | white}
+  Zorya Luhansk: {home: plain black white | black | black, away: plain white black | white | white}
+  # ROU1
+  CFR 1907 Cluj: {home: plain claret white | claret | claret, away: plain white claret | white | white}
+  FC Argeș: {home: plain violet white | violet | violet, away: plain white violet | white | white}
+  FC Corvinul 1921 Hunedoara: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  FC Dinamo 1948: {home: plain red white | red | red, away: plain white red | white | white}
+  FC Petrolul: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  FC Rapid 1923: {home: plain claret white | claret | claret, away: plain white claret | white | white}
+  FC Univ. Cluj: {home: plain white black | black | white, away: plain black white | black | black}
+  FCSB: {home: plain red blue | blue | red, away: plain blue red | blue | blue}
+  Farul Constanța: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Sepsi OSK: {home: plain red white | red | red, away: plain white red | white | white}
+  UTA Arad: {home: plain red white | red | red, away: plain white red | white | white}
+  Univ. Craiova: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  # HUN1
+  Debrecen: {home: plain red white | white | red, away: plain white red | white | white}
+  Ferencvárosi TC: {home: stripes green white | white | green, away: plain black green | black | black}
+  Győr: {home: plain green white | white | green, away: plain white green | white | white}
+  Kispest-Honvéd: {home: stripes red black | black | black, away: plain white red | white | white}
+  Kisvárda: {home: plain red white | red | red, away: plain white red | white | white}
+  MTK: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Nyíregyháza: {home: stripes red blue | blue | blue, away: plain white red | white | white}
+  Paks: {home: plain green white | green | green, away: plain white green | white | white}
+  Puskás Akadémia: {home: plain blue yellow | blue | blue, away: plain yellow blue | yellow | yellow}
+  Vasas: {home: stripes red blue | blue | blue, away: plain white red | white | white}
+  Zalaegerszeg: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Újpest: {home: plain violet white | violet | violet, away: plain white violet | white | white}
+  # BUL1
+  Botev Plovdiv: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  CSKA 1948: {home: plain red white | red | red, away: plain white red | white | white}
+  CSKA Sofia: {home: plain red white | red | red, away: plain white red | white | white}
+  Cherno More: {home: plain green white | green | green, away: plain white green | white | white}
+  Levski: {home: plain blue white | blue | blue, away: plain yellow blue | blue | yellow}
+  Lokomotiv Plovdiv: {home: stripes black white | black | black, away: plain red black | black | red}
+  Lokomotiv Sofia: {home: stripes red black | black | black, away: plain white red | white | white}
+  PFC Ludogorets: {home: plain green white | green | green, away: plain white green | white | white}
+  Slavia: {home: plain white black | black | white, away: plain black white | black | black}
+  # SVK1
+  DAC Dunajská Streda: {home: stripes yellow blue | blue | yellow, away: plain white blue | white | white}
+  Slovan Bratislava: {home: plain sky white | sky | sky, away: plain white sky | white | white}
+  Spartak Trnava: {home: stripes red black | black | black, away: plain white red | white | white}
+  Trenčín: {home: plain red white | red | red, away: plain white red | white | white}
+  Žilina: {home: plain yellow green | green | yellow, away: plain green yellow | green | green}
+  # SVN1
+  Celje: {home: plain blue yellow | blue | blue, away: plain yellow blue | yellow | yellow}
+  Koper: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Maribor: {home: plain violet yellow | violet | violet, away: plain white violet | white | white}
+  Mura: {home: plain black white | black | black, away: plain white black | white | white}
+  Olimpija Ljubljana: {home: plain green white | green | green, away: plain white green | white | white}
+  # BIH1
+  Borac Banja Luka: {home: plain red blue | blue | red, away: plain white blue | white | white}
+  Sarajevo: {home: plain claret white | claret | claret, away: plain white claret | white | white}
+  Velež Mostar: {home: plain red white | red | red, away: plain white red | white | white}
+  Zrinjski Mostar: {home: plain white red | white | white, away: plain red white | red | red}
+  Čelik Zenica: {home: stripes red black | black | black, away: plain white red | white | white}
+  Široki Brijeg: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Željezničar: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  # CYP1
+  AEK Larnaca: {home: plain yellow green | green | yellow, away: plain green yellow | green | green}
+  AEL Limassol: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  APOEL FC: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Anorthosis Famagusta: {home: plain blue white | white | blue, away: plain white blue | blue | white}
+  Apollon Limassol: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Aris Limassol: {home: plain green white | white | green, away: plain white green | white | white}
+  Nea Salamina: {home: plain red white | white | red, away: plain white red | white | white}
+  Olympiakos Nicosia: {home: stripes green black | black | black, away: plain white green | white | white}
+  Omonia 29M: {home: plain green white | white | green, away: plain white green | green | white}
+  Omonia FC: {home: plain green white | white | green, away: plain white green | green | white}
+  Pafos: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  # ISR1
+  Beitar Jerusalem: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Bnei Sakhnin: {home: plain red white | red | red, away: plain white red | white | white}
+  "Hapoel Be'er Sheva": {home: plain red white | red | red, away: plain white red | white | white}
+  Hapoel Haifa: {home: plain red black | red | red, away: plain white red | white | white}
+  Hapoel Jerusalem: {home: plain red black | black | red, away: plain white red | white | white}
+  Hapoel Tel Aviv: {home: plain red white | red | red, away: plain white red | white | white}
+  Maccabi Haifa: {home: plain green white | green | green, away: plain white green | white | white}
+  Maccabi Netanya: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Maccabi Petah Tikva: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Maccabi Tel Aviv: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  # KSA1
+  Al Ahli: {home: plain green white | white | green, away: plain white green | white | white}
+  Al Ettifaq: {home: plain green red | green | green, away: plain white green | white | white}
+  Al Faisaly: {home: plain claret white | claret | claret, away: plain white claret | white | white}
+  Al Fayha: {home: plain orange blue | blue | orange, away: plain white orange | white | white}
+  Al Hilal: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Al Ittihad: {home: stripes yellow black | black | yellow, away: plain white black | white | white}
+  Al Nassr: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Al Qadsiah: {home: plain red yellow | red | red, away: plain white red | white | white}
+  Al Riyadh: {home: plain red black | black | red, away: plain white red | white | white}
+  Al Shabab: {home: plain white black | black | white, away: plain black white | black | black}
+  Al Taawoun: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  # IRL1
+  Bohemians: {home: stripes red black | black | black, away: plain white red | white | white}
+  Derry City: {home: stripes red white | black | red, away: plain black red | black | black}
+  Drogheda United: {home: plain claret sky | claret | claret, away: plain sky claret | sky | sky}
+  Dundalk: {home: plain white black | black | white, away: plain black white | black | black}
+  Galway United: {home: plain maroon white | maroon | maroon, away: plain white maroon | white | white}
+  Shamrock Rovers: {home: hoops green white | white | white, away: plain black green | black | black}
+  Shelbourne: {home: plain red white | white | red, away: plain white red | white | white}
+  Sligo Rovers: {home: plain red white | white | red, away: plain white red | white | white}
+  St. Pats: {home: sleeves red white | white | red, away: plain white red | white | white}
+  Waterford: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  # NIR1
+  Ballymena United: {home: plain sky white | white | sky, away: plain white sky | white | white}
+  Bangor: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Carrick Rangers: {home: plain amber black | black | amber, away: plain white black | white | white}
+  Cliftonville: {home: plain red white | white | red, away: plain white red | white | white}
+  Coleraine: {home: stripes blue white | blue | blue, away: plain red white | red | red}
+  Crusaders: {home: stripes red black | black | red, away: plain white red | white | white}
+  Dungannon Swifts: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Glentoran: {home: plain green red | black | green, away: plain white green | white | white}
+  Larne: {home: plain red white | red | red, away: plain white red | white | white}
+  Linfield: {home: plain blue white | white | red, away: plain white blue | white | white}
+  Portadown: {home: plain red black | red | red, away: plain white red | white | white}
+  # WAL1
+  Barry Town United: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Caernarfon Town: {home: plain yellow green | green | yellow, away: plain green yellow | green | green}
+  Haverfordwest County: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  The New Saints: {home: plain green white | green | green, away: plain white green | white | white}
+  # ISL1
+  Breiðablik: {home: plain green white | green | green, away: plain white green | white | white}
+  FH: {home: plain white black | black | white, away: plain black white | black | black}
+  Fram: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  KA: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  KR: {home: stripes black white | black | black, away: plain orange black | black | orange}
+  Keflavík: {home: plain navy white | navy | navy, away: plain white navy | white | white}
+  Stjarnan: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Valur: {home: plain red white | white | red, away: plain white red | white | white}
+  Víkingur Reykjavík: {home: stripes red black | black | black, away: plain white red | white | white}
+  ÍA: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Þór Akureyri: {home: plain white red | red | white, away: plain red white | red | red}
+  # FIN1
+  HJK Helsinki: {home: stripes blue white | blue | blue, away: plain black blue | black | black}
+  IFK Mariehamn: {home: plain green white | green | green, away: plain white green | white | white}
+  Ilves: {home: stripes green yellow | green | green, away: plain white green | white | white}
+  Inter Turku: {home: stripes blue black | black | black, away: plain white blue | white | white}
+  KuPS: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  # KAZ1
+  Aktobe: {home: plain red white | red | red, away: plain white red | white | white}
+  Astana: {home: plain sky yellow | sky | sky, away: plain yellow sky | yellow | yellow}
+  Kairat: {home: stripes yellow black | black | black, away: plain white black | white | white}
+  Ordabasy: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  # BLR1
+  BATE Borisov: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Dinamo Minsk: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Dynamo Brest: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Gomel: {home: plain green white | green | green, away: plain white green | white | white}
+  Neman Grodno: {home: plain yellow green | green | yellow, away: plain green yellow | green | green}
+  # ALB1
+  Dinamo City: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  Elbasani: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Partizani: {home: plain red white | red | red, away: plain white red | white | white}
+  Tirana: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Vllaznia: {home: stripes red blue | blue | blue, away: plain white blue | white | white}
+  # FRO1
+  B36 Tórshavn: {home: plain white black | black | white, away: plain black white | black | black}
+  HB Tórshavn: {home: stripes red black | black | black, away: plain white red | white | white}
+  KÍ Klaksvík: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  NSÍ Runavík: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  # GEO1
+  Dinamo Tbilisi: {home: plain blue white | white | blue, away: plain white blue | white | white}
+  Torpedo Kutaisi: {home: plain black white | black | black, away: plain white black | white | white}
+  # AZE1
+  Qarabağ FK: {home: plain white black | white | white, away: plain black white | black | black}
+  # MDA1
+  Sheriff Tiraspol: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  Zimbru Chișinău: {home: plain yellow green | green | yellow, away: plain green yellow | green | green}
+  # MLT1
+  Birkirkara: {home: stripes yellow red | red | red, away: plain white red | white | white}
+  Floriana: {home: plain green white | white | green, away: plain white green | white | white}
+  Ħamrun Spartans: {home: stripes red black | black | black, away: plain white red | white | white}
+  # MKD1
+  Shkëndija: {home: plain red black | black | red, away: plain white red | white | white}
+  Vardar: {home: stripes red black | black | black, away: plain white red | white | white}
+  # MNE1
+  Budućnost Podgorica: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  # KOS1
+  Prishtina: {home: plain blue white | blue | blue, away: plain white blue | white | white}
+  # LTU1
+  Žalgiris: {home: plain green white | white | green, away: plain white green | white | white}
+  # LUX1
+  F91 Dudelange: {home: plain yellow red | red | yellow, away: plain red yellow | red | red}
+  Progrès Niederkorn: {home: plain yellow black | black | yellow, away: plain black yellow | black | black}
+  # EST1
+  Flora: {home: plain green white | white | green, away: plain white green | white | white}
+  # GIB1
+  Lincoln Red Imps: {home: plain red black | black | red, away: plain white red | white | white}
+  # SMR1
+  La Fiorita: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}
+  Tre Fiori: {home: plain yellow blue | blue | yellow, away: plain blue yellow | blue | blue}

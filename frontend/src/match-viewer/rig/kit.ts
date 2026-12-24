@@ -113,8 +113,8 @@ export function paintFor(kit: Kit, keeper: boolean, look: Look): Paint {
   // sleeves: the pattern's colour on a shirt with other sleeves, and half and half on halves
   const sleeves = !keeper && kit.pattern === 'sleeves'
   const halves = !keeper && kit.pattern === 'halves'
-  lay(p, M.sleeveL, tones(sleeves ? second : shirt, cloth))
-  lay(p, M.sleeveR, tones(sleeves || halves ? second : shirt, cloth))
+  lay(p, M.sleeveL, tones(sleeves || halves ? second : shirt, cloth))
+  lay(p, M.sleeveR, tones(sleeves ? second : shirt, cloth))
   const trim = distance(second, shirt) > 0.12 ? second : number
   lay(p, M.trim, tones(sleeves ? shirt : trim, cloth))
   lay(p, M.number, tones(number, 0.1))

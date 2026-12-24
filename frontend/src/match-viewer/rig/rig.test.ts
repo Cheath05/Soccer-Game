@@ -144,6 +144,24 @@ describe('the players’ bodies', () => {
     expect(sk.at[J.head * 3]).toBeGreaterThan(0.05)
   })
 
+  it('a shirt in halves has its first colour on the left, seen from in front', () => {
+    const halves: Kit = { ...KIT, pattern: 'halves', shirt: '#1f56c4', second: '#f4f4f0', shorts: '#808080', number: '#808080' }
+    // facing us, then away from us
+    for (const [yaw, blue] of [[Math.PI / 2, 'left'], [-Math.PI / 2, 'right']] as const) {
+      raster.begin(32, S / 2, 78)
+      drawMan(raster, sk.solve(stand()), look, suitFor(halves, false, null), { yaw, pitch: 0.4 })
+      raster.end(paintFor(halves, false, look))
+      const seen = { left: 0, right: 0 }
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const at = (y * S + x) * 4
+        const [r, g, b, a] = raster.rgba.slice(at, at + 4)
+        if (a && b > 110 && b > r * 1.6 && b > g * 1.3) seen[x < S / 2 ? 'left' : 'right']++
+      }
+      expect(seen[blue], blue).toBeGreaterThan(40)
+      expect(seen[blue === 'left' ? 'right' : 'left'], blue).toBeLessThan(seen[blue] / 4)
+    }
+  })
+
   it('a man standing still is never quite still', () => {
     const at = (beat: number) => pose.standing(pose.newPose(), motion({ beat }), 3).join()
     expect(new Set([0, 0.4, 0.8, 1.2, 1.6].map(at)).size).toBe(5)

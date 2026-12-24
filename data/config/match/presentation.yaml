@@ -16,11 +16,12 @@ pace:                         # how that time is shared out (match/live/pace.py)
   action_range: [2, 3]        # ...moved within these limits so that a half keeps its length
   quick: 18                   # settled play elsewhere...
   quick_range: [9, 26]        # ...and its limits. 9 is the average: a half with nothing to see
-  dead: 1.6                   # times quicker still while the ball is dead
-  setup: 14                   # but no quicker than this while a set piece in range is set up
+  dead: 1.6                   # times quicker still while the ball is dead...
+  fastest: 30                 # ...but never quicker than this
+  setup: 14                   # and no quicker than this while a set piece in range is set up
   set_pieces: [corner, penalty, dangerous_free_kick]
-  ahead: 8                    # match seconds the engine keeps ahead, to slow down before something
-                              # happens rather than after it
+  ahead: 12                   # match seconds the engine keeps ahead, to slow down before something
+                              # happens rather than after it (from full pace that takes 6 of them)
   ease_in: 0.9                # real seconds to slow down from quick to action
   ease_out: 1.0               # ...and to speed up again
   run_in: 2                   # match seconds of an attack shown before it gets dangerous
@@ -44,6 +45,8 @@ pace:                         # how that time is shared out (match/live/pace.py)
                               # pieces slow it down)
   thrift: 2.5                 # how strongly the price follows the budget
   keep: 0.6                   # share of the price that keeps a slow stretch going
+  build_up: 6                 # match seconds of ``action`` before a shot, to see how it came about
+                              # (from the last restart at the most)
   around: [1.0, 2.5]          # match seconds of ``close`` before and after a shot, a save or a goal
                               # (after a goal it goes straight on: the picture has been held on it)
   taking: [2, 4]              # match seconds of ``action`` before and after a set piece is taken

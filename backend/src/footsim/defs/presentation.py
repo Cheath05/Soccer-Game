@@ -16,7 +16,8 @@ class PlaybackPaceDef(DefModel):
     action_range: Range  # ...moved within these limits so that the half keeps its length
     quick: float = Field(gt=0)  # settled play elsewhere...
     quick_range: Range  # ...and its limits
-    dead: float = Field(ge=1)  # times that while the ball is dead
+    dead: float = Field(ge=1)  # times that while the ball is dead...
+    fastest: float = Field(gt=0)  # ...but no quicker than this
     setup: float = Field(gt=0)  # but no quicker than this before a set piece in range
     set_pieces: list[str]  # restart variants worth slowing down for
 
@@ -42,7 +43,8 @@ class PlaybackPaceDef(DefModel):
     thrift: float = Field(ge=0)  # how strongly the price follows the budget
     keep: float = Field(gt=0, le=1)  # share of the price that keeps a stretch going
 
-    around: Range  # match seconds of ``close`` before and after a shot
+    build_up: float = Field(ge=0)  # match seconds of ``action`` before a shot
+    around: Range  # match seconds of ``close`` before and after one
     taking: Range  # match seconds of ``action`` before and after a set piece is taken
     decision: Range  # ...around a penalty being given or a sending-off
     kickoff: float = Field(ge=0)  # ...at the start of a half
@@ -59,6 +61,8 @@ class PlaybackPaceDef(DefModel):
                 raise ValueError(f"pace: {name} must be within {name}_range")
         if not self.close <= self.action_range[0] < self.action_range[1] < self.quick_range[0]:
             raise ValueError("pace: close, action and quick must go from slow to quick")
+        if self.fastest < self.quick_range[1]:
+            raise ValueError("pace: fastest can't be slower than quick")
         for name in ("danger", "wide", "breaks_from", "outnumbered", "patience"):
             low, high = getattr(self, name)
             if low >= high:

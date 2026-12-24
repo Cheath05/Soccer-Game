@@ -79,6 +79,31 @@ def test_it_has_slowed_down_before_an_attack_and_a_shot(rules: PresentationDef) 
     assert plan.pace.at(630.0) > rules.pace.quick_range[0] * 0.8  # and goes on afterwards
 
 
+def test_a_shot_out_of_nowhere_is_seen_coming(rules: PresentationDef) -> None:
+    """However fast the match was going by, there's time to see where the shot came from: the
+    pass before it, but not the wait for a throw-in."""
+    slow = rules.pace.action_range[1] + 0.1
+    for dead_until in (0.0, 500.0):
+        plan = PacePlanner(rules.pace, rules.real_seconds_per_half)
+        plan.start(0.0, 2700.0)
+        for n in range(1, 6001):
+            t = n / 10
+            if dead_until and t == dead_until + 0.1:
+                plan.happened("restart_taken", dead_until, {"kind": "throw_in"})
+            if t == 503.1:
+                plan.happened("shot", 503.0, {})
+            if plan.due():
+                plan.look(45.0, 5.0, 9, dead=dead_until - 30 < t <= dead_until)
+        pace = plan.pace
+        assert max(pace.rates) >= rules.pace.quick_range[0]
+        assert pace.at(503.0) == pytest.approx(rules.pace.close)
+        if dead_until:
+            assert pace.at(500.5) <= slow < pace.at(498.0)
+        else:
+            assert pace.at(498.5) <= slow
+            assert pace.seconds(498.0, 503.0) > 2.0
+
+
 def test_after_a_goal_it_gets_on_to_the_kick_off(rules: PresentationDef) -> None:
     """The picture stands still on a goal for a while, so nobody waits for it again."""
     paces = {}

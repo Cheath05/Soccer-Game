@@ -8,11 +8,11 @@ something to see, quickly between, and quicker still while the ball is dead.
 between points. The session and the viewer (match-viewer/pace.ts) both find the moment on screen
 by adding up the same lines, so they can't drift apart.
 
-``PacePlanner`` draws the lines. It is told what the engine plays a few seconds before the
-picture gets there, so the match has already slowed down when an attack arrives. What's worth
-slowing down for depends on what's left of the half's five minutes: in a busy half only the most
-dangerous attacks are, in a quiet one the lesser ones too, and the settled play between goes by a
-little quicker or slower to fit.
+``PacePlanner`` draws the lines. It is told what the engine plays some seconds before the picture
+gets there, so the match has already slowed down when an attack arrives, and even a shot out of
+nowhere is seen from the pass before it. What's worth slowing down for depends on what's left of
+the half's five minutes: in a busy half only the most dangerous attacks are, in a quiet one the
+lesser ones too, and the settled play between goes by a little quicker or slower to fit.
 
 The plan depends on the match alone, never on the clock on the wall, the viewer's speed or how
 often anyone asks, and nothing here touches the engine. Numbers: ``pace`` in presentation.yaml.
@@ -132,7 +132,7 @@ class PacePlanner:
         self.up = swing / rules.ease_out
         self.lead = round(rules.ahead / STEP)
         # No quicker than it could slow down from for a shot nobody saw coming.
-        self.most = rules.close + HASTE * self.down * rules.ahead
+        self.most = min(rules.fastest, rules.close + HASTE * self.down * rules.ahead)
         self.final = 0.0
 
     # --- what it's told -----------------------------------------------------------------------
@@ -153,6 +153,7 @@ class PacePlanner:
         self.dead = 0  # steps with the ball dead
         self.ticks = 0
         self.setting = False  # a set piece worth seeing is being set up
+        self.taken = t  # when the ball last came into play
         self.slow = False
         self.since = self.hot = 0  # the slow stretch's first step, and its last with any danger
         self.until = 0  # the first step after the last slow stretch
@@ -186,7 +187,7 @@ class PacePlanner:
         moment = min((rate for x, _, rate in self.moments if x < a + STEP - 1e-6), default=None)
         if (moment is not None or self.slow and danger >= price * r.keep
                 or danger >= price and self.rested >= r.shortest_quick):
-            self._begin(n)
+            self._begin(n, r.run_in)
         elif self.slow:
             lost = dead or reach < LENGTH / 2  # it's out, or back where it can't hurt
             if ((n - self.hot) * STEP >= r.linger[0 if lost else 1]
@@ -210,6 +211,8 @@ class PacePlanner:
         """An event of the engine's log at ``t``."""
         r = self.rules
         if kind in ("shot", "save", "goal"):
+            if kind == "shot":  # and how it came about
+                self._watch(max(t - r.build_up, self.taken), t, r.action, 0.0)
             self._watch(t - r.around[0], t + r.around[1], r.close)
             if kind == "goal":  # the picture has stood still on it: on to the kick-off
                 self.moments = [(a, min(b, t + STEP), rate) for a, b, rate in self.moments]
@@ -218,9 +221,11 @@ class PacePlanner:
             self._watch(t - r.decision[0], t + r.decision[1], r.action)
         elif kind == "restart":
             self.setting = data.get("variant") in r.set_pieces
-        elif kind == "restart_taken" and self.setting:
-            self._watch(t - r.taking[0], t + r.taking[1], r.action)
-            self.setting = False
+        elif kind == "restart_taken":
+            self.taken = t
+            if self.setting:
+                self._watch(t - r.taking[0], t + r.taking[1], r.action)
+                self.setting = False
         elif kind == "added_time":  # the whistle waits a little for a quiet moment
             minutes = float(str(data.get("minutes", 0)))
             self.expected = self.budget / self.per_half * HALF + 60 * minutes + 10
@@ -241,21 +246,22 @@ class PacePlanner:
 
     # --- the plan -----------------------------------------------------------------------------
 
-    def _watch(self, a: float, b: float, rate: float) -> None:
+    def _watch(self, a: float, b: float, rate: float, run_in: float | None = None) -> None:
         """Something to see from match time ``a`` to ``b``. What's settled stays as it is."""
         self.moments.append((a, b, rate))
         first = max(self.points, math.floor((a - self.origin) / STEP + 1e-6))
         for n in range(first, len(self.want)):
             if self.origin + n * STEP < b - 1e-6:
-                self._begin(n)
+                self._begin(n, self.rules.run_in if run_in is None else run_in)
                 self.want[n] = min(self.want[n], rate)
 
-    def _begin(self, n: int) -> None:
-        """Something to see at step ``n``, and what led up to it. If the last of it was only just
-        over, it stays slow between: a second at speed would only be a flicker."""
+    def _begin(self, n: int, run_in: float) -> None:
+        """Something to see at step ``n``, and ``run_in`` match seconds before it. If the last of
+        it was only just over, it stays slow between: a second at speed would only be a
+        flicker."""
         if not self.slow:
             self.slow = True
-            first = n - round(self.rules.run_in / STEP)
+            first = n - round(run_in / STEP)
             if first - self.until <= self.rules.gap / STEP:
                 first = self.until
             else:

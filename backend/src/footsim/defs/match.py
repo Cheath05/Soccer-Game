@@ -2,12 +2,13 @@
 
 from typing import Annotated, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from footsim.defs.common import DefModel
 from footsim.defs.formations import Phase
 from footsim.defs.positions import PositionGroup
 from footsim.defs.presentation import PlaybackPaceDef
+from footsim.domain.attributes import ATTR_INDEX
 
 
 class InstructionDef(DefModel):
@@ -1087,6 +1088,22 @@ class DemandsDef(DefModel):
     header: float = Field(gt=0)  # tens of points a man can count as better in the air (heads)
 
 
+class SureDef(DefModel):
+    """How sure of his job a man is in the way his side plays (match/styles.py sure)."""
+
+    ratings: tuple[str, ...] = Field(min_length=1)
+    suits: float = Field(ge=0)
+    most: float = Field(ge=0)
+    close: tuple[float, float, float]
+
+    @field_validator("ratings")
+    @classmethod
+    def _known(cls, ratings: tuple[str, ...]) -> tuple[str, ...]:
+        if unknown := [name for name in ratings if name not in ATTR_INDEX]:
+            raise ValueError(f"no such ratings: {unknown}")
+        return ratings
+
+
 class TransitionDef(DefModel):
     reaction: tuple[float, float]
     reaction_fatigue: float = Field(ge=0, le=1)  # alertness x (1 - this x (1 - stamina))
@@ -1127,6 +1144,7 @@ class TacticsDef(DefModel):
     tempo: dict[str, TempoEffect]
     passing: dict[str, PassingEffect]
     demands: DemandsDef
+    sure: SureDef
     transition: TransitionDef
     manager: ManagerDef
 

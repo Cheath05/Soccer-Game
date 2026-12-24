@@ -1,9 +1,8 @@
 """Coaches the manager can hire (data/config/rules/coaches.yaml, world/managing/coaches.py)."""
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, model_validator
 
 from footsim.defs.common import DefModel
-from footsim.domain.attributes import ATTR_INDEX
 
 
 class CoachTierDef(DefModel):
@@ -21,21 +20,6 @@ class CoachMarketDef(DefModel):
     second: float = Field(ge=0, le=1)
 
 
-class DrilledDef(DefModel):
-    """What knowing its style does for a side on the pitch."""
-
-    points: float = Field(ge=0)
-    ratings: tuple[str, ...] = Field(min_length=1)
-    close: tuple[float, float, float]
-
-    @field_validator("ratings")
-    @classmethod
-    def _known(cls, ratings: tuple[str, ...]) -> tuple[str, ...]:
-        if unknown := [name for name in ratings if name not in ATTR_INDEX]:
-            raise ValueError(f"no such ratings: {unknown}")
-        return ratings
-
-
 class CoachesDef(DefModel):
     staff: int = Field(ge=1)
     tiers: tuple[CoachTierDef, ...] = Field(min_length=1)
@@ -45,7 +29,7 @@ class CoachesDef(DefModel):
     forgets: float = Field(ge=0)
     market: CoachMarketDef
     focus: float = Field(ge=1)
-    match: DrilledDef
+    drilled: float = Field(ge=0)  # points, on the pitch (match/tactics.yaml sure)
 
     @model_validator(mode="after")
     def _in_order(self) -> "CoachesDef":

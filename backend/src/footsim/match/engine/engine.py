@@ -55,7 +55,7 @@ from footsim.match.engine.state import (
 )
 from footsim.match.penalties import shootout
 from footsim.match.report import Decider, Injury, MatchEvent, MatchReport, PlayerLine, TeamStats
-from footsim.match.styles import drilled
+from footsim.match.styles import sure
 from footsim.match.teams import SheetPlayer, TeamSheet
 from footsim.ratings.overall import familiarity_factor
 
@@ -297,16 +297,15 @@ class MatchEngine:
         self.take_on_ready = {pair: t for pair, t in self.take_on_ready.items() if i not in pair}
 
     def _rate(self, i: int) -> None:
-        """Player ``i``'s ratings: his own, and quicker thinking in a side that knows the way it's
-        playing (rules/coaches.yaml match)."""
-        self.attr[i] = self.players[i].player.attrs
-        team = int(self.team_of[i])
-        if self.sheets[team].drills:
-            rules = self.defs.coaches.match
-            known = drilled(self.defs, self.sheets[team], self.instructions[team])
-            for name in rules.ratings:
+        """Player ``i``'s ratings: his own, and what he reads the game with as sure as he is of his
+        job in the way his side plays (tactics.yaml sure)."""
+        sp, team = self.players[i], int(self.team_of[i])
+        self.attr[i] = sp.player.attrs
+        points = sure(self.defs, self.sheets[team], self.instructions[team], sp)
+        if points:
+            for name in self.defs.tactics.sure.ratings:
                 k = ATTR_INDEX[name]
-                self.attr[i, k] = min(99.0, float(self.attr[i, k]) + rules.points * known)
+                self.attr[i, k] = min(99.0, max(1.0, float(self.attr[i, k]) + points))
 
     def _judge(self, i: int) -> None:
         """What player ``i``'s ratings make of him that is asked for all the time."""
@@ -853,10 +852,9 @@ class MatchEngine:
             raise ValueError(f"invalid instruction {key}={value}")
         self.instructions[team][key] = value
         self._effects.clear()
-        if self.sheets[team].drills:  # they know some ways of playing better than others
-            for i in np.flatnonzero(self.team_of == team).tolist():
-                self._rate(i)
-                self._judge(i)
+        for i in np.flatnonzero(self.team_of == team).tolist():  # it may suit them better, or worse
+            self._rate(i)
+            self._judge(i)
         self.emit("instruction", team, key=key, value=value,
                   by="manager" if by_manager else "user")
         if not by_manager:

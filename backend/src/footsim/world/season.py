@@ -919,7 +919,7 @@ def set_ai_tactic(conn: Connection, world: World, club_id: int, day: date, exist
     if not squad:
         return
     formation = world.picker.best_formation(club_id, "", squad, AI_FORMATIONS)
-    style = best_style(world.defs, world.model, world.picker.pick(
+    style = best_style(world.defs, world.picker.pick(
         club_id, "", squad, world.defs.formations[formation]))
     values = {"formation": formation, "roles": json.dumps({}), "lineup": None,
               "instructions": json.dumps(dict(style.instructions) if style is not None

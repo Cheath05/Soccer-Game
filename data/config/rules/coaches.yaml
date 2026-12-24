@@ -24,11 +24,7 @@ market:                   # who's looking for work: a new list on the first of e
                           # above it (to aim for)
   second: 0.85            # how many have a second style
 focus: 3.0                # x how often a point a player gains is in one of the ratings the style asks for
-# On the pitch: a side playing a style it knows thinks quicker, because everybody knows where the others
-# will be. Knowing it perfectly is worth this many points on these ratings, for as long as it plays that
-# way. With some of its six instructions changed it knows it less: `close` is the share left with one
-# changed, two, and more.
-match:
-  points: 8.0
-  ratings: [decisions, anticipation, composure, concentration, off_ball, teamwork]
-  close: [0.7, 0.35, 0.0]
+# On the pitch: a side playing a style it knows is surer of its job, because everybody knows where the
+# others will be. Knowing it perfectly is worth this many points on what they read and decide with
+# (match/tactics.yaml sure), for as long as it plays that way.
+drilled: 8.0

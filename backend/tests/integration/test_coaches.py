@@ -3,6 +3,7 @@ learns, and what that does on the pitch and in training. Needs the built world."
 
 import shutil
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -179,23 +180,26 @@ def test_a_side_that_knows_its_style_thinks_quicker_while_it_plays_it(
     assert meta.user_club_id is not None
     home, away = (team_sheet(conn, world, c, meta.current_date) for c in (
         meta.user_club_id, meta.user_club_id))
-    style, rules = world.defs.styles["tiki_taka"], world.defs.coaches.match
+    style, worth = world.defs.styles["tiki_taka"], world.defs.coaches.drilled
     home.instructions.update(style.instructions)
     home.drills = {"tiki_taka": 1.0}
     engine = MatchEngine(world.defs, home, away, derive_rng(1, "drill"), record=False)
     k = ATTR_INDEX["decisions"]
-    own = [sp.player.attrs[k] for sp in engine.players]
+    plain = MatchEngine(world.defs, replace(home, drills={}), away, derive_rng(1, "drill"),
+                        record=False)
 
     def more(i: int) -> float:
-        return float(engine.attr[i, k] - own[i])
+        return float(engine.attr[i, k] - plain.attr[i, k])
 
-    assert more(5) == pytest.approx(rules.points) and more(16) == 0
+    assert more(5) == pytest.approx(worth) and more(16) == 0
     legs = ATTR_INDEX["sprint_speed"]
     assert engine.attr[5, legs] == engine.players[5].player.attrs[legs]
-    engine.set_instruction(0, "tempo", "fast")
-    assert more(5) == pytest.approx(rules.points * rules.close[0])
-    engine.set_instruction(0, "tempo", style.instructions["tempo"])
-    assert more(5) == pytest.approx(rules.points)
+    for side in (engine, plain):
+        side.set_instruction(0, "width", "wide")
+    assert more(5) == pytest.approx(worth * world.defs.tactics.sure.close[0])
+    for side in (engine, plain):
+        side.set_instruction(0, "width", style.instructions["width"])
+    assert more(5) == pytest.approx(worth)
 
 
 def test_he_trains_the_men_his_style_leans_on(conn: Connection, world: World) -> None:

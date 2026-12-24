@@ -1,8 +1,7 @@
 # Ways of playing: team instructions that go together (tactics.yaml says what each one does), and what
-# they ask of the players. The match engine never reads this file: a style is nothing but its
-# instructions, and it suits a side because of what its players can do, on the pitch. ``needs`` is what the
-# Tactics page goes by to say how well it suits a squad, and what a computer-controlled club picks its
-# style by. How it was measured: docs/plans/match-overhaul.md, "Playing styles".
+# they ask of the players. ``needs`` is what the Tactics page goes by to say how well it suits a squad,
+# what a computer-controlled club picks its style by, and on the pitch how sure of his job each man is
+# (tactics.yaml sure). How it was measured: docs/plans/match-overhaul.md, "Playing styles".
 #
 # needs: the ratings that count, in shares that add up to 1; who: the positions they're looked for in;
 # share: how much of the whole it is (these add up to 1 too).

@@ -83,6 +83,7 @@ class TeamSheet:
     bench: list[SheetPlayer]
     instructions: dict[str, str] = field(default_factory=dict)
     drills: dict[str, float] = field(default_factory=dict)  # how well they know each style, 0-1
+    overall: float = 0.0  # how good the eleven are: their overalls in their roles, fresh
 
     def instruction(self, key: str, default: str = "normal") -> str:
         return self.instructions.get(key, default)
@@ -189,8 +190,16 @@ class LineupPicker:
                                for j, k in enumerate(self.model.role_keys)},
             ))
         sheet = TeamSheet(club_id, name, formation, roles, starters, bench, instructions or {})
+        sheet.overall = self.overall(sheet)
         _number(sheet)
         return sheet
+
+    def overall(self, sheet: TeamSheet) -> float:
+        if not sheet.starters:
+            return 0.0
+        overalls = self.model.role_overalls(np.stack([sp.player.attrs for sp in sheet.starters]))
+        return float(np.mean([overalls[k][self.model.role_index(sp.role)]
+                              for k, sp in enumerate(sheet.starters)]))
 
     def best_roles(self, squad: list[SquadPlayer], formation: FormationDef) -> dict[str, str]:
         """Each slot's role for the best XI ("Pick best XI"): the XI and the roles chosen

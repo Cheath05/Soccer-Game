@@ -127,7 +127,7 @@ def _formations(conn: Connection, world: World, day: date, club_ids: list[int]) 
         if not squad:
             continue
         formation = world.picker.best_formation(club_id, "", squad, AI_FORMATIONS)
-        style = best_style(world.defs, world.model, world.picker.pick(
+        style = best_style(world.defs, world.picker.pick(
             club_id, "", squad, world.defs.formations[formation]))
         instructions = json.dumps(dict(style.instructions) if style is not None
                                   else default_instructions(world.defs))

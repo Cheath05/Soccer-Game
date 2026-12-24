@@ -1641,7 +1641,7 @@ def tactics(conn: Connection, world: World, meta: CareerMeta | None = None,
                                             default=d.default)
                              for d in defs.instructions.values()],
         styles=[_style(defs.styles[fit.key], fit, sheet.drills.get(fit.key, 0.0))
-                for fit in style_fits(defs, world.model, sheet)],
+                for fit in style_fits(defs, sheet)],
         style=playing_style(defs, sheet.instructions),
     )
 

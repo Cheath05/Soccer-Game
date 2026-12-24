@@ -18,7 +18,6 @@ from footsim.match.engine.pitch import (
     LENGTH,
     MID_Y,
     PENALTY_SPOT,
-    WIDTH,
     clamp,
     in_box,
     in_own_box,
@@ -163,21 +162,16 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
         eng.commentate(defending, f"{eng.players[k].player.short_name} wins it with a tackle "
                                   f"on {eng.players[i].player.short_name}")
         midfield, deep = p.keep_after_tackle
-        if eng.rng.random() < (deep if carrier_x < 35 else midfield):
+        out = actions.goes_out(eng, k)
+        if not out and eng.rng.random() < (deep if carrier_x < 35 else midfield):
             actions.gain_possession(eng, k, how="tackle")
-        else:  # poked away: out of play if he's near the touchline, else up the pitch
-            y = float(eng.ball[1])
-            near_line = min(y, WIDTH - y) < p.near_touchline
-            if near_line and eng.rng.random() < p.touchline_knock_out:
-                direction = np.array([float(eng.rng.normal(0, 0.3)), -1.0 if y < MID_Y else 1.0])
-                direction /= float(norm(direction))
-            else:
-                angle = float(eng.rng.normal(0, 1.0))
-                direction = np.array([math.cos(angle) * eng.attack_dir[defending],
-                                      math.sin(angle)])
+            return True
+        if not out:  # poked away, up the pitch
+            angle = float(eng.rng.normal(0, 1.0))
+            direction = np.array([math.cos(angle) * eng.attack_dir[defending], math.sin(angle)])
             actions.runs_loose(eng, k, direction * float(eng.rng.uniform(*p.poked)))
-            # It has gone from both of them: they have to turn and go after it.
-            eng.touch_ready[[k, i]] = eng.t + eng.defs.passing.control.retouch_lockout
+        # It has gone from both of them: they have to turn and go after it.
+        eng.touch_ready[[k, i]] = eng.t + eng.defs.passing.control.retouch_lockout
         return True
     eng.tackle_ready[k] = eng.t + p.beaten_recovery  # wrong-footed: needs a moment
     eng.emit("duel", defending, k, outcome="beaten", carrier=i, xa=round(tackler_x, 1),

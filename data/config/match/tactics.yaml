@@ -33,14 +33,14 @@ line:         # share: how high the back line stands, as a share of the ball's d
   high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5}
 width:        # width: m the shape is spread over; touch: m from the touchline the man holding the
               # width stands; overlap, underlap, invert: how often they go (x)
-  narrow: {width: 54.0, touch: 11.0, overlap: 0.7, underlap: 1.3, invert: 1.4}
-  normal: {width: 62.0, touch: 6.0,  overlap: 1.0, underlap: 1.0, invert: 1.0}
-  wide:   {width: 68.0, touch: 3.0,  overlap: 1.4, underlap: 0.8, invert: 0.6}
+  narrow: {width: 54.0, touch: 6.0, overlap: 0.7, underlap: 1.3, invert: 1.4}
+  normal: {width: 62.0, touch: 1.4,  overlap: 1.0, underlap: 1.0, invert: 1.0}
+  wide:   {width: 68.0, touch: 0.8,  overlap: 1.4, underlap: 0.8, invert: 0.6}
 tempo:        # hold: seconds a player takes over a ball he has controlled (the middle one of them)
               # before he does something with it; first: how often he plays it first time instead
               # (x, choosing.yaml first_time); hurry: extra pass error; care: noise
   slow:   {hold: 1.55, first: 0.65, hurry: -0.1, care: -0.002}
-  normal: {hold: 1.45, first: 1.0,  hurry: 0.0,  care: 0.0}
+  normal: {hold: 1.6,  first: 1.0,  hurry: 0.0,  care: 0.0}
   fast:   {hold: 0.75, first: 1.4,  hurry: 0.35, care: 0.004}
 passing:      # directness: preference for balls forward over keeping possession; support: how many
               # come to the man on the ball; behind, drop: how often forwards go in behind, and

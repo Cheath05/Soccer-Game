@@ -22,16 +22,16 @@ passes:
   # up. These make the picks from what's on in the engine average the same length, direction and
   # height as real ones. With the ball this far (m) from our goal line...
   zones: [10, 28, 44, 61, 78, 95]
-  near:  [0.1, 0.9, 1.0, 1.5, 2.7, 5.0]    # ...this is taken off for every 10 m a pass goes...
+  near:  [0.9, 1.2, 1.3, 1.6, 2.5, 5.0]    # ...this is taken off for every 10 m a pass goes...
   usual: 12.0                              # ...beyond the usual (m)...
   far: 30.0                                # ...up to this far
-  ahead: [0.1, -0.2, 0.0, -0.8, 0.8, 1.5]   # added for every 10 m forward one on the ground goes:
+  ahead: [0.5, 0.4, 0.1, -0.8, 1.5, 3.0]   # added for every 10 m forward one on the ground goes:
                          # with a set defence in front of them, players look after it, and find
                          # somebody square or behind them more often than what's on ahead would
                          # suggest (not on a counter)
-  back:  [0.5, 0.9, 1.0, 1.6, 0.0, -2.0]   # ...and for every 10 m back, after the first ten
-  long:  [1.9, 0.0, 0.0, 0.0, 0.0, 0.0]    # added for every 10 m one in the air goes past `far`...
-  over:  [0.9, 0.7, 1.5, 1.4, 0.7, 0.0]    # ...and for every 10 m forward it goes past the first...
+  back:  [0.4, 1.3, 1.2, 2.6, -0.4, -3.0]   # ...and for every 10 m back, after the first ten
+  long:  [1.0, -0.4, -0.1, -0.1, -0.3, -1.0]    # added for every 10 m one in the air goes past `far`...
+  over:  [2.2, 1.2, 1.8, 1.6, 0.8, 0.0]    # ...and for every 10 m forward it goes past the first...
   over_from: 20.0                          # ...20: they gain ground, whoever wins the header
   closest: 8.0           # one shorter than this (m) is no easier...
   cramped: 0.25          # ...and gets them nowhere: this much off for every metre
@@ -41,7 +41,7 @@ passes:
 shots:                   # against the passes that were on, in the same matches. At 8 to 12 m 69% of
                          # the balls played are shots, at 12 to 16.5 m 44%, to 20 m 32%, to 25 m
                          # 17%, to 30 m 5%
-  tenth: 6.5             # pull of a chance of scoring of one in ten, straight in front...
+  tenth: 6.0             # pull of a chance of scoring of one in ten, straight in front...
   per_log: [0.9, 1.7]    # ...and this much more for each time that chance goes up 2.7 times,
                          # decisions 0 to 100: a poor judge shoots from anywhere...
   wide: 0.19             # ...less this for every metre to the side of the goal's middle
@@ -52,10 +52,10 @@ crosses:                 # from 70 m up and 12 m out (passing.yaml cross), all o
   per_man: 0.37          # ...and for each team-mate there to aim for
 carries:
   runs: -0.9             # going on a run with it (each way there is to go)
-  inside: 0.45           # more for coming in off the wing (actions._infield: 1.6 for the 5 m from 5 m
+  inside: 0.35           # more for coming in off the wing (actions._infield: 1.6 for the 5 m from 5 m
                          # inside the touchline, and nothing in the middle). Real players out wide
                          # carry it 1 to 2 m infield for every 2 m forward
-  at_a_man: 1.0          # more for going at a man to beat him
+  at_a_man: 1.8          # more for going at a man to beat him
   waits: -2.0            # standing over it with nothing on
   clears: 1.7            # getting it away, under pressure near our own goal
 leanings:                # what instructions and roles add
@@ -79,6 +79,6 @@ spread: 0.75             # how much the time he takes varies (e^this either way:
 presses: 4.5             # m: an opponent this close starts to press him, all of it on top of him
 strolls:                 # while he looks up he takes it into the room there is
   effort: 0.45           # share of his top speed
-  inside: 2.0            # m of room he'll give up to come in off the wing, as above
+  inside: 1.4            # m of room he'll give up to come in off the wing, as above
   furthest: 8.0          # m
   room: 4.0              # m from the nearest opponent there has to be

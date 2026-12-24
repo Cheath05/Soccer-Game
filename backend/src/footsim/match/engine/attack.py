@@ -222,29 +222,29 @@ def stop(eng: "MatchEngine", team: int) -> None:
 
 def _hold_width(eng: "MatchEngine", team: int, players: list[int], layout: Layout,
                 targets: Array, bx: float, by: float) -> None:
-    """Somebody always stretches them on each wing once play is out of our own third: the man
-    furthest forward there, or the one behind him when he has gone inside or in behind. With
-    the ball over on the other side he comes in a few metres. The other man on that wing doesn't
-    stand out there with him: he comes inside, further the further away the ball is."""
-    share = clamp((bx - 30.0) / 20.0, 0.0, 1.0)
+    """Somebody always stretches them on each wing: the full-back while the side is building from
+    the back, and the man furthest forward there once it's up the pitch, or the full-back again
+    when he has gone inside or in behind. With the ball over on the other side he comes in a few
+    metres. The other man on that wing doesn't stand out there with him: he comes inside, further
+    the further away the ball is."""
     touch = eng.effect(team, "width").touch
     tucks = eng.defs.attack.shape.tucks
+    building, forward = tucks.takes_over
+    up = clamp((bx - building) / (forward - building), 0.0, 1.0)
     for side, front, back in ((-1.0, layout.front_wide[0], layout.back_wide[0]),
                               (1.0, layout.front_wide[1], layout.back_wide[1])):
-        k = front
-        if front >= 0 and eng.intent[players[front]] and back >= 0 and bx > 50.0:
-            k = back
-        other = back if k == front else front
-        if other >= 0 and other != k and not eng.intent[players[other]]:
-            inside = MID_Y + side * (tucks.inside + tucks.follows * (by - MID_Y) * side)
-            targets[other, 1] += (inside - targets[other, 1]) * tucks.share
-        if k < 0 or share <= 0 or eng.intent[players[k]]:
-            continue
         away = clamp((by - MID_Y) * -side / 25.0, 0.0, 1.0)  # how far over the ball is
-        wide = MID_Y + side * (MID_Y - touch - 7.0 * away)
-        targets[k, 1] += (wide - targets[k, 1]) * share
-        if k == back:
-            targets[k, 0] += 5.0 * share
+        wide = MID_Y + side * (MID_Y - touch - tucks.over * away)
+        inside = MID_Y + side * (tucks.inside + tucks.follows * (by - MID_Y) * side)
+        # How much of the width each of them holds: all of it if there's only one of them.
+        holds = 1.0 if back < 0 else 0.0 if front < 0 or eng.intent[players[front]] else up
+        for k, part in ((front, holds), (back, 1.0 - holds)):
+            if k < 0 or (k == back and back == front) or eng.intent[players[k]]:
+                continue
+            spot = part * wide + (1 - part) * inside
+            targets[k, 1] += (spot - targets[k, 1]) * (part + (1 - part) * tucks.share)
+            if k == back:
+                targets[k, 0] += 5.0 * part * up
 
 
 # --- deciding who does what --------------------------------------------------------------

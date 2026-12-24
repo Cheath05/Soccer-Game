@@ -250,8 +250,6 @@ class DuelsDef(DefModel):
     careful_in_own_box: float = Field(ge=0, le=1)
     box_foul_scale: float = Field(ge=0, le=1)
     poked: tuple[float, float]
-    near_touchline: float = Field(ge=0)
-    touchline_knock_out: float = Field(ge=0, le=1)
     tackle_cooldown: float = Field(ge=0)
     beaten_recovery: float = Field(ge=0)
     take_on_cooldown: float = Field(ge=0)
@@ -704,6 +702,14 @@ class LooseBallDef(DefModel):
     least: float = Field(ge=0, le=1)
 
 
+class TouchlineDef(DefModel):
+    """A ball that comes off somebody near a touchline."""
+
+    share: float = Field(ge=0, le=1)
+    falls: float = Field(gt=0)
+    pace: tuple[float, float]
+
+
 class IntoBoxDef(DefModel):
     """A ball into their box."""
 
@@ -775,6 +781,7 @@ class PassingDef(DefModel):
     intercept_scale: float = Field(gt=0, le=2)
     blocked: BlockedDef
     box: IntoBoxDef
+    touchline: TouchlineDef
     cut_out: CutOutDef
     loose_ball: LooseBallDef
     air: AirDef

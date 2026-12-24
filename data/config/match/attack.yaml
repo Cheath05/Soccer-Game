@@ -30,9 +30,12 @@ shape:
   tucks:                   # one man keeps the width on each wing (tactics.yaml width touch); the
                            # other comes inside...
     inside: 15.5           # ...to this far (m) from the middle, with the ball there...
-    follows: 0.36          # ...and this much of the ball's distance from the middle further out
+    follows: 0.42          # ...and this much of the ball's distance from the middle further out
                            # (or in, with it over on the other side)
-    share: 0.75            # how much of that he does: the rest is his place in the formation
+    share: 0.85            # how much of that he does: the rest is his place in the formation
+    takes_over: [38.0, 60.0]  # with the ball this far up (m) the full-back keeps the width, and
+                           # with it this far up the man in front of him
+    over: 7.0              # m further in he comes with the ball over on the other touchline
   phases: {build_up: 20.0, progression: 52.0, final_third: 84.0}  # ball x (m) at which each
                            # phase's shape is taken up in full: between two of them it's a mix,
                            # so nobody's place jumps as the ball crosses a line

@@ -1240,10 +1240,26 @@ def runs_loose(eng: "MatchEngine", by: int, way: np.ndarray, up: float = 0.0,
 
 def _comes_off(eng: "MatchEngine", c: int, turned: float, spread: float, pace: float) -> None:
     """The ball comes off player ``c`` and runs loose: ``turned`` from the way it was going, give
-    or take ``spread`` (radians), at ``pace`` (m/s)."""
+    or take ``spread`` (radians), at ``pace`` (m/s); or out, near a touchline."""
+    if goes_out(eng, c):
+        return
     angle = (math.atan2(float(eng.ball_v[1]), float(eng.ball_v[0])) + turned
              + float(eng.rng.normal(0, spread)))
     runs_loose(eng, c, np.array([math.cos(angle), math.sin(angle)]) * pace)
+
+
+def goes_out(eng: "MatchEngine", c: int) -> bool:
+    """A ball that comes off player ``c`` near a touchline often runs out over it, whether he
+    meant it to or not (passing.yaml ``touchline``). True if this one does."""
+    rules = eng.defs.passing.touchline
+    y = float(eng.ball[1])
+    away = max(min(y, WIDTH - y), 0.0)
+    if eng.rng.random() >= rules.share * math.exp(-away / rules.falls):
+        return False
+    pace = math.sqrt(2 * eng.roll_friction * away) + float(eng.rng.uniform(*rules.pace))
+    angle = (-math.pi / 2 if y < MID_Y else math.pi / 2) + float(eng.rng.normal(0, 0.4))
+    runs_loose(eng, c, np.array([math.cos(angle), math.sin(angle)]) * pace)
+    return True
 
 
 def _blocked(eng: "MatchEngine", c: int) -> None:
@@ -1256,7 +1272,8 @@ def _blocked(eng: "MatchEngine", c: int) -> None:
 
 def _keeps_it(eng: "MatchEngine", c: int, closeness: float) -> bool:
     """Does opponent ``c``, getting to a pass, bring it under control? Less often the further he
-    had to stretch for it (``closeness`` 1 to 0) and the worse his first touch."""
+    had to stretch for it (``closeness`` 1 to 0) and the worse his first touch. (Near a touchline
+    it often runs out first: _gets_something_on_it.)"""
     stretched, square = eng.defs.passing.cut_out.keeps
     chance = stretched + (square - stretched) * closeness
     return bool(eng.rng.random() < chance * (0.3 + eng.a(c, "first_touch") / 100))

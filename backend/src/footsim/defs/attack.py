@@ -14,6 +14,8 @@ class TucksDef(DefModel):
     inside: float
     follows: float = Field(ge=0, le=1)
     share: float = Field(ge=0, le=1)
+    takes_over: tuple[float, float]
+    over: float = Field(ge=0)
 
 
 class AttackShapeDef(DefModel):

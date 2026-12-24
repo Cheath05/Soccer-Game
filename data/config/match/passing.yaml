@@ -62,7 +62,7 @@ pace:                     # how hard ground passes are struck, and how the ball 
   arrive_per_metre: 0.18  # ...plus this much per metre of the pass. The man it's for comes to meet
                           # it, so it's 1.1 s from foot to foot over 10 to 15 m and 1.4 s over 15 to
                           # 20, as in 61,000 real ones (the matches in shape.yaml)
-  varies: 0.35            # give or take (the log of it): some are drilled and some rolled. Real ones
+  varies: 0.5             # give or take (the log of it): some are drilled and some rolled. Real ones
                           # over 10 to 15 m take 0.8 to 1.8 s (one in ten quicker, one in ten slower)
   arrive_back: 2.0        # m/s for a pass back towards our own goal area, played softly
   back_zone: 20.0         # m from our own goal line where that applies
@@ -100,6 +100,13 @@ box:                         # a ball into their box: every one of them throws h
   reach: 0.7                 # in place of blocked's
   chance: 0.75
   cuts: 0.7                  # in place of intercept_scale
+touchline:                   # a poor touch, a block or a cut-out near a touchline often runs out over it.
+                             # Of real ones 36 to 54% do within 3 m of it, 19 to 30% from 6 to 10 m and
+                             # 2 to 8% from 15 to 22 m (Premier League 2015/16): some of those roll out
+                             # anyway
+  share: 0.60                # this often right on the line...
+  falls: 8.0                 # ...and by 1/e for every so many metres from it
+  pace: [2.0, 6.0]           # m/s it still has as it crosses the line
 cut_out:                     # an opponent who gets to a pass doesn't always keep it: a real
                              # interception goes out 14% of the time, and the next touch is 4 to 13 m
                              # away and 1.5 s later (Premier League 2015/16, StatsBomb open data)

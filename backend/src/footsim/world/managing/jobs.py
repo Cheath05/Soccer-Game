@@ -112,6 +112,12 @@ def _open_vacancies(conn: Connection, world: World, meta: CareerMeta, profile: P
     profile.opened = True
 
 
+def college_standing(conn: Connection) -> dict[int, float]:
+    """Each program's prestige today."""
+    return {int(r.club_id): float(r.prestige or 0.0) for r in conn.execute(text(
+        "SELECT club_id, prestige FROM college_team"))}
+
+
 def _college_shortfall(conn: Connection, world: World, meta: CareerMeta) -> dict[int, float]:
     """How far below its standing each program finished this season's ranking (0-1; negative
     above it)."""
@@ -120,8 +126,7 @@ def _college_shortfall(conn: Connection, world: World, meta: CareerMeta) -> dict
     rpi = rankings(conn, world, meta.season_id)
     if not rpi:
         return {}
-    standing = {int(r.id): float(r.prestige or 0.0) for r in conn.execute(text(
-        "SELECT club_id AS id, prestige FROM college_team"))}
+    standing = college_standing(conn)
     clubs = sorted(c for c in rpi if c in standing)
     last = max(1, len(clubs) - 1)
     finished = {c: k / last for k, c in enumerate(sorted(clubs, key=lambda c: (-rpi[c], c)))}
@@ -158,7 +163,7 @@ def apply_for(conn: Connection, world: World, meta: CareerMeta, club_id: int, da
     if len(profile.applications) >= rules.max_applications:
         raise JobRefused(f"You can have {rules.max_applications} applications in at once.")
     if club_id in profile.refused:
-        raise JobRefused("They turned you down not long ago.")
+        raise JobRefused("You and they couldn't agree not long ago.")
     rng = derive_rng(meta.seed, "manager-answer-day", club_id, day.isoformat())
     wait = int(rng.integers(rules.answer_days[0], rules.answer_days[1] + 1))
     profile.applications[club_id] = (day + timedelta(days=wait)).isoformat()
@@ -207,7 +212,10 @@ def ask_for_more(conn: Connection, world: World, meta: CareerMeta, club_id: int,
 
 def decline(conn: Connection, world: World, meta: CareerMeta, club_id: int, day: date) -> None:
     profile = _manager(conn, world, meta)
-    profile.offers.remove(_standing_offer(profile, club_id, day))
+    offer = _standing_offer(profile, club_id, day)
+    profile.offers.remove(offer)
+    if not offer.renewal:  # or he'd apply again and ask for more again
+        profile.refused[club_id] = day.isoformat()
     pf.save(conn, profile)
 
 
@@ -216,7 +224,8 @@ def sign(conn: Connection, world: World, meta: CareerMeta, club_id: int, day: da
     profile = _manager(conn, world, meta)
     offer = _standing_offer(profile, club_id, day)
     profile.salary = offer.salary
-    profile.until_season = meta.season_id + offer.years - (1 if day.month >= 7 else 0)
+    until = meta.season_id + offer.years - (1 if day.month >= 7 else 0)
+    profile.until_season = max(until, profile.until_season) if offer.renewal else until
     profile.offers.remove(offer)
     pf.save(conn, profile)
     if not offer.renewal:
@@ -240,11 +249,22 @@ def start_course(conn: Connection, world: World, meta: CareerMeta, skill: str, d
     pf.save(conn, profile)
 
 
+def _from(conn: Connection, club_id: int, day: date) -> str:
+    """The first day whose match at ``club_id`` is still to come: a change of manager on ``day``
+    counts from then."""
+    played = conn.execute(text(
+        "SELECT 1 FROM fixture WHERE date = :d AND status = 'played' "
+        "AND (home_club_id = :c OR away_club_id = :c)"), {"d": day.isoformat(), "c": club_id})
+    return (day + timedelta(days=1) if played.first() is not None else day).isoformat()
+
+
 def take_club(conn: Connection, world: World, meta: CareerMeta, club_id: int, day: date) -> None:
     """Make ``club_id`` the user's club from today (his country stays his). His old club goes to
     the computer: talks and bids in progress there end, and what he had set up for its players
     doesn't follow him."""
-    from footsim.world.finance import set_budgets  # finance imports the international package
+    from footsim.world.finance import set_budgets  # these import this module, or its package
+    from footsim.world.re_entry import forget_lists
+    from footsim.world.season import set_ai_tactic
 
     profile = _manager(conn, world, meta)
     old = meta.user_club_id
@@ -260,11 +280,14 @@ def take_club(conn: Connection, world: World, meta: CareerMeta, club_id: int, da
         conn.execute(text(
             "UPDATE transfer_offer SET status = 'withdrawn' WHERE status IN "
             "('pending', 'negotiating') AND (by_user = 1 OR owner_club_id = :c)"), {"c": old})
-        conn.execute(text("UPDATE tactic SET lineup = NULL WHERE club_id = :c"), {"c": old})
+        set_ai_tactic(conn, world, old, day, True)
+        conn.execute(text("DELETE FROM position_training WHERE player_id IN (SELECT person_id "
+                          "FROM contract WHERE club_id = :c AND is_active = 1)"), {"c": old})
+        forget_lists(conn, meta.season_id)
         for spell in profile.spells:
             if spell.end is None:
-                spell.end = day.isoformat()
-    profile.spells.append(Spell(club_id, day.isoformat()))
+                spell.end = _from(conn, old, day)
+    profile.spells.append(Spell(club_id, _from(conn, club_id, day)))
     profile.offers, profile.applications = [], {}
     profile.vacancies = [v for v in profile.vacancies if v.club_id != club_id]
     if not profile.salary:  # an offer from before he had pay (his country's job alone)
@@ -298,13 +321,19 @@ def manager_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> 
     if profile is None:
         return []
     before, today, news = json.dumps(pf.to_json(profile)), day.isoformat(), []
+    if profile.nation_id != meta.user_nation_id:
+        profile.nation_id, profile.nation_since = meta.user_nation_id, today
     if day.day == 1:
         club = meta.user_club_id
         if club is not None and profile.salary:
             profile.post(day, round(profile.salary / 12), f"Salary, {_name(conn, club)}")
-        nation = pf.nation_pay(conn, world, meta)
+        nation = pf.nation_pay(conn, world, meta, profile.reputation)
         if nation and meta.user_nation_id is not None:
-            profile.post(day, round(nation / 12), f"Salary, {_name(conn, meta.user_nation_id)}")
+            month = (day - timedelta(days=1)).replace(day=1)  # last month: for the days he had it
+            held = max(0, (day - max(month, date.fromisoformat(profile.nation_since))).days)
+            if held:
+                profile.post(day, round(nation / 12 * held / (day - month).days),
+                             f"Salary, {_name(conn, meta.user_nation_id)}")
     if profile.course is not None and profile.course.done <= today:
         skill = profile.course.skill
         profile.skills[skill] += 1
@@ -314,6 +343,8 @@ def manager_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> 
     news += _answers(conn, world, meta, profile, day)
     for lapsed in [o for o in profile.offers if o.until < today]:
         profile.offers.remove(lapsed)
+        if not lapsed.renewal:
+            profile.refused[lapsed.club_id] = today
         news.append(f"Your contract offer from {_name(conn, lapsed.club_id)} has run out.")
     wait = (day - timedelta(days=world.defs.manager.jobs.wait_days)).isoformat()
     profile.refused = {c: d for c, d in profile.refused.items() if d > wait}
@@ -376,15 +407,19 @@ def _approach(conn: Connection, world: World, meta: CareerMeta, profile: Profile
             f"Your answer is due by {_nice(offer.until)}: see My career."]
 
 
-def season_review(conn: Connection, world: World, meta: CareerMeta, old_season: int, day: date
-                  ) -> list[str]:
+def season_review(conn: Connection, world: World, meta: CareerMeta, old_season: int, day: date,
+                  standing: dict[int, float]) -> list[str]:
     """At the season's turn, before the boards set their new targets: his reputation moves with
-    how the season went, his contract is looked at, and a club that owes him more offers it."""
+    how the season went at each club he had, for the share of its matches that were his; his
+    contract is looked at, and a club that owes him more offers it. ``standing``: the programs'
+    prestige before the season counted towards it."""
     profile = pf.load(conn, world, meta)
     if profile is None or meta.user_club_id is None:
         return []
     club_id, rules, news = meta.user_club_id, world.defs.manager.reputation, []
-    earned = _season_earned(conn, world, club_id, old_season)
+    earned = sum(_share(conn, spell, old_season)
+                 * _season_earned(conn, world, spell.club_id, old_season, standing)
+                 for spell in profile.spells)
     moved = earned + rules.pull * (pf.club_reputation(conn, club_id) - profile.reputation)
     was = round(profile.reputation)
     profile.reputation = round(min(99.0, max(1.0, profile.reputation + moved)), 2)
@@ -407,7 +442,17 @@ def season_review(conn: Connection, world: World, meta: CareerMeta, old_season: 
     return news
 
 
-def _season_earned(conn: Connection, world: World, club_id: int, season_id: int) -> float:
+def _share(conn: Connection, spell: Spell, season_id: int) -> float:
+    """The share of the club's matches in the season that were his."""
+    r = conn.execute(text(
+        "SELECT COUNT(*) AS played, SUM(date >= :a AND date < :b) AS his FROM fixture "
+        "WHERE season_id = :s AND status = 'played' AND (home_club_id = :c OR away_club_id = :c)"),
+        {"s": season_id, "c": spell.club_id, "a": spell.start, "b": spell.end or "9999"}).one()
+    return r.his / r.played if r.played else 0.0
+
+
+def _season_earned(conn: Connection, world: World, club_id: int, season_id: int,
+                   standing: dict[int, float]) -> float:
     """What a season at ``club_id`` did for his reputation, before the pull of the club's."""
     from footsim.world.college.season import NATIONAL_TITLE, rankings
 
@@ -416,10 +461,8 @@ def _season_earned(conn: Connection, world: World, club_id: int, season_id: int)
         rpi = rankings(conn, world, season_id)
         earned = 0.0
         if club_id in rpi:
-            prestige = {int(r.club_id): float(r.prestige or 0.0) for r in conn.execute(text(
-                "SELECT club_id, prestige FROM college_team"))}
             below = sum(v < rpi[club_id] for v in rpi.values()) / len(rpi)
-            smaller = sum(v < prestige[club_id] for v in prestige.values()) / len(prestige)
+            smaller = sum(v < standing[club_id] for v in standing.values()) / len(standing)
             earned = max(-rules.most, min(rules.most, rules.college_rank * (below - smaller)))
         champion = conn.execute(text(
             "SELECT 1 FROM league_title WHERE season_id = :s AND club_id = :c AND title = :t"),

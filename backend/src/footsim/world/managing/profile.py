@@ -81,6 +81,8 @@ class Profile:
     refused: dict[int, str] = field(default_factory=dict)  # club: the day it said no
     offers: list[Offer] = field(default_factory=list)
     opened: bool = False  # the job market has had its first vacancies
+    nation_id: int | None = None  # his country's job, and the day he took it
+    nation_since: str = ""
 
     def post(self, day: date, amount: int, what: str) -> None:
         self.savings += amount
@@ -101,7 +103,8 @@ def _from_json(raw: dict[str, Any]) -> Profile:
         applications={int(k): str(v) for k, v in raw.get("applications", {}).items()},
         refused={int(k): str(v) for k, v in raw.get("refused", {}).items()},
         offers=[Offer(**o) for o in raw.get("offers", [])],
-        opened=bool(raw.get("opened", False)))
+        opened=bool(raw.get("opened", False)), nation_id=raw.get("nation_id"),
+        nation_since=str(raw.get("nation_since", "")))
 
 
 def to_json(profile: Profile) -> dict[str, Any]:
@@ -138,13 +141,14 @@ def pay_for(conn: Connection, world: World, club_id: int, reputation: float) -> 
     return _round_pay(along(curve, club) * factor)
 
 
-def nation_pay(conn: Connection, world: World, meta: CareerMeta) -> int:
-    """What his national team pays him a year (0 without one)."""
+def nation_pay(conn: Connection, world: World, meta: CareerMeta, reputation: float) -> int:
+    """What his national team pays him a year (0 without one). Any country will have him
+    (world/international), so it pays for his name as a manager, not for its own."""
     if meta.user_nation_id is None:
         return 0
     rules = world.defs.manager.pay
     return _round_pay(rules.nation_share * along(
-        rules.club, nation_reputation(conn, world, meta.user_nation_id)))
+        rules.club, min(reputation, nation_reputation(conn, world, meta.user_nation_id))))
 
 
 def load(conn: Connection, world: World, meta: CareerMeta) -> Profile | None:
@@ -156,7 +160,8 @@ def load(conn: Connection, world: World, meta: CareerMeta) -> Profile | None:
         return None
     if meta.user_club_id is None:
         assert meta.user_nation_id is not None
-        return Profile(nation_reputation(conn, world, meta.user_nation_id), 0, 0)
+        return Profile(nation_reputation(conn, world, meta.user_nation_id), 0, 0,
+                       board_wanted=meta.board_enabled)
     reputation = club_reputation(conn, meta.user_club_id)
     began: str = conn.execute(text("SELECT start_date FROM season ORDER BY id LIMIT 1")
                               ).scalar_one()
@@ -200,15 +205,22 @@ def growth_factors(conn: Connection, world: World, meta: CareerMeta) -> dict[int
     if meta.user_club_id is None or not levels:
         return {}
     factor = 1 + levels * world.defs.manager.skills.training.growth
-    return {int(r.person_id): factor for r in conn.execute(text(
+    return dict.fromkeys(_players(conn, meta.user_club_id), factor)
+
+
+def _players(conn: Connection, club_id: int) -> list[int]:
+    return [int(r.person_id) for r in conn.execute(text(
         "SELECT DISTINCT person_id FROM contract WHERE club_id = :c AND is_active = 1 "
-        "AND kind != 'loan'"), {"c": meta.user_club_id})}
+        "AND kind != 'loan' ORDER BY person_id"), {"c": club_id})]
 
 
-def position_factor(conn: Connection, world: World, meta: CareerMeta) -> float:
-    """How much faster his players learn a position."""
-    return 1 + (above_first(conn, meta, "training")
-                * world.defs.manager.skills.training.positions)
+def position_factors(conn: Connection, world: World, meta: CareerMeta) -> dict[int, float]:
+    """How much faster each of his club's players learns a position."""
+    levels = above_first(conn, meta, "training")
+    if meta.user_club_id is None or not levels:
+        return {}
+    return dict.fromkeys(_players(conn, meta.user_club_id),
+                         1 + levels * world.defs.manager.skills.training.positions)
 
 
 def academy_bonus(conn: Connection, world: World, meta: CareerMeta) -> tuple[float, float]:

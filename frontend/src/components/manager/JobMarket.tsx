@@ -22,7 +22,7 @@ export default function JobMarket({ me }: { me: Manager }) {
 
   const action = (v: Vacancy) => {
     if (offered.has(v.club.id)) return <Text size="sm">Offer made</Text>
-    if (v.refused) return <Text size="sm" c="dimmed">Turned you down</Text>
+    if (v.refused) return <Text size="sm" c="dimmed">Ruled out for now</Text>
     if (v.applied)
       return (
         <Button variant="subtle" color="gray" disabled={withdraw.isPending} onClick={() => withdraw.mutate(v.club.id)}>

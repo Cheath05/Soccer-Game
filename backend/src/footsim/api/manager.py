@@ -61,7 +61,7 @@ class VacancyOut(JobClubOut):
     chance: float  # 0-1, of his application succeeding
     applied: bool
     answer_by: str | None
-    refused: bool
+    refused: bool  # they said no to him, or he to them
 
 
 class SpellOut(BaseModel):
@@ -215,7 +215,7 @@ def _manager(conn: Connection) -> ManagerOut:
         nation=(ClubRef(id=meta.user_nation_id, name=names[meta.user_nation_id])
                 if meta.user_nation_id is not None else None),
         reputation=round(p.reputation), salary_eur=p.salary if own else 0,
-        nation_salary_eur=pf.nation_pay(conn, world, meta),
+        nation_salary_eur=pf.nation_pay(conn, world, meta, p.reputation),
         contract_until=(str(date.fromisoformat(until).year + max(0, p.until_season
                                                                  - meta.season_id))
                         if own else None),

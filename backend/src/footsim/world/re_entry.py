@@ -146,6 +146,14 @@ def _save(conn: Connection, season_id: int, value: dict[str, Any]) -> None:
     write_key(conn, KEY, stored)
 
 
+def forget_lists(conn: Connection, season_id: int) -> None:
+    """The user has changed clubs: the lists he made were his old club's."""
+    found = _all(conn).get(str(season_id))
+    if found is not None:
+        found["lists"] = {"1": [], "2": []}
+        _save(conn, season_id, found)
+
+
 def _draw_up(conn: Connection, world: World, meta: CareerMeta) -> dict[str, Any]:
     """This season's pool, kept (once), with the user's lists and the selections to come."""
     found = season_state(conn, meta.season_id)

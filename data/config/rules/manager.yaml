@@ -35,8 +35,8 @@ skills:
 # and `pull` of the way towards his club's. In college: `college_rank` x how far up the national
 # ranking the program finished against its standing (0-1), and more for the NCAA title.
 reputation:
-  per_place: 0.7
-  most: 6.0
+  per_place: 0.5
+  most: 5.0
   title: 3.0
   pull: 0.15
   college_rank: 10.0
@@ -46,12 +46,12 @@ reputation:
 # board's confidence (finance.yaml `board`), or simply because he moves on. NCAA programs change
 # coaches in January, once their season is over.
 jobs:
-  sacked: [[20, 0.35], [35, 0.12]]   # [confidence at or below, a month's chance]
+  sacked: [[20, 0.18], [35, 0.06]]   # [confidence at or below, a month's chance]
   moves_on: 0.012                    # any other club, a month
   summer_moves_on: 0.03              # in June and July
   college_month: 1
   college_moves_on: 0.05
-  college_sacked: 0.25               # finished `college_gap` or more below its standing (0-1)
+  college_sacked: 0.18               # finished `college_gap` or more below its standing (0-1)
   college_gap: 0.25
   open_days: 35                      # a vacancy is filled after this long
   max_open: 60

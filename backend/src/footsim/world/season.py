@@ -87,7 +87,7 @@ from footsim.world.international.windows import FRIENDLY, international_day
 from footsim.world.investment import invest_surplus
 from footsim.world.lifecycle import free_agents_leave, season_turnover
 from footsim.world.loans import end_loans
-from footsim.world.managing.jobs import manager_day, season_review
+from footsim.world.managing.jobs import college_standing, manager_day, season_review
 from footsim.world.managing.profile import growth_factors as coached_growth
 from footsim.world.market import run_market
 from footsim.world.meta import CareerMeta, bump_players_epoch
@@ -717,6 +717,7 @@ def rollover(conn: Connection, world: World, meta: CareerMeta) -> list[str]:
         messages.append(f"{club_name(conn, club_id)} {verb} the {new_league.name}.")
 
     messages += season_turnover(conn, world, meta, calendar.season_start)
+    standing = college_standing(conn)  # as they were before this season counts
     messages += college_turnover(conn, world, meta, new, calendar.season_start)
     record_season_start(conn, world, new, calendar.season_start)
     messages += settle_expiring(conn, world, meta, calendar.season_start - timedelta(days=1),
@@ -731,7 +732,7 @@ def rollover(conn: Connection, world: World, meta: CareerMeta) -> list[str]:
     messages += new_mls_season(conn, world, meta, old, calendar.season_start)
     # Computer-run clubs invest the cash they don't need before the new budgets are set.
     invest_surplus(conn, world, meta, calendar.season_start)
-    messages += season_review(conn, world, meta, old, calendar.season_start)
+    messages += season_review(conn, world, meta, old, calendar.season_start, standing)
     start_season_finances(conn, world, meta, old, calendar.season_start)
     messages.insert(0, f"The {calendar.season} season begins.")
     return messages
@@ -899,18 +900,22 @@ def refresh_ai_tactics(conn: Connection, world: World, meta: CareerMeta, day: da
              for cid in members(conn, meta.season_id, a.competition_id)}
     existing = {r.club_id: r for r in conn.execute(select(tactic))}
     for club_id in sorted(clubs):
-        if club_id == meta.user_club_id and club_id in existing:
-            continue
-        squad = load_squad(conn, club_id, day)
-        if not squad:
-            continue
-        formation = world.picker.best_formation(club_id, "", squad, AI_FORMATIONS)
-        values = {"formation": formation, "roles": json.dumps({}), "lineup": None,
-                  "instructions": json.dumps(default_instructions(world.defs))}
-        if club_id in existing:
-            conn.execute(update(tactic).where(tactic.c.club_id == club_id).values(**values))
-        else:
-            conn.execute(tactic.insert().values(club_id=club_id, **values))
+        if club_id != meta.user_club_id or club_id not in existing:
+            set_ai_tactic(conn, world, club_id, day, club_id in existing)
+
+
+def set_ai_tactic(conn: Connection, world: World, club_id: int, day: date, exists: bool) -> None:
+    """The formation that suits the squad best, with the usual instructions."""
+    squad = load_squad(conn, club_id, day)
+    if not squad:
+        return
+    formation = world.picker.best_formation(club_id, "", squad, AI_FORMATIONS)
+    values = {"formation": formation, "roles": json.dumps({}), "lineup": None,
+              "instructions": json.dumps(default_instructions(world.defs))}
+    if exists:
+        conn.execute(update(tactic).where(tactic.c.club_id == club_id).values(**values))
+    else:
+        conn.execute(tactic.insert().values(club_id=club_id, **values))
 
 
 def next_day(day: date) -> date:

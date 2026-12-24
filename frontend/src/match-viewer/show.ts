@@ -10,32 +10,33 @@ import { cueOf, missOf, type Cue } from './cues'
 import { debugAt, drawDebug } from './debug'
 import { Fx } from './fx'
 import type { PlayerInfo, Snapshot } from './pitch'
-import type { Action, DebugSnapshot, Kit, Venue } from './protocol'
+import type { Action, DebugSnapshot, GoalInfo, Kit, Venue } from './protocol'
 import { chance } from './rig/look'
 import { clamp, smooth } from './rig/pose'
+import type { ViewChoice } from './settings'
 import { Tactical } from './tactical'
-import { Timeline, type Going, type Sync } from './timeline'
+import { Timeline, type Sync } from './timeline'
 import { contact, Tape } from './track'
 
 const KEEP = 60 // match seconds of tape kept behind the picture
 
 /** What the page knows that the picture needs. */
-export interface Match extends Going {
+export interface Match {
+  holding: GoalInfo | null // the goal the server has stopped on
   lineup: PlayerInfo[]
   kits: [Kit, Kit]
   venue: Venue
   stopped: boolean // paused by the player: nothing moves
+  over: boolean // the final whistle, or an instant result: nothing more is coming
   mine: number // the side the player manages
 }
-
-export type View = 'broadcast' | 'tactical'
 
 export class Show {
   readonly time = new Timeline()
   readonly cast: Cast
   readonly tv: Broadcast
   readonly board: Tactical
-  view: View = 'broadcast'
+  view: ViewChoice = 'broadcast'
   /** The engine's debug snapshots, when the overlay is on (tactical view only). */
   debug: DebugSnapshot[] | null = null
   readonly look: Look = { names: false, radar: true, selected: null, calm: false }
@@ -84,6 +85,11 @@ export class Show {
     return new Show(tape, this.id, this)
   }
 
+  /** Nothing in it moved in the last picture. */
+  get still(): boolean {
+    return this.scene.still
+  }
+
   /** The replay's over: carry on from where this was. */
   back() {
     this.change()
@@ -107,17 +113,11 @@ export class Show {
   }
 
   /** On to ``now`` (milliseconds), ``dt`` seconds after the last picture. */
-  step(now: number, dt: number, sync: Sync | null, match: Match) {
+  step(now: number, dt: number, sync: Sync, match: Match) {
     const { time, cast, scene: s, tv } = this
     cast.dress(match.lineup, match.kits)
     tv.build(match.venue, match.kits)
-    if (!this.tape.frames.length) {
-      // nothing from the match yet: the ground, waiting
-      this.now += dt
-      tv.step(cast, dt, 9, false, true, this.look)
-      return
-    }
-    time.step(now, dt, this.tape, sync, match)
+    time.step(now, dt, this.tape, sync, match.holding)
     s.pt = time.pt ?? 0
     s.dm = time.dm
     s.dt = dt
@@ -192,7 +192,7 @@ export class Show {
   /** A goal or a big chance is over: hand it on, to be watched again. */
   private keep(pt: number, match: Match) {
     const { due, tape, time } = this
-    if (!due || (tape.cut === due.cut && (pt < due.t || time.holding))) return
+    if (!due || (tape.cut === due.cut && !match.over && (pt < due.t || time.holding))) return
     this.due = null
     const clip = (due.shot && tape.cut === due.cut && chanceClip(tape, due.shot, match)) || due.clip
     if (clip) this.onClip?.(clip)

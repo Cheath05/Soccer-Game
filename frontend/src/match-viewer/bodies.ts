@@ -4,7 +4,7 @@
 // engine has him, but for the odd step to put his boot, his head or his gloves on the ball.
 // Nothing is made in ``step``: it runs for every picture.
 
-import { sideOf, Script, tempo, isKick, type Act, type Call, type Dead, type Roles } from './acts'
+import { sideOf, Script, tempo, isKick, type Act, type Call, type Dead, type Flight, type Roles } from './acts'
 import { Party } from './celebrate'
 import type { PlayerInfo } from './pitch'
 import { goalBall, inNetAt, type GoalMoment } from './goal'
@@ -244,6 +244,7 @@ export class Cast implements Roles {
   readonly party = new Party()
   readonly officials = new Officials()
   private taker = -1
+  private sent: Flight | null = null // the ball last sent on its way, as it is on screen
   private lastContact = -1
   private heard = -Infinity // the calls up to here have been acted on
 
@@ -328,6 +329,7 @@ export class Cast implements Roles {
     this.right = this.attackingRight(s.pt)
     const owner = track.owner(s.pt)
     const flight = script.flight(s.pt)
+    this.sent = script.sent(s.pt)
     this.hear(s)
     const g = s.goal
     if (g && s.holding && g.u >= inNetAt(g) && !this.party.on) {
@@ -445,14 +447,17 @@ export class Cast implements Roles {
     this.live(man, s, k)
   }
 
-  /** Which side is attacking the goal on the right: the one whose keeper is on the left. */
+  /** Which side is attacking the goal on the right: the one whose keeper is on the left. With one of
+   * them sent off and nobody in his place, the other says it by the half he's in. */
   private attackingRight(t: number): number {
     this.track.man(this.keepers[0], t, at)
-    const a = at[0]
-    if (a < -5) return this.right
+    const home = at[0]
     this.track.man(this.keepers[1], t, at)
-    if (at[0] < -5) return this.right
-    return a < at[0] ? 0 : 1
+    const away = at[0]
+    if (home < -5 && away < -5) return this.right
+    if (home < -5) return away > 52.5 ? 0 : 1
+    if (away < -5) return home < 52.5 ? 0 : 1
+    return home < away ? 0 : 1
   }
 
   /** Who's standing over a dead ball. */
@@ -536,7 +541,7 @@ export class Cast implements Roles {
       track.ball(act.t + 0.12, c3)
       if (Math.hypot(c3[0] - act.x, c3[1] - act.y) > 0.15) goes = Math.atan2(c3[1] - act.y, c3[0] - act.x)
     } else {
-      const f = this.script.flights[this.script.flights.length - 1]
+      const f = this.script.sent(act.t + 0.05)
       if (f && f.from === act.p && f.to >= 0) {
         track.man(f.to, newest, at)
         goes = Math.atan2(at[1] - act.y, at[0] - act.x)
@@ -774,8 +779,7 @@ export class Cast implements Roles {
   private defending(man: Man): boolean {
     const { ball } = this
     if (ball.man >= 0) return sideOf(ball.man) !== man.team
-    const f = this.script.flights[this.script.flights.length - 1]
-    return f !== undefined && f.from >= 0 && sideOf(f.from) !== man.team
+    return this.sent !== null && this.sent.from >= 0 && sideOf(this.sent.from) !== man.team
   }
 
   /** Lined up between a dangerous free kick and his own goal. */
@@ -1077,7 +1081,7 @@ export class Cast implements Roles {
         ball.dy = clamp(man.y + (n * spot[0] + c * spot[1]) * s.size - last.y, -2, 2)
         const high = (spot[2] * s.size) / TALL
         ball.dz = last.kind === 'throw' || last.kind === 'bowl' || last.kind === 'header' ? high : kicked ? last.z : 0
-        const f = script.flights[script.flights.length - 1]
+        const f = script.sent(last.t + 0.05)
         const time = f && f.until < Infinity && f.t >= last.t - 0.15 ? f.until - last.t : 0.9
         ball.t0 = last.t
         ball.over = clamp(time * (ball.dz > 0.5 ? 0.9 : 0.55), 0.15, 1.2)
@@ -1269,7 +1273,7 @@ export class Cast implements Roles {
 }
 
 /** Whether the ball is met in ``act`` (and not just gone for). */
-const touches = (act: Act) => act.kind !== 'stumble' && act.kind !== 'fall' && act.kind !== 'hop' && act.kind !== 'tackle' && act.kind !== 'slide' && !(act.kind === 'header' && act.reach < 1)
+const touches = (act: Act) => act.kind !== 'stumble' && act.kind !== 'fall' && act.kind !== 'tackle' && act.kind !== 'slide' && !(act.kind === 'header' && act.reach < 1)
 
 /** How far a colour is from both sides' shirts. */
 const clear = (c: string, kits: [Kit, Kit]) => Math.min(distance(c, kits[0].shirt), distance(c, kits[1].shirt), distance(c, kits[0].keeper.shirt) + 0.08, distance(c, kits[1].keeper.shirt) + 0.08)

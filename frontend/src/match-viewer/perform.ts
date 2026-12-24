@@ -3,7 +3,7 @@
 
 import type { Act } from './acts'
 import * as pose from './rig/pose'
-import { P, clamp, type Pose } from './rig/pose'
+import { clamp, type Pose } from './rig/pose'
 import { J, Skeleton } from './rig/skeleton'
 
 /** The ball's place at a kick, from the hips' ground: forward and to the side of the foot he uses. */
@@ -65,9 +65,6 @@ export function perform(p: Pose, act: Act, a: number, vf: number, beat: number) 
       break
     case 'block':
       pose.block(p, a, w)
-      break
-    case 'hop':
-      p[P.lift] = Math.max(p[P.lift], 0.32 * Math.max(0, 1 - (a * a) / 0.065))
       break
   }
   if (left) pose.mirror(p)

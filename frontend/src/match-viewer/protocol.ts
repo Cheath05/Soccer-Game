@@ -129,7 +129,8 @@ interface Did {
 }
 export type Action = Did &
   (
-    | { k: 'pass'; to: number; kind: string; lofted: boolean; restart: string | null }
+    // headed: he sent it on with the header just before
+    | { k: 'pass'; to: number; kind: string; lofted: boolean; restart: string | null; headed: boolean }
     | { k: 'receive'; won: string | null }
     | { k: 'touch' }
     | { k: 'header'; o: number | null; won: string }

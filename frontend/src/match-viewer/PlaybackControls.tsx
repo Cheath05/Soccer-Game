@@ -20,13 +20,14 @@ interface Props {
 
 // Speed only changes how fast you watch: the match is the same at any speed.
 export default function PlaybackControls({ match, view, layout, replay, onPanel }: Props) {
-  const { live, ended, send } = match
+  const { live, link, ended, send } = match
   const { touch } = useDevice()
   // the smallest phones on their side: which view it is goes in with the other choices
   const tight = !!useMediaQuery('(max-width: 739px)', false, { getInitialValueInEffect: false }) && layout === 'side'
   const big = touch || layout !== 'desk' // tap targets of at least 44px
   const h = big ? 44 : 34
-  const over = !live || !!ended || live.finished
+  const over = !live || ended || live.finished
+  const off = link !== 'open' // no line to the match: nothing to tell it with
   const segments = {
     size: big ? 'sm' : 'xs',
     radius: 'xl',
@@ -42,7 +43,7 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
       radius="xl"
       variant={live?.paused ? 'filled' : 'light'}
       color={live?.paused ? 'teal' : 'gray'}
-      disabled={over || live?.atBreak}
+      disabled={over || off || live?.atBreak}
       onClick={() => send({ type: live?.paused ? 'resume' : 'pause' })}
     >
       {live?.paused ? 'Play' : 'Pause'}
@@ -50,13 +51,14 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
   )
   const speed = (
     <Tooltip key="speed" label="1× plays each half in about 5 minutes">
-      <SegmentedControl {...segments} aria-label="Speed" value={String(live?.speed ?? 1)} onChange={(v) => send({ type: 'speed', value: Number(v) })} data={(live?.speeds ?? [1]).map((s) => ({ value: String(s), label: `${s}×` }))} />
+      <SegmentedControl {...segments} disabled={off} aria-label="Speed" value={String(live?.speed ?? 1)} onChange={(v) => send({ type: 'speed', value: Number(v) })} data={(live?.speeds ?? [1]).map((s) => ({ value: String(s), label: `${s}×` }))} />
     </Tooltip>
   )
   const mode = (
     <SegmentedControl
       key="mode"
       {...segments}
+      disabled={off}
       aria-label="Show"
       value={live?.mode === 'highlights' ? 'highlights' : 'full'}
       onChange={(v) => send({ type: 'mode', value: v })}
@@ -86,7 +88,7 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
       radius="xl"
       h={h}
       px={big ? 'md' : 'sm'}
-      disabled={over}
+      disabled={over || off}
       onClick={() => {
         send({ type: 'finish' })
         close?.()

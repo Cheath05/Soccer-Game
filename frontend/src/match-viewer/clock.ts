@@ -1,7 +1,5 @@
 // The football clock as shown on the scoreboard (mirrors backend match/engine/clock.py).
 
-import type { LiveState } from './protocol'
-
 const PERIOD_START_MINUTE: Record<number, number> = { 1: 0, 2: 45, 3: 90, 4: 105 }
 const PERIOD_SECONDS: Record<number, number> = { 1: 2700, 2: 2700, 3: 900, 4: 900 }
 
@@ -18,14 +16,20 @@ export function formatClock(period: number, elapsed: number): string {
   return `${mmss(start + regulation)} +${mmss(elapsed - regulation)}`
 }
 
-type Standing = Pick<LiveState, 'finished' | 'atBreak' | 'pens'> & { clock: { period: number } }
+/** What of a live match's state (protocol.ts LiveState) says how far it has got. */
+interface Standing {
+  t: number
+  clock: { period: number; elapsed: number }
+  atBreak: boolean
+  finished: boolean
+  pens: [number, number] | null
+}
 
-/** What the clock says with the picture at ``playhead`` (null: before there is one). */
-export function clockText(live: Standing & { t: number; clock: { elapsed: number } }, playhead: number | null): string {
-  const { period, elapsed } = live.clock
-  if (live.finished) return live.pens ? 'Pens' : period > 2 ? 'AET' : 'FT'
-  if (live.atBreak) return period === 1 ? 'HT' : formatClock(period, (PERIOD_SECONDS[period] ?? 2700) - 1e-6).replace(/\d+:59$/, (last) => last)
-  return formatClock(period, Math.max(0, elapsed + (playhead === null ? 0 : playhead - live.t)))
+/** What the scoreboard's clock says with the picture at match time ``playhead`` (null: not there yet). */
+export function clockText({ t, clock: { period, elapsed }, atBreak, finished, pens }: Standing, playhead: number | null): string {
+  if (finished) return pens ? 'Pens' : period > 2 ? 'AET' : 'FT'
+  if (atBreak) return period === 1 ? 'HT' : mmss((PERIOD_START_MINUTE[period + 1] ?? 0) * 60)
+  return formatClock(period, elapsed + (playhead === null ? 0 : playhead - t))
 }
 
 export function periodName({ clock: { period }, atBreak, finished, pens }: Standing): string {

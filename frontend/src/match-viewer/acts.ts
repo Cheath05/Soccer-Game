@@ -22,7 +22,6 @@ export type ActKind =
   | 'stumble'
   | 'fall' // brought down, and up again later
   | 'block'
-  | 'hop' // the wall, as the kick is struck
 
 /** One thing one man does. ``t`` is the match time it's all about: when he meets the ball. */
 export class Act {
@@ -87,7 +86,6 @@ const SPANS: Record<ActKind, [number, number]> = {
   stumble: [-0.06, 0.75],
   fall: [-0.04, 2.05],
   block: [-0.3, 0.45],
-  hop: [-0.3, 0.3],
 }
 
 /** How a man is known to the script: which side he's on, and whether he's the keeper. */
@@ -141,6 +139,7 @@ export class Script {
   readonly flights: Flight[] = []
   readonly calls: Call[] = []
   private read = 0
+  private cut = 0
   private shot: { t: number; p: number; y: number; z: number; act: Act | null; header: boolean } | null = null
 
   private readonly tape: Tape
@@ -155,10 +154,19 @@ export class Script {
 
   /** Read what's new on the tape. */
   catchUp() {
-    const { actions, gone } = this.tape
+    const { actions, gone, cut } = this.tape
+    if (cut !== this.cut) {
+      // another part of the match (a highlight): nothing that was going on still is
+      this.cut = cut
+      for (const list of [...this.acts, this.deads, this.flights, this.calls]) list.length = 0
+      this.shot = null
+    }
     if (this.read < gone) this.read = gone
-    for (let i = this.read - gone; i < actions.length; i++) this.take(actions[i])
-    this.read = gone + actions.length
+    while (this.read - gone < actions.length) {
+      // counted as read first: one it can't make sense of isn't tried again for every picture
+      const a = actions[this.read++ - gone]
+      this.take(a)
+    }
   }
 
   /** Let go of what was over well before ``t``. */
@@ -173,10 +181,16 @@ export class Script {
     return null
   }
 
+  /** The last time the ball was sent on its way, up to ``t``: the tape goes on past what's on screen. */
+  sent(t: number): Flight | null {
+    for (let i = this.flights.length - 1; i >= 0; i--) if (this.flights[i].t <= t) return this.flights[i]
+    return null
+  }
+
   /** The ball's flight at ``t``. */
   flight(t: number): Flight | null {
-    for (let i = this.flights.length - 1; i >= 0; i--) if (this.flights[i].t <= t) return t < this.flights[i].until ? this.flights[i] : null
-    return null
+    const f = this.sent(t)
+    return f && t < f.until ? f : null
   }
 
   private add(kind: ActKind, p: number, t: number, x: number, y: number): Act {
@@ -219,10 +233,9 @@ export class Script {
   }
 
   private kick(a: Action & { k: 'pass' }) {
+    if (a.headed) return // his header is what sent it
     const keeper = this.roles.keeper(sideOf(a.p)) === a.p
     const before = this.last(a.p, a.t)
-    // heading it away, not kicking it
-    if (before && before.kind === 'header' && Math.abs(before.t - a.t) < 0.2) return
     let long = 34
     if (a.to >= 0) {
       this.track.man(a.to, a.t, two)
@@ -251,9 +264,9 @@ export class Script {
     const { roles } = this
     switch (a.k) {
       case 'pass':
-        this.met(a.t)
+        this.met(t)
         this.kick(a)
-        this.flights.push({ from: a.p, to: a.to, t: a.t, until: Infinity, shot: false, aim: 0 })
+        this.flights.push({ from: a.p, to: a.to, t, until: Infinity, shot: false, aim: 0 })
         break
       case 'receive':
       case 'touch': {

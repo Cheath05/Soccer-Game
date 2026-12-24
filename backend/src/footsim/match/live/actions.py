@@ -7,7 +7,8 @@ change a match. Each is ``{t, k, p, x, y, ...}``: the match time, the kind, the 
 index (-1: nobody) and the place in pitch metres. Kinds and what else they carry:
 
   pass      to (-1: a clearance), kind (pass|through|cross|throw|clearance), lofted, restart (the
-            restart it took, or None)
+            restart it took, or None), headed (it's the header just before that sent it: one header,
+            and no kick)
   receive   won (None from a teammate's pass, else intercepted|recovered)
   touch     a heavy first touch: the ball gets away from him
   header    o (the man he beat to it, or None), won (attack|defence)
@@ -18,7 +19,7 @@ index (-1: nobody) and the place in pitch metres. Kinds and what else they carry
   shot      header, penalty, free_kick, outcome (goal|saved|off|blocked), aim ([y, z] where it
             crosses the goal line's plane), xg
   save      how (catch|tip|parry), z
-  block     how (cleared|corner|loose)
+  block     how: a shot or a cross (cleared|corner|throw|loose), or a pass (pass)
   goal      team, own_goal, penalty, assist (engine index or None)
   offside
   restart   kind, variant, team: play has stopped, and this is how it will start again
@@ -57,7 +58,7 @@ def _action(event: EngineEvent) -> tuple[str, int | None, Action] | None:
     match event.kind:
         case "pass":
             return "pass", who, {"to": d["receiver"], "kind": d["kind"], "lofted": d["lofted"],
-                                 "restart": d.get("restart")}
+                                 "restart": d.get("restart"), "headed": bool(d.get("headed"))}
         case "pass_result":
             result = d["result"]
             return "receive", d.get("by"), {"won": None if result == "complete" else result}
@@ -79,8 +80,10 @@ def _action(event: EngineEvent) -> tuple[str, int | None, Action] | None:
                                                    "aim", "xg")}
         case "save":
             return "save", who, {"how": d["how"], "z": d["z"]}
-        case "block":
+        case "block" | "cross_block":
             return "block", who, {"how": d["how"]}
+        case "pass_block":
+            return "block", who, {"how": "pass"}
         case "goal":
             return "goal", who, {"team": event.team, "own_goal": d["own_goal"],
                                  "penalty": d["penalty"], "assist": d["assist"]}

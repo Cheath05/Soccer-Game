@@ -59,7 +59,7 @@ function match(): Tape {
     frames.push({ t, ball, owner, players })
   }
   const actions: Action[] = [
-    { t: 5, k: 'pass', p: 7, x: SEVEN[0] + 0.5, y: SEVEN[1], to: 9, kind: 'pass', lofted: false, restart: null },
+    { t: 5, k: 'pass', p: 7, x: SEVEN[0] + 0.5, y: SEVEN[1], to: 9, kind: 'pass', lofted: false, restart: null, headed: false },
     { t: 6, k: 'receive', p: 9, x: NINE[0], y: NINE[1], won: null },
     { t: 8, k: 'shot', p: 9, x: NINE[0] + 0.5, y: NINE[1], header: false, penalty: false, free_kick: false, outcome: 'saved', aim: [37.4, 1.1], xg: 0.2 },
     { t: 8.8, k: 'save', p: 11, x: SAVE[0], y: SAVE[1], how: 'catch', z: SAVE[2] },
@@ -230,7 +230,7 @@ describe('the men on the pitch', () => {
     }
     const tape = new Tape()
     tape.add(frames, [
-      { t: 5, k: 'pass', p: 7, x: 88.5, y: 9, to: 9, kind: 'cross', lofted: true, restart: null },
+      { t: 5, k: 'pass', p: 7, x: 88.5, y: 9, to: 9, kind: 'cross', lofted: true, restart: null, headed: false },
       { t: 5, k: 'block', p: by, x: 88.5, y: 9, how },
       ...(restart ? [{ t: 5, k: 'restart', p: -1, x: restart.x, y: restart.y, kind: restart.kind, variant: restart.kind, team: 0 } as Action] : []),
     ])

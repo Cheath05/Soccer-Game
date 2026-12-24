@@ -1,6 +1,7 @@
 import { Box, Button, Group, Modal, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
+import { periodName } from './clock'
 import StatsPanel from './StatsPanel'
 import type { LiveMatch } from './useLiveMatch'
 
@@ -19,7 +20,7 @@ export default function HalfTimePanel({ match, sheet = false, low = false }: { m
     <Stack gap="sm">
       {!low && (
         <Group justify="space-between">
-          <Title order={3}>{live.clock.period === 1 ? 'Half-time' : 'Break'}</Title>
+          <Title order={3}>{periodName(live)}</Title>
           <Title order={3}>
             {live.score[0]} – {live.score[1]}
           </Title>

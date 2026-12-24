@@ -1,7 +1,8 @@
 import { Box, Text } from '@mantine/core'
+import { useEffect, useState } from 'react'
 
 import { aggText } from '../lib/format'
-import { formatClock, periodName } from './clock'
+import { clockText, periodName } from './clock'
 import { swatch } from './colors'
 import type { LiveMatch } from './useLiveMatch'
 
@@ -44,29 +45,32 @@ function Team({ name, color, side, layout }: { name: string; color: string; side
   )
 }
 
-// Score and football clock. The clock follows the pitch picture (which runs a moment behind
-// the engine) so a goal and its minute appear together.
+/** The football clock. It follows the picture, and keeps itself: nothing else on the page has to be
+ * drawn again for it. */
+function Clock({ copy }: { copy: LiveMatch['copy'] }) {
+  const [text, setText] = useState('')
+  useEffect(() => {
+    const look = () => copy.state && setText(clockText(copy.state, copy.playhead))
+    look()
+    const timer = window.setInterval(look, 100)
+    return () => window.clearInterval(timer)
+  }, [copy])
+  return <>{text}</>
+}
+
+// Score and football clock, as they stand at the moment on screen.
 export default function ScoreBar({ match, competition, firstLeg = null, unseenGoalT = null, layout }: Props) {
-  const live = match.live
+  const { live, copy } = match
   if (!live) return null
-  const playhead = match.playhead.current
-  const behind = playhead !== null ? Math.max(0, live.t - playhead) : 0
-  // The score follows the picture too: a goal counts once it has been seen in the net.
   const score: [number, number] = [live.score[0], live.score[1]]
-  if (playhead !== null && !live.finished) {
-    for (const f of live.feed) {
-      if (f.type !== 'goal' || f.team === null) continue
-      if (f.t > playhead + 0.05 || (unseenGoalT !== null && Math.abs(f.t - unseenGoalT) < 0.01)) score[f.team] -= 1
-    }
-  }
-  const still = live.atBreak || live.finished || live.clock.state !== 'playing'
-  const elapsed = still ? live.clock.elapsed : Math.max(0, live.clock.elapsed - behind)
-  const clock = live.finished ? 'FT' : live.atBreak ? 'HT' : formatClock(live.clock.period, elapsed)
-  const running = !live.paused && !live.atBreak && !live.finished
+  // a goal counts once it has been seen in the net
+  const { holding } = live
+  if (holding && unseenGoalT !== null && Math.abs(holding.t - unseenGoalT) < 0.05) score[holding.team] -= 1
+  const running = !live.paused && !live.atBreak && !live.finished && match.link === 'open'
   const status =
     live.restart && !live.atBreak && !live.finished
       ? `${RESTART_NAMES[live.restart.variant] ?? live.restart.kind} · ${live.teams[live.restart.team].name}`
-      : periodName(live.clock.period, live.atBreak, live.finished)
+      : periodName(live)
   const small = layout !== 'desk'
   const figures = (
     <Text c="white" fw={800} aria-label="Score" style={{ fontSize: layout === 'desk' ? '2.3rem' : layout === 'phone' ? '1.8rem' : '1.25rem', lineHeight: 1, fontVariantNumeric: 'tabular-nums', letterSpacing: 1, whiteSpace: 'nowrap' }}>
@@ -76,6 +80,7 @@ export default function ScoreBar({ match, competition, firstLeg = null, unseenGo
   const time = (
     <Box style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
       <Box
+        role="timer"
         aria-label="Match clock"
         style={{
           display: 'inline-flex',
@@ -91,7 +96,7 @@ export default function ScoreBar({ match, competition, firstLeg = null, unseenGo
         }}
       >
         {running && <Box w={7} h={7} style={{ background: '#ef4444', borderRadius: '50%' }} />}
-        {clock}
+        <Clock copy={copy} />
       </Box>
       {live.clock.added !== null && !live.finished && !live.atBreak && (
         <Box style={{ background: 'rgba(251,146,60,0.25)', color: '#fdba74', borderRadius: 999, padding: '2px 8px', fontSize: 12, fontWeight: 700 }}>
@@ -99,6 +104,12 @@ export default function ScoreBar({ match, competition, firstLeg = null, unseenGo
         </Box>
       )}
     </Box>
+  )
+  const { pens } = live
+  const shootOut = pens && (
+    <Text span aria-label="Penalties" fw={600} style={{ color: 'rgba(255,255,255,0.75)', fontSize: small ? 12 : 14, fontVariantNumeric: 'tabular-nums' }}>
+      ({pens[0]}–{pens[1]} pens)
+    </Text>
   )
   const aggregate = firstLeg && (
     <Text span aria-label="Aggregate" fw={600} style={{ color: 'rgba(255,255,255,0.75)', fontSize: small ? 12 : 14, fontVariantNumeric: 'tabular-nums' }}>
@@ -116,6 +127,7 @@ export default function ScoreBar({ match, competition, firstLeg = null, unseenGo
         {away}
         {time}
         {aggregate}
+        {shootOut}
       </Box>
     )
   }
@@ -139,6 +151,7 @@ export default function ScoreBar({ match, competition, firstLeg = null, unseenGo
           {status}
         </Text>
         {aggregate}
+        {shootOut}
         {competition && !small && (
           <Text span size="xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
             {competition}

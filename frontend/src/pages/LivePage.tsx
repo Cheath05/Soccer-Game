@@ -4,10 +4,12 @@ import { useMediaQuery } from '@mantine/hooks'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useCareer } from '../api/hooks'
-import { useDevice } from '../lib/device'
+import { useDevice, useTall } from '../lib/device'
 
+import Commentary from '../match-viewer/Commentary'
 import GoalBanner from '../match-viewer/GoalBanner'
 import HalfTimePanel from '../match-viewer/HalfTimePanel'
+import LineNotice from '../match-viewer/LineNotice'
 import MatchView from '../match-viewer/MatchView'
 import PlaybackControls from '../match-viewer/PlaybackControls'
 import PlayerCard from '../match-viewer/PlayerCard'
@@ -16,18 +18,16 @@ import ScoreBar, { type LiveLayout } from '../match-viewer/ScoreBar'
 import StatsPanel from '../match-viewer/StatsPanel'
 import SubsPanel from '../match-viewer/SubsPanel'
 import { clipText, type Clip, type Clips } from '../match-viewer/clips'
-import { swatch } from '../match-viewer/colors'
+import { periodName } from '../match-viewer/clock'
 import { useSettings, type ViewChoice } from '../match-viewer/settings'
 import type { GoalView } from '../match-viewer/timeline'
 import { useLiveMatch } from '../match-viewer/useLiveMatch'
-
-const IMPORTANT = new Set(['goal', 'red', 'yellow', 'penalty', 'sub', 'injury', 'half_time', 'full_time', 'penalties', 'added_time', 'period_start'])
 
 export default function LivePage() {
   const { fixtureId } = useParams({ from: '/live/$fixtureId' })
   const navigate = useNavigate()
   const match = useLiveMatch(fixtureId)
-  const { live, error, notice, ended, send } = match
+  const { live, copy, link, error, notice, ended, send, again } = match
   const settings = useSettings()
   const [debug, setDebug] = useState(false)
   const debugAvailable = new URLSearchParams(window.location.search).get('debug') === '1'
@@ -54,16 +54,26 @@ export default function LivePage() {
     }
   }, [layout])
   // The picture is the star: as tall as it can be with the controls still under it.
+  const tall = useTall()
   const heightFor = useCallback(
     (width: number, view: ViewChoice) => {
-      const tall = window.innerHeight
       if (layout === 'side') return Math.max(160, picture.current?.clientHeight ?? tall - 58)
       if (layout === 'phone') return view === 'tactical' ? tall * 0.62 : Math.max(300, Math.min(width * 0.96, tall * 0.48))
       const most = Math.max(340, tall - 290) // the header, the score and the controls take the rest
       return view === 'tactical' ? most : Math.max(340, Math.min(width * 0.66, most))
     },
-    [layout],
+    [layout, tall],
   )
+  // A phone that's put away stops the match: it would go on with nobody watching until the line dropped.
+  useEffect(() => {
+    if (!touch) return
+    const away = () => {
+      const now = copy.state
+      if (document.hidden && now && !now.paused && !now.finished) send({ type: 'pause' })
+    }
+    document.addEventListener('visibilitychange', away)
+    return () => document.removeEventListener('visibilitychange', away)
+  }, [touch, copy, send])
   // Replays: what there is to see again, the one on now, and the one offered over the picture.
   const [clips, setClips] = useState<Clips>({ goal: null, chance: null })
   const [replay, setReplay] = useState<Clip | null>(null)
@@ -88,17 +98,18 @@ export default function LivePage() {
     setSelected(null)
     setReplay(clip)
   }
-  const { liveRef } = match
   const endReplay = useCallback(() => {
-    if (wasPlaying.current && liveRef.current?.paused) send({ type: 'resume' })
+    if (wasPlaying.current && copy.state?.paused) send({ type: 'resume' })
     wasPlaying.current = false
     setReplay(null)
-  }, [send, liveRef])
-  const career = useCareer()
-  const fixture = career.data?.next_fixture
-  const competition = fixture && String(fixture.id) === fixtureId ? (fixture.stage_name ? `${fixture.competition_name} · ${fixture.stage_name}` : fixture.competition_name) : null
-  const firstLeg: [number, number] | null =
-    fixture && String(fixture.id) === fixtureId && fixture.leg1_home !== null && fixture.leg1_away !== null ? [fixture.leg1_home, fixture.leg1_away] : null
+  }, [send, copy])
+  // Which match it is, kept: once it's over it's no longer the career's next one.
+  const next = useCareer().data?.next_fixture ?? null
+  const [fixture, setFixture] = useState(next)
+  if (next && next !== fixture && String(next.id) === fixtureId) setFixture(next)
+  const ours = fixture && String(fixture.id) === fixtureId ? fixture : null
+  const competition = ours && (ours.stage_name ? `${ours.competition_name} · ${ours.stage_name}` : ours.competition_name)
+  const firstLeg: [number, number] | null = ours && ours.leg1_home !== null && ours.leg1_away !== null ? [ours.leg1_home, ours.leg1_away] : null
 
   if (error) {
     return (
@@ -112,40 +123,22 @@ export default function LivePage() {
   }
 
   const user = live?.userTeam ?? 0
-  const playhead = match.playhead.current ?? 0
-  // Commentary follows the picture: nothing is told before it has been seen.
-  const feed = (live?.feed ?? []).filter(
-    (f) =>
-      live?.finished ||
-      (f.t <= playhead + 0.5 && !(f.type === 'goal' && goalView.unseenT !== null && Math.abs(f.t - goalView.unseenT) < 0.01)),
-  )
   const selectedStatus = selected !== null ? live?.status.players.find((p) => p.index === selected) : undefined
-
-  const lines = (
-    <Stack gap={4}>
-      {feed.map((f, i) => (
-        <Text key={`${f.t}-${i}`} size="sm" fw={IMPORTANT.has(f.type) ? 700 : 400} c={f.type === 'goal' ? 'teal' : undefined}>
-          <Text span c="dimmed" size="xs" style={{ fontVariantNumeric: 'tabular-nums' }}>
-            {f.clock}{' '}
-          </Text>
-          {f.team !== null && (
-            <Box component="span" display="inline-block" w={8} h={8} mr={6} style={{ background: swatch(live?.kits[f.team]), borderRadius: 2 }} />
-          )}
-          {f.text}
-        </Text>
-      ))}
-    </Stack>
-  )
+  const unseenT = live?.finished ? null : goalView.unseenT
+  const lines = live && <Commentary feed={live.feed} kits={live.kits} unseenT={unseenT} />
+  const [home, away] = live?.teams ?? []
+  const pens = live?.pens ?? null
 
   return (
     <div className="fs-live" data-layout={layout}>
       <div className="fs-live-score">
-        <ScoreBar match={match} competition={competition} firstLeg={firstLeg} unseenGoalT={goalView.unseenT} layout={layout} />
+        <ScoreBar match={match} competition={competition} firstLeg={firstLeg} unseenGoalT={unseenT} layout={layout} />
       </div>
       <div className="fs-live-main">
         <div className="fs-live-picture" ref={picture}>
           <MatchView match={match} fixture={Number(fixtureId)} view={view} debug={debug} upright={portrait} selected={selected} onSelect={setSelected} onGoalView={setGoalView} heightFor={heightFor} replay={replay} onReplayOver={endReplay} onClip={onClip} />
-          <GoalBanner goal={replay ? null : goalView.banner} live={live} />
+          <GoalBanner goal={replay || ended ? null : goalView.banner} live={live} />
+          <LineNotice link={link} again={again} />
           {replay && (
             <div className="fs-live-replay">
               <b>REPLAY</b>
@@ -200,10 +193,11 @@ export default function LivePage() {
             </Text>
           )}
           {ended && (
-            <Alert color="teal" title="Full time">
+            <Alert color="teal" title={live && periodName(live)}>
               <Group>
                 <Text>
-                  {live?.teams[0].name} {ended[0]} – {ended[1]} {live?.teams[1].name}
+                  {home?.name} {live?.score[0]} – {live?.score[1]} {away?.name}
+                  {pens && `. ${(pens[0] > pens[1] ? home : away)?.name} win ${Math.max(...pens)}–${Math.min(...pens)} on penalties.`}
                 </Text>
                 <Button size="xs" onClick={() => void navigate({ to: '/match/$fixtureId', params: { fixtureId } })}>
                   Match report
@@ -220,7 +214,7 @@ export default function LivePage() {
       <div className="fs-live-panel" data-open={panel || undefined}>
         <div className="fs-live-close">
           <Text fw={700}>
-            {live?.teams[0].name} v {live?.teams[1].name}
+            {home?.name} v {away?.name}
           </Text>
           <CloseButton size={44} aria-label="Back to the picture" onClick={() => setPanel(false)} />
         </div>

@@ -43,9 +43,11 @@ export class Tape {
   }
 }
 
-/** When the ball is met or leaves in action ``a``: a kick at its own time, the rest a step later. */
+/** When action ``a`` is seen: a kick, a challenge and the final whistle at their own time, and a ball
+ * that's met (a touch, a header, a save) a step later. */
 export function contact(a: Action): number {
-  return a.k === 'pass' || a.k === 'taken' || a.k === 'duel' || (a.k === 'shot' && !a.header) ? a.t : a.t + TICK
+  const now = a.k === 'taken' || a.k === 'duel' || a.k === 'period' || (a.k === 'pass' && !a.headed) || (a.k === 'shot' && !a.header)
+  return now ? a.t : a.t + TICK
 }
 
 /** Whether the ball is where action ``a`` happened, at its ``contact``. */

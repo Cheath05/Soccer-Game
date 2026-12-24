@@ -41,6 +41,7 @@ export function cueOf(a: Action, shot: Shot | null, mine: number): Cue | null {
   }
   switch (a.k) {
     case 'pass':
+      if (a.headed) return null // the header has been heard
       say('kick', a.kind === 'throw' ? 0.06 : a.lofted ? 0.42 : 0.2)
       if (a.lofted && a.kind !== 'throw') cue.turf = 3
       return cue

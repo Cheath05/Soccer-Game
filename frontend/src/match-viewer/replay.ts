@@ -24,7 +24,7 @@ export class Rerun {
     this.clip = clip
     this.show = live.again(clip.frames, clip.actions, clip.from)
     this.sync = { shown: clip.from, wall: 0, speed: 1, pace: replayPace(clip), moving: true, holdAt: clip.kind === 'goal' ? clip.t : null }
-    this.match = { holding: null, stopped: false, lineup: clip.lineup, kits: clip.kits, venue: clip.venue, mine: clip.mine }
+    this.match = { holding: null, stopped: false, over: false, lineup: clip.lineup, kits: clip.kits, venue: clip.venue, mine: clip.mine }
   }
 
   /** On by ``dt`` seconds. */

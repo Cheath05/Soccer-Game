@@ -27,7 +27,6 @@ from footsim.match.engine.pitch import LENGTH
 STEP = 0.5  # match seconds between the points of a plan
 TICKS = 5  # the engine's ticks in one
 HALF = 2700.0
-HASTE = 1.6  # how much harder than usual it may slow down for what nobody saw coming
 
 
 def _seconds(low: float, high: float, span: float) -> float:
@@ -132,7 +131,7 @@ class PacePlanner:
         self.up = swing / rules.ease_out
         self.lead = round(rules.ahead / STEP)
         # No quicker than it could slow down from for a shot nobody saw coming.
-        self.most = min(rules.fastest, rules.close + HASTE * self.down * rules.ahead)
+        self.most = min(rules.fastest, rules.close + rules.haste * self.down * rules.ahead)
         self.final = 0.0
 
     # --- what it's told -----------------------------------------------------------------------
@@ -301,7 +300,7 @@ class PacePlanner:
         ahead = self.want[k:k + self.lead + 1]
         rate = min(self.rate + self.up * STEP,
                    *(w + self.down * i * STEP for i, w in enumerate(ahead)))
-        rate = max(rate, self.rate - HASTE * self.down * STEP, self.rules.close)
+        rate = max(rate, self.rate - self.rules.haste * self.down * STEP, self.rules.close)
         real = _seconds(self.rate, rate, STEP)
         self.spent += real
         self.extra += real - STEP / quick * self._even(self.dead / len(self.want))

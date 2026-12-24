@@ -22,8 +22,9 @@ class PlaybackPaceDef(DefModel):
     set_pieces: list[str]  # restart variants worth slowing down for
 
     ahead: float = Field(gt=0)  # match seconds the engine keeps ahead of the settled plan
-    ease_in: float = Field(gt=0)  # real seconds to slow down from quick to action
-    ease_out: float = Field(gt=0)  # ...and to speed up again
+    ease_in: float = Field(gt=0)  # real seconds to slow down from quick to action...
+    haste: float = Field(ge=1)  # ...and how much harder it may for what nobody saw coming
+    ease_out: float = Field(gt=0)  # real seconds to speed up again
     run_in: float = Field(ge=0)  # match seconds of an attack shown before it's dangerous
     shortest_action: float = Field(ge=0)  # match seconds slow play lasts at least
     shortest_quick: float = Field(ge=0)  # real seconds before an attack can slow it down again

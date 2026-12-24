@@ -22,8 +22,9 @@ pace:                         # how that time is shared out (match/live/pace.py)
   set_pieces: [corner, penalty, dangerous_free_kick]
   ahead: 12                   # match seconds the engine keeps ahead, to slow down before something
                               # happens rather than after it (from full pace that takes 6 of them)
-  ease_in: 0.9                # real seconds to slow down from quick to action
-  ease_out: 1.0               # ...and to speed up again
+  ease_in: 0.9                # real seconds to slow down from quick to action...
+  haste: 1.6                  # ...and how much harder it may for what nobody saw coming
+  ease_out: 1.0               # real seconds to speed up again
   run_in: 2                   # match seconds of an attack shown before it gets dangerous
   shortest_action: 8          # match seconds a slow stretch lasts at least (3 real seconds)
   shortest_quick: 2           # real seconds before the next attack can slow it down again, besides

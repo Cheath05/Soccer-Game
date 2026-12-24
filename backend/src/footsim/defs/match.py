@@ -6,6 +6,7 @@ from pydantic import Field, model_validator
 
 from footsim.defs.common import DefModel
 from footsim.defs.positions import PositionGroup
+from footsim.defs.presentation import PlaybackPaceDef
 
 
 class InstructionDef(DefModel):
@@ -63,10 +64,13 @@ class PresentationDef(DefModel):
     speeds: list[float]
     default_speed: float
     max_frames_per_second: int = Field(gt=0)
-    lookahead_seconds: float = Field(ge=0)  # real seconds simulated ahead of what's shown
+    lookahead_seconds: float = Field(ge=0)  # real seconds of play sent ahead of what's shown
+    send_ahead: float = Field(ge=0)  # match seconds of play the viewer has in hand at least
+    pace: PlaybackPaceDef  # how the time in a half is shared out
     highlight_before: float = Field(ge=0)  # game seconds shown before a highlight
     highlight_after: float = Field(ge=0)
-    highlight_rate: float = Field(gt=0)  # match seconds per real second replaying one
+    highlight_whistle: float = Field(ge=0)  # game seconds shown before a break
+    highlight_rate: float = Field(gt=0)  # match seconds per real second in one, at most
     goal_pause: float = Field(ge=0)  # real seconds the picture holds on a goal
     actions_before: float = Field(ge=0)  # match seconds of actions sent with the first frames
     venue: VenueDef

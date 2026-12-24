@@ -2,14 +2,61 @@
 # plays the full 90 minutes (plus added time) second by second, and the result is the same
 # at any speed.
 
-real_seconds_per_half: 300    # at 1x a 45-minute half takes about 5 real minutes (9 match s per s)
+real_seconds_per_half: 300    # at 1x a 45-minute half takes about 5 real minutes: 9 match seconds a
+                              # real second on average, slower and quicker as below
 speeds: [0.5, 1, 2, 4, 8]
 default_speed: 1
 max_frames_per_second: 30     # positions sent to the viewer, which interpolates between them
-lookahead_seconds: 0.25       # the engine runs this far (real time) ahead of what's on screen
+lookahead_seconds: 0.3        # play and pace are sent this far (real time) ahead of the picture...
+send_ahead: 3                 # ...and at least this many match seconds, to see a kick coming
+pace:                         # how that time is shared out (match/live/pace.py). Match seconds a
+                              # real second at 1x: the viewer's speed multiplies all of it
+  close: 1.5                  # around a shot, a save or a goal
+  action: 2.5                 # attacks, breaks and set pieces in range: running looks like running...
+  action_range: [2, 3]        # ...moved within these limits so that a half keeps its length
+  quick: 18                   # settled play elsewhere...
+  quick_range: [9, 26]        # ...and its limits. 9 is the average: a half with nothing to see
+  dead: 1.6                   # times quicker still while the ball is dead
+  setup: 14                   # but no quicker than this while a set piece in range is set up
+  set_pieces: [corner, penalty, dangerous_free_kick]
+  ahead: 8                    # match seconds the engine keeps ahead, to slow down before something
+                              # happens rather than after it
+  ease_in: 0.9                # real seconds to slow down from quick to action
+  ease_out: 1.0               # ...and to speed up again
+  run_in: 2                   # match seconds of an attack shown before it gets dangerous
+  shortest_action: 8          # match seconds a slow stretch lasts at least (3 real seconds)
+  shortest_quick: 2           # real seconds before the next attack can slow it down again, besides
+                              # the easing. Shots and set pieces always do
+  gap: 6                      # with less than this between two slow stretches (match s), they're one
+  linger: [1, 4]              # match seconds it stays slow once the danger has gone: when the ball
+                              # is out or the other side has it, and when the attack may go on
+  patience: [12, 24]          # match seconds over which a long spell round the box wears off...
+  worn: 0.4                   # ...to this share of its danger, unless it comes to something
+  danger: [60, 92]            # metres up the pitch where danger starts, and where it's at its most
+  wide: [14, 32]              # metres from the middle of the pitch over which it falls off...
+  wide_share: 0.7             # ...to this share of it out by the touchline
+  breaks: 0.75                # the danger of a break...
+  breaks_from: [38, 52]       # ...metres up the pitch where one can start, and where it counts in full
+  outnumbered: [3, 6]         # ...with so few opponents left behind the ball it's all of that, and
+                              # with so many it's no break
+  price: 0.6                  # the danger worth slowing down for when a half is on budget...
+  price_range: [0.1, 1.1]     # ...from a quiet half to a busy one (over 1, only shots and set
+                              # pieces slow it down)
+  thrift: 2.5                 # how strongly the price follows the budget
+  keep: 0.6                   # share of the price that keeps a slow stretch going
+  around: [1.0, 2.5]          # match seconds of ``close`` before and after a shot, a save or a goal
+  taking: [2, 4]              # match seconds of ``action`` before and after a set piece is taken
+  decision: [0.5, 3]          # ...around a penalty being given or a sending-off
+  kickoff: 4                  # ...at the start of a half
+  whistle: 2                  # ...and before the end of one
+  added_time: 240             # match seconds of added time expected until it's announced
+  dead_share: 0.33            # share of a half the ball is usually dead
+  prior: 600                  # match seconds before a half is judged by what it has been like
 highlight_before: 12          # match seconds shown before a highlight
 highlight_after: 6
-highlight_rate: 18           # a highlight is replayed no faster than this (match s per real s)
+highlight_whistle: 3          # match seconds shown before half-time and the end
+highlight_rate: 3             # a highlight goes by no quicker than this (match s a real s at 1x), and
+                              # at the match's own pace where that's slower
 goal_pause: 3.0              # real seconds the picture holds on a goal, with the scorer shown
 actions_before: 1.0          # match seconds of what players did sent with the first frames shown
 venue:                       # how big a ground is drawn, from 0 (a park) to 1 (the biggest)

@@ -1,21 +1,29 @@
 import { describe, expect, it } from 'vitest'
+import { Pace } from './pace'
 import type { Snapshot } from './pitch'
-import { Timeline, type Going, type Sync } from './timeline'
+import { Timeline, type Sync } from './timeline'
 import { Tape } from './track'
 
 const DT = 1 / 60
-const going: Going = { holding: null, playRate: 9, highlights: false, going: true }
 const frame = (t: number): Snapshot => ({ t, ball: [50, 34, 0], owner: -1, players: new Float32Array(44) })
+
+// Settled play, an attack from 160 to 190 that comes to a shot, settled play again.
+const PACE = new Pace([[100, 18], [140, 18], [158, 2.5], [176, 2.5], [180, 1.5], [188, 1.5], [200, 18], [400, 18]])
 
 /** How much longer than the quickest each message takes, over a poor connection (seconds). */
 const LATE = [0, 0.02, 0.06, 0.01, 0.09, 0.04, 0, 0.12, 0.03, 0.07]
 
-/** Watch a server whose pace is ``rate(real seconds)``: it says where it is 30 times a second, and the
- * page knows when each message was sent, not how the pace has changed since. ``see`` gets each picture's
- * step and how far it is from where the server is. */
-function watch(seconds: number, rate: (t: number) => number, see: (now: number, dm: number, off: number, fresh: boolean) => void, moving: (t: number) => boolean = () => true) {
+/** What the server's doing at a moment: how many times the pace, and whether it's stopped. */
+interface Playing {
+  speed?: number
+  stopped?: boolean
+}
+
+/** Watch a server that says where it is 20 times a second. ``see`` gets each picture's step (match
+ * seconds) and how far it is from where the server is (real seconds at the match's own pace). */
+function watch(seconds: number, playing: (now: number) => Playing, see: (now: number, dm: number, off: number, time: Timeline) => void, holdAt: number | null = null) {
   const tape = new Tape()
-  tape.add(Array.from({ length: 20000 }, (_, i) => frame(i / 10)), [])
+  tape.add(Array.from({ length: 12000 }, (_, i) => frame(100 + i / 10)), [])
   const time = new Timeline()
   const post: { at: number; sync: Sync }[] = []
   let sync: Sync | null = null
@@ -23,56 +31,92 @@ function watch(seconds: number, rate: (t: number) => number, see: (now: number, 
   let next = 0
   for (let k = 0; k * DT < seconds; k++) {
     const now = k * DT
-    if (moving(now)) there += rate(now) * DT
+    const { speed = 1, stopped = false } = playing(now)
+    if (!stopped) there = PACE.after(there, DT * speed)
+    if (holdAt !== null) there = Math.min(there, holdAt)
     if (now >= next) {
-      next += 1 / 30
-      const at = Math.max(now + LATE[Math.round(now * 30) % LATE.length], post.at(-1)?.at ?? 0) // in order, as a socket is
-      post.push({ at, sync: { shown: there, wall: now * 1000, rate: rate(now), moving: moving(now), holdAt: null } })
+      next += 1 / 20
+      const at = Math.max(now + LATE[Math.round(now * 20) % LATE.length], post.at(-1)?.at ?? 0) // in order, as a socket is
+      post.push({ at, sync: { shown: there, wall: now * 1000, speed, pace: PACE, moving: !stopped && there !== holdAt, holdAt } })
     }
     while (post.length && post[0].at <= now) sync = post.shift()!.sync
     if (!sync) continue
-    time.step(now * 1000, DT, tape, sync, going)
-    see(now, time.dm, time.pt! - there, time.fresh)
+    time.step(now * 1000, DT, tape, sync, null)
+    see(now, time.dm, PACE.seconds(there, time.pt!), time)
     time.drawn()
   }
 }
 
-describe('keeping step with a pace that changes', () => {
-  // quick, slow, quick: at once, and over half a second as the server means to
-  const sudden = (t: number) => (t < 3.02 || t > 7 ? 24 : 2)
-  const eased = (t: number) => 2 + 22 / (1 + Math.exp(-(Math.abs(t - 5) - 2) * 8))
-
-  for (const [name, rate] of [['at once', sudden], ['smoothly', eased]] as const) {
-    it(`never runs backwards, stops or jumps when it changes ${name}`, () => {
-      let least = Infinity
-      let jumps = 0
-      watch(10, rate, (now, dm, _, fresh) => {
-        if (now < 0.5) return
-        least = Math.min(least, dm)
-        if (fresh) jumps++
-      })
-      expect(least).toBeGreaterThan(0)
-      expect(jumps).toBe(0)
+describe('keeping step with a match whose pace changes', () => {
+  it('is where the server is all the way through an attack, over a poor connection', () => {
+    let off = 0
+    let least = Infinity
+    let jumps = 0
+    watch(28, () => ({}), (now, dm, gap, time) => {
+      if (now < 0.5) return
+      off = Math.max(off, Math.abs(gap))
+      least = Math.min(least, dm)
+      if (time.fresh) jumps++
     })
+    expect(off).toBeLessThan(0.02) // real seconds: it knows the pace, so late messages don't matter
+    expect(least).toBeGreaterThan(0)
+    expect(jumps).toBe(0)
+  })
 
-    it(`is level again soon after it changes ${name}`, () => {
-      let off = 0
-      watch(10, rate, (now, _, gap) => {
-        if (now > 5 && now < 6.9) off = Math.max(off, Math.abs(gap))
-      })
-      expect(off).toBeLessThan(0.5) // match seconds, two real ones after the pace dropped
+  it("goes by at the match's pace, times the speed", () => {
+    const seen: number[] = []
+    watch(9, () => ({ speed: 2 }), (_, dm, __, time) => {
+      if (time.pt! > 110 && time.pt! < 139) expect(time.rate).toBeCloseTo(36, 0)
+      if (time.pt! > 160 && time.pt! < 175) seen.push(dm / DT)
     })
-  }
+    expect(seen.length).toBeGreaterThan(100)
+    expect(Math.max(...seen)).toBeLessThan(5.2)
+    expect(Math.min(...seen)).toBeGreaterThan(4.8)
+  })
+
+  it('never runs backwards, stops or jumps when the speed is changed, and is soon level again', () => {
+    let least = Infinity
+    let jumps = 0
+    let off = 0
+    watch(12, (now) => ({ speed: now < 2 || now > 6 ? 1 : 8 }), (now, dm, gap, time) => {
+      if (now < 0.5) return
+      least = Math.min(least, dm)
+      if (time.fresh) jumps++
+      if ((now > 3.5 && now < 6) || now > 8) off = Math.max(off, Math.abs(gap))
+    })
+    expect(least).toBeGreaterThan(0)
+    expect(jumps).toBe(0)
+    expect(off).toBeLessThan(0.05)
+  })
 
   it('stays where it is when the match is paused, and goes on from there', () => {
     let least = Infinity
     let moved = 0
-    watch(6, () => 24, (now, dm) => {
+    watch(6, (now) => ({ stopped: now > 1 && now < 4 }), (now, dm) => {
       if (now < 0.5) return
       least = Math.min(least, dm)
-      if (now > 2.3 && now < 3.9) moved += dm
-    }, (t) => t < 2 || t > 4)
+      if (now > 1.3 && now < 3.9) moved += dm
+    })
     expect(least).toBeGreaterThanOrEqual(0)
     expect(moved).toBeLessThan(0.05)
+  })
+
+  it('stops on a goal, and not a moment past it', () => {
+    let at = 0
+    watch(20, () => ({ speed: 4 }), (_, __, ___, time) => {
+      at = Math.max(at, time.pt!)
+    }, 184.3)
+    expect(at).toBe(184.3)
+  })
+
+  it('goes straight there when it has been left a long way behind', () => {
+    const tape = new Tape()
+    tape.add(Array.from({ length: 4000 }, (_, i) => frame(100 + i / 10)), [])
+    const time = new Timeline()
+    const sync = (shown: number): Sync => ({ shown, wall: 0, speed: 1, pace: PACE, moving: true, holdAt: null })
+    time.step(0, DT, tape, sync(100), null)
+    time.drawn()
+    time.step(0, DT, tape, sync(300), null) // the tab was hidden meanwhile
+    expect([time.pt, time.fresh]).toEqual([300, true])
   })
 })

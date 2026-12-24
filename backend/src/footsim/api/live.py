@@ -1,15 +1,25 @@
 """Watching a match live over a WebSocket.
 
-The match is played by match.live.session.LiveSession, which keeps the engine just ahead of
+The match is played by match.live.session.LiveSession, which keeps the engine a little ahead of
 what the viewer sees. This module only moves messages: about 20 times a second it applies
 the viewer's commands, lets the session advance the match, and sends the new frames and
 state. Matches live in memory until they finish, so a page reload reconnects to the same
-match (paused). A match belongs to the career loaded when it started (see CareerSession).
+match (paused). One viewer watches a match at a time: opening it again takes it over, and the
+viewer before is told so. A match belongs to the career loaded when it started (see
+CareerSession).
 
 Protocol v3 (JSON). v3 added what the viewer draws players from: ``kits`` (init,
 match/live/kits.py), ``venue`` (init: the ground's name and size) and ``actions`` (init and
-frames, match/live/actions.py).
-  Server -> client: init | frames | ack | end | error.
+frames, match/live/actions.py), and how fast the match goes by (init and frames,
+match/live/pace.py).
+  Server -> client: init | frames | ack | end | error | taken (another viewer has the match now).
+    ``t`` is the match time on screen, and the state in the same message (score, clock, stats,
+    line-up, commentary) belongs to it; the user's own tactics and changes are the latest.
+    ``pace`` is a list of [match time, match seconds a real second at 1x]: the viewer goes on
+    from ``t`` by the straight lines between them, times ``speed``, and stops at ``hold_at``
+    until told otherwise. ``play_rate`` is the pace at ``t`` and ``rate`` the match's average.
+    ``frames`` and ``actions`` run ahead of ``t``, so the viewer sees a kick coming.
+    What hasn't changed since the last message may be left out (stats, line-up, tactics...).
   Client -> server: pause | resume | speed {value} | mode {value: full|highlights} |
     formation {key} | instruction {key, value} | sub {out, in} |
     swap {a, b} (two players on the pitch change positions) |
@@ -55,7 +65,8 @@ class LiveMatch:
     day: date
     names: tuple[str, str]
     generation: int  # the career it belongs to (CareerSession.generation)
-    # A second tab (or a reconnect) shares the match: whatever touches it runs one at a time.
+    viewer: object | None = None  # whoever is watching it (a token for the connection)
+    # Whatever touches the match runs one at a time, on whichever thread.
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -161,8 +172,10 @@ async def live_match(ws: WebSocket, fixture_id: int) -> None:
         return
     playback = live.session
     loop = asyncio.get_running_loop()
+    me = object()
 
     def opening() -> dict[str, Any]:
+        live.viewer = me
         playback.pause(loop.time())
         playback.debug = playback.engine.debug = False  # a reloaded viewer starts without it
         return playback.init_message(live.names, loop.time())
@@ -184,6 +197,10 @@ async def live_match(ws: WebSocket, fixture_id: int) -> None:
     try:
         while True:
             started = loop.time()
+            if live.viewer is not me:
+                await ws.send_json({"type": "taken", "message": (
+                    "This match is being watched in another tab or window.")})
+                return
             while pending or not inbox.empty():
                 cmd = pending.pop(0) if pending else inbox.get_nowait()
                 kind = cmd.get("type")
@@ -203,15 +220,12 @@ async def live_match(ws: WebSocket, fixture_id: int) -> None:
                 await ws.send_json({"type": "error", "message": (
                     "Another career was loaded, so this match was abandoned and not recorded.")})
                 return
-            if finishing or playback.engine.finished:
+            if finishing or playback.over(loop.time()):
                 if not await _guarded(live, lambda: _finish(session, live)):
                     await ws.send_json({"type": "error", "message": (
                         "Another career was loaded, so this match was not recorded.")})
                     return
-                engine = playback.engine
-                await ws.send_json({"type": "end", "score": list(engine.score),
-                                    "stats": engine.live_stats(), "clock": playback.clock(),
-                                    "status": playback.status(), "fixture_id": fixture_id})
+                await ws.send_json({**playback.end_message(), "fixture_id": fixture_id})
                 return
             await ws.send_json(await _guarded(live, lambda: playback.update_message(
                 playback.pump(loop.time()), loop.time())))
@@ -221,7 +235,12 @@ async def live_match(ws: WebSocket, fixture_id: int) -> None:
                 pending.append(await asyncio.wait_for(
                     inbox.get(), max(0.0, pause - (loop.time() - started))))
     finally:
-        await _guarded(live, lambda: playback.pause(loop.time()))
+        def leaving() -> None:
+            if live.viewer is me:  # nobody's watching now
+                live.viewer = None
+                playback.pause(loop.time())
+
+        await _guarded(live, leaving)
         task.cancel()
         with contextlib.suppress(Exception):
             await ws.close()

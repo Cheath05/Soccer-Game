@@ -73,27 +73,34 @@ def test_a_watched_match_sends_each_action_once(world: World) -> None:
     while now < 20.0:
         sent += session.update_message(session.pump(now), now).get("actions", [])
         now += 0.05
-    assert sent == viewer_actions(engine.log)
+    assert len(sent) > 50
+    assert sent == viewer_actions([e for e in engine.log if e.t <= session.sent_to])
 
 
-def test_a_change_made_while_highlights_wait_still_reaches_the_viewer(world: World) -> None:
+def test_a_substitution_during_a_highlight_still_reaches_the_viewer(world: World) -> None:
+    """The engine has run on, and the picture may jump past the change: the line-up still says
+    who's on by the time it's shown."""
     home = synthetic_sheet(world.defs, world.picker, 1, 74)
     away = synthetic_sheet(world.defs, world.picker, 2, 74)
     engine = MatchEngine(world.defs, home, away, derive_rng(5, "actions"), record=False)
     session = LiveSession(engine, world, world.defs.presentation, user_team=0)
     session.init_message(("Grimsby Town", "Liverpool"), 0.0)
-    session.apply({"type": "resume"}, 0.0)
     session.apply({"type": "mode", "value": "highlights"}, 0.0)
-    engine.run(max_ticks=600)
-    engine.frames.clear()
-    session.update_message(session.pump(0.0), 0.0)
-    # A replay is on: the engine waits for the picture, and a substitute comes on meanwhile.
-    session.anchor_sim, session.replay_until = engine.t - 20.0, engine.t + 5.0
-    engine.frames.clear()
-    engine.emit("sub", 0, 7)
-    pump = session.pump(0.1)
-    assert not pump.frames and not pump.skipped
-    assert [a["k"] for a in session.update_message(pump, 0.1)["actions"]] == ["sub"]
+    session.apply({"type": "resume"}, 0.0)
+    now = 0.0
+    while session.clip is None:
+        session.update_message(session.pump(now), now)
+        now += 0.05
+    off, on = engine.players[8].player_id, engine.bench[0][0].player_id
+    assert session.apply({"type": "sub", "out": off, "in": on}, now) is None
+    assert [w["in"] for w in session.state(now)["pending_subs"][0]] == [on]
+    on_screen: set[int] = set()
+    while on not in on_screen:
+        message = session.update_message(session.pump(now), now)
+        on_screen = {p["player_id"] for p in message.get("lineup", [])}
+        now += 0.05
+        assert now < 60
+    assert off not in on_screen and message["pending_subs"][0] == []
 
 
 def test_a_cross_headed_away_is_cleared_with_the_head(played: MatchEngine) -> None:

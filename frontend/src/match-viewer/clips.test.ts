@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chanceClip, clipText, goalClip, paceAt } from './clips'
+import { chanceClip, clipText, goalClip, replayPace } from './clips'
 import type { Snapshot } from './pitch'
 import type { Action, FeedItem, Kit } from './protocol'
 import { Tape } from './track'
@@ -42,8 +42,9 @@ describe('stretches kept to be seen again', () => {
   })
 
   it('is in slow motion from just before the shot', () => {
-    expect(paceAt({ shot: 100 }, 95)).toBeGreaterThan(1)
-    expect(paceAt({ shot: 100 }, 99.5)).toBeLessThan(0.6)
+    const pace = replayPace({ shot: 100 })
+    expect(pace.at(95)).toBeGreaterThan(1)
+    expect(pace.at(99.5)).toBeLessThan(0.6)
   })
 
   it("is called by the commentary's minute", () => {

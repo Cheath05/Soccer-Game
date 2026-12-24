@@ -1,16 +1,20 @@
 """A watched match: the engine plus playback, with no web framework in sight.
 
-The engine only knows simulation time. LiveSession maps it onto the viewer's real time: at
-1x a 45-minute half plays in ``real_seconds_per_half`` (5 minutes), at 2x in half that, and
-so on (data/config/match/presentation.yaml). Speed only changes how fast the viewer sees
-the match, never the match itself: the engine runs the same ticks in the same order at any
-speed, and highlights mode just skips frames.
+The engine only knows simulation time. LiveSession maps it onto the viewer's real time: at 1x a
+45-minute half takes about ``real_seconds_per_half`` (5 minutes), at 2x half that, and so on
+(data/config/match/presentation.yaml). It doesn't go by evenly: near real time in attacks,
+quickly between (match/live/pace.py). None of that changes the match, only how it's seen: the
+engine runs the same ticks in the same order at any speed, and highlights mode just doesn't show
+all of them.
 
-One timeline says what the viewer should be showing (``shown``). Pausing, resuming and
-changing speed or mode carry on from the moment on screen, so the picture never jumps; the
-engine runs a little ahead of it (``lookahead_seconds``), and the viewer steers towards it.
-At a goal the timeline holds still for ``goal_pause`` real seconds, at any speed, while the
-viewer shows who scored.
+One timeline says what the viewer should be showing (``shown``). Pausing, resuming and changing
+speed or mode carry on from the moment on screen, so the picture never jumps. At a goal the
+timeline holds still for ``goal_pause`` real seconds, at any speed, while the viewer shows who
+scored. The viewer gets the pace with each message and follows the same timeline by itself.
+
+The engine runs some match seconds ahead of the picture, so that it can slow down before
+something happens. The viewer is only told about the moment on screen (match/live/scenes.py), and
+half-time and the final whistle come when the picture gets to them.
 
 Commands that do change the match (formation, instructions, substitutions, positions and
 roles, starting the next period) are applied between two ticks and logged with that tick, so a
@@ -22,26 +26,36 @@ they're applied and logged like any other command.
 """
 
 import math
+from bisect import bisect_right
+from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+
 from footsim.defs.match import PresentationDef
+from footsim.match.engine.clock import MatchClock
 from footsim.match.engine.engine import MatchEngine
+from footsim.match.engine.pitch import LENGTH, MID_Y
 from footsim.match.engine.state import MAX_SUBS
 from footsim.match.live.actions import viewer_actions
 from footsim.match.live.kits import match_kits
-from footsim.match.ratings import match_rating
-from footsim.match.teams import SquadPlayer
-from footsim.ratings.overall import familiarity_factor
+from footsim.match.live.pace import Pace, PacePlanner
+from footsim.match.live.scenes import Scenes
 from footsim.world.context import World
 
 HIGHLIGHT_TYPES = frozenset({"goal", "shot", "penalty", "red"})
+# What moves the stats or somebody's rating enough to look at them at once.
+STIRRING = frozenset({"shot", "save", "goal", "foul", "sub", "injury", "period"})
 MATCH_COMMANDS = frozenset({"formation", "instruction", "sub", "auto_subs", "assistant",
                             "start_period", "swap", "move", "role", "cancel_sub"})
 MAX_TICKS_PER_PUMP = 3000  # never hold the event loop for long, even after falling behind
 SKIP_TICKS = 600  # highlights mode: most match time skipped in one go (60 s)
 STATUS_EVERY = 1.0  # real seconds between player status updates
 STATS_EVERY = 0.5  # real seconds between team stats updates
+FURTHEST = 2.0  # match seconds between two frames sent, at most: the viewer draws the way between
+KEPT = 1.5  # match seconds of play kept behind the picture, for a viewer that starts again
+EPS = 1e-6
 
 Command = dict[str, Any]
 
@@ -92,8 +106,7 @@ def replay(engine: MatchEngine, team: int, log: list[tuple[int, Command]]) -> No
 @dataclass
 class Pump:
     frames: list[list[float]]
-    highlight: bool = False
-    skipped: bool = False  # highlights mode passed over some of the match without showing it
+    highlight: bool = False  # the picture has jumped to another part of the match
 
 
 @dataclass
@@ -103,6 +116,14 @@ class Hold:
     t: float  # the match time it stops on
     seconds: float  # real seconds it stays there (what's left, once it has started)
     info: dict[str, Any]  # what the viewer shows meanwhile
+
+
+@dataclass
+class Clip:
+    """Highlights mode: the part of the match being shown."""
+
+    end: float
+    pace: Pace
 
 
 class LiveSession:
@@ -123,53 +144,67 @@ class LiveSession:
         self.debug = False  # send the engine's debug snapshot with each update
         self.anchor_sim = engine.t  # the match time on screen at real time anchor_wall
         self.anchor_wall = 0.0
-        self.replay_until = -1.0  # highlights: play at normal speed until this match time
-        self.last_owner = -2.0  # the ball's owner in the last frame looked at (_drain)
+        self.planner = PacePlanner(presentation.pace, presentation.real_seconds_per_half)
+        self.planner.start(engine.t, engine.clock.regulation)
         self.holds: list[Hold] = []
-        self.log_seen = len(engine.log)  # engine events already looked at for goals
+        self.clip: Clip | None = None
+        self.highlights: list[float] = []  # when each thing worth showing in highlights happened
+        self.jumped = False  # the picture has just jumped, and the viewer hasn't been told
+        self.heard = len(engine.log)  # engine events and commentary already looked at
+        self.lines = len(engine.feed)
         self.names = {sp.player_id: sp.player.name for sheet in engine.sheets
                       for sp in [*sheet.starters, *sheet.bench]}
         self.log: list[tuple[int, Command]] = []
+        self.scenes = Scenes(engine, world, user_team)
+        # The play: what's still to be sent, and what has been (kept while it's near the picture).
+        self.tape: deque[list[float]] = deque()
+        self.past: deque[list[float]] = deque([self._frame_now()])
+        self.last_sent = engine.t  # the last frame picked to be sent, and the ball's owner in it
+        self.last_owner = -2.0
+        self.sent_to = engine.t  # everything up to here has been sent
         self.feed_sent = 0
         self.actions_sent = 0  # engine events already sent as actions
-        self.lineup_sent = -1
         self.last_status = -99.0
         self.last_stats = -99.0
-        self._ovr_cache: dict[tuple[int, str, str], int] = {}
         self.staged: list[Command] = []  # substitutions chosen while paused, not yet made
 
     # --- time ----------------------------------------------------------------------------
 
     @property
     def compression(self) -> float:
-        """Match seconds per real second at 1x (9 when a half takes 5 minutes)."""
+        """Match seconds per real second at 1x, on average (9 when a half takes 5 minutes)."""
         return 45 * 60 / self.p.real_seconds_per_half
 
     @property
     def rate(self) -> float:
         return self.compression * self.speed
 
+    def play_rate(self, now: float) -> float:
+        """Match seconds per real second on screen at real time ``now``."""
+        return self.pace.at(self.shown(now)) * self.speed
+
     @property
-    def play_rate(self) -> float:
-        """Match seconds per real second on screen: a highlight is replayed no faster than
-        ``highlight_rate``."""
-        if self.mode == "highlights":
-            return min(self.rate, self.p.highlight_rate)
-        return self.rate
+    def pace(self) -> Pace:
+        return self.clip.pace if self.clip is not None else self.planner.pace
+
+    @property
+    def ready(self) -> float:
+        """How far the picture can go: the pace is settled up to here."""
+        final = self.planner.final
+        return min(final, self.clip.end) if self.clip is not None else final
 
     def _timeline(self, now: float) -> tuple[float, Hold | None, float]:
         """Where the picture is at real time ``now``: the match time on screen (before
-        clamping to the engine), the hold it's stopped on if any, and that hold's real seconds
-        left. It stands still while paused, and runs on to the whistle at a break."""
-        engine = self.engine
-        t = self.anchor_sim
-        ahead = [h for h in self.holds if h.t >= t]
-        if self.paused and not (engine.at_break or engine.finished):
+        clamping to what's ready), the hold it's stopped on if any, and that hold's real
+        seconds left. It stands still while paused."""
+        t, pace = self.anchor_sim, self.pace
+        ahead = [h for h in self.holds if t <= h.t <= self.ready + EPS]
+        if self.paused:
             hold = next((h for h in ahead if h.t == t), None)
             return t, hold, hold.seconds if hold is not None else 0.0
         budget = max(0.0, now - self.anchor_wall)  # real seconds since the anchor
         for hold in ahead:
-            reach = (hold.t - t) / self.play_rate
+            reach = pace.seconds(t, hold.t) / self.speed
             if budget < reach:
                 break
             budget -= reach
@@ -177,20 +212,20 @@ class LiveSession:
             if budget < hold.seconds:
                 return t, hold, hold.seconds - budget
             budget -= hold.seconds
-        return t + budget * self.play_rate, None, 0.0
+        return pace.after(t, budget * self.speed), None, 0.0
 
     def shown(self, now: float) -> float:
         """The match time the viewer should be showing at real time ``now``."""
-        return min(self._timeline(now)[0], self.engine.t)
+        return min(self._timeline(now)[0], max(self.anchor_sim, self.ready))
 
     def _reanchor(self, now: float) -> None:
-        """Carry on from the moment on screen (not from where the engine has got to). A hold
-        under way keeps only the time it has left."""
+        """Carry on from the moment on screen. A hold under way keeps only the time it has
+        left."""
         t, hold, left = self._timeline(now)
         if hold is not None:
             hold.seconds = left
         self.holds = [h for h in self.holds if h.t > t or h is hold]
-        self.anchor_sim = min(t, self.engine.t)
+        self.anchor_sim = min(t, max(self.anchor_sim, self.ready))
         self.anchor_wall = now
 
     def pause(self, now: float) -> None:
@@ -198,6 +233,21 @@ class LiveSession:
         if not self.paused:
             self._reanchor(now)
         self.paused = True
+
+    def whistled(self, now: float) -> bool:
+        """The picture has got to the end of the period (or of the match)."""
+        if not self._stopped:
+            return False
+        t, hold, _ = self._timeline(now)
+        return hold is None and t >= self.engine.t - EPS
+
+    def over(self, now: float) -> bool:
+        """The viewer has seen the final whistle."""
+        return self.engine.finished and self.whistled(now)
+
+    @property
+    def _stopped(self) -> bool:
+        return self.engine.at_break or self.engine.finished
 
     # --- commands --------------------------------------------------------------------------
 
@@ -209,7 +259,7 @@ class LiveSession:
             if kind == "pause":
                 self.pause(now)
             elif kind == "resume":
-                if engine.at_break:
+                if self.whistled(now):
                     return "start the next period first"
                 self._make_staged()
                 self._reanchor(now)
@@ -225,27 +275,45 @@ class LiveSession:
                 engine.shape_debug = [{}, {}]
                 engine.decision_debug = None
             elif kind == "mode":
-                self._reanchor(now)
-                self.mode = "highlights" if cmd.get("value") == "highlights" else "full"
-                self.replay_until = -1.0
+                self._set_mode("highlights" if cmd.get("value") == "highlights" else "full", now)
             elif kind in MATCH_COMMANDS:
                 if engine.finished:
                     return "the match is over"
                 if self._stage(cmd):
                     return None
                 if kind == "start_period":
+                    if not self.whistled(now):
+                        return "this period isn't over yet"
                     self._make_staged()
                 apply_command(engine, self.user_team, cmd)
                 self.log.append((engine.tick_count,
                                  {k: v for k, v in cmd.items() if k != "cmd_id"}))
                 if kind == "start_period":
-                    self.anchor_sim, self.anchor_wall = engine.t, now
-                    self.paused = False
+                    self._kick_off(now)
+                else:
+                    self.scenes.told()
             else:
                 return f"unknown command {kind!r}"
         except (ValueError, KeyError, TypeError) as exc:
             return str(exc)
         return None
+
+    def _kick_off(self, now: float) -> None:
+        engine = self.engine
+        self.planner.start(engine.t, engine.clock.regulation)
+        self.clip = None
+        self.anchor_sim, self.anchor_wall = engine.t, now
+        self.paused = False
+        self.scenes.note(engine.t)
+        self.scenes.reach(engine.t)
+
+    def _set_mode(self, mode: str, now: float) -> None:
+        self._reanchor(now)
+        self.mode, self.clip = mode, None
+        # Looking for the next highlight, the engine may have left the picture far behind: then
+        # the match carries on from the oldest play still to hand.
+        if mode == "full" and self.tape and self.tape[0][0] > self.sent_to + FURTHEST:
+            self._jump(self.tape[0][0], now)
 
     def _stage(self, cmd: Command) -> bool:
         """Keep a substitution chosen while paused (or at a break) aside, or change or call off
@@ -302,43 +370,88 @@ class LiveSession:
 
     def finish(self) -> None:
         """Play the rest of the match straight away (Instant)."""
+        engine = self.engine
         self._make_staged()
-        self.engine.hold_at_breaks = False
-        self.engine.record = False
-        self.debug = self.engine.debug = False
-        self.engine.run()
+        engine.hold_at_breaks = False
+        engine.record = False
+        self.debug = engine.debug = False
+        engine.run()
+        self.scenes.note(engine.t, closely=True)
+        self.scenes.reach(engine.t)
 
     # --- playback --------------------------------------------------------------------------
 
     def pump(self, now: float) -> Pump:
-        """Advance the match to where the viewer's clock says it should be (plus a little
-        lookahead) and return the frames to show."""
-        engine = self.engine
-        if self.paused or engine.finished or engine.at_break:
+        """Keep the engine far enough ahead of the picture, and return the frames to show."""
+        if self.paused:
             return Pump([])
-        if self.mode == "highlights" and self.shown(now) >= self.replay_until:
-            return self._skip_to_highlight(now)
-        target = self._timeline(now)[0] + self.p.lookahead_seconds * self.play_rate
+        if self.whistled(now):  # nothing more to see until the next period is started
+            self.pause(now)
+            return Pump([])
+        self._reanchor(now)  # (if the engine fell behind, the picture waited for it)
+        t = self.anchor_sim
+        if self.mode == "highlights" and (self.clip is None or t >= self.clip.end - EPS):
+            self._next_clip(t, now)
+            t = self.anchor_sim
+            if self.clip is None or t >= self.clip.end - EPS:
+                return Pump([])
+        lead = self.p.lookahead_seconds * self.speed
         ticks = 0
-        while (engine.t < target and ticks < MAX_TICKS_PER_PUMP and not engine.finished
-               and not engine.at_break):
-            engine.step()
-            ticks += 1
-        self._collect_goals()
-        if engine.at_break:
-            self.paused = True
-        return Pump(self._drain())
+        while not self._stopped and ticks < MAX_TICKS_PER_PUMP:
+            if self.planner.final >= self.planner.pace.after(t, lead):
+                break
+            for _ in range(5):  # as many as the plan moves on by
+                self._step()
+                ticks += 1
+        if self.clip is not None:
+            self.clip = self._clip(t, self._joined(self.clip.end))
+        limit = max(self.ready, min(t + self.p.send_ahead, self.engine.t))
+        frames = self._frames(min(limit, self.clip.end) if self.clip is not None else limit)
+        while self.past and self.past[0][0] < t - KEPT:
+            self.past.popleft()
+        jumped, self.jumped = self.jumped, False
+        return Pump(frames, highlight=jumped)
 
-    def _collect_goals(self) -> None:
-        """A hold for each new goal. The engine runs ahead of the screen, so the hold is in
-        place before the picture gets there."""
-        log = self.engine.log
-        for event in log[self.log_seen:]:
-            if event.kind == "goal":
-                self.holds.append(Hold(event.t, self.p.goal_pause, self._goal_info(event.t,
-                                                                                   event.team,
-                                                                                   event.data)))
-        self.log_seen = len(log)
+    def _step(self) -> None:
+        """The engine's next tick, with what the pace and the viewer need to know of it."""
+        e, plan = self.engine, self.planner
+        if self._stopped:
+            return
+        t = round(e.t, 1)
+        e.step()
+        self.tape.extend(e.frames)
+        e.frames.clear()
+        news, self.heard = e.log[self.heard:], len(e.log)
+        lines, self.lines = e.feed[self.lines:], len(e.feed)
+        for event in news:
+            plan.happened(event.kind, event.t, event.data)
+            if event.kind == "goal":  # a hold, in place before the picture gets there
+                plan.paused(self.p.goal_pause)
+                self.holds.append(Hold(event.t, self.p.goal_pause,
+                                       self._goal_info(event.t, event.team, event.data)))
+        self.highlights += [line["t"] for line in lines if line["type"] in HIGHLIGHT_TYPES]
+        due = plan.due()
+        if due:
+            plan.look(*self._standing())
+        if self._stopped:
+            plan.finish(e.t)
+        if due or news or lines or self._stopped:
+            self.scenes.note(t, any(event.kind in STIRRING for event in news))
+
+    def _standing(self) -> tuple[float, float, int | None, bool]:
+        """How the play stands, for the pace (PacePlanner.look)."""
+        e = self.engine
+        team = e.possession_team()
+        if team is None:
+            return 0.0, 0.0, None, True
+        x, y = float(e.ball[0]), float(e.ball[1])
+        upwards = e.attack_dir[team] > 0
+        left = None
+        if e.owner >= 0:
+            theirs = e.pos[e.team_indices(1 - team), 0]
+            left = int(np.count_nonzero(theirs > x if upwards else theirs < x))
+            left -= e.keeper(1 - team) is not None  # he's behind the rest
+        return x if upwards else LENGTH - x, abs(y - MID_Y), left, e.ball_dead
 
     def _goal_info(self, t: float, team: int | None, data: dict[str, Any]) -> dict[str, Any]:
         announced = next((f for f in reversed(self.engine.feed)
@@ -350,234 +463,199 @@ class LiveSession:
                 "clock": announced["clock"] if announced else None,
                 "score": announced["score"] if announced else list(self.engine.score)}
 
-    def _drain(self, limit: int | None = None) -> list[list[float]]:
-        frames = list(self.engine.frames)
-        self.engine.frames.clear()
-        if limit is not None:
-            frames = frames[-limit:]
-        if not frames:
-            return []
-        every = max(1, math.ceil(self.play_rate * 10 / self.p.max_frames_per_second))
+    def _frame_now(self) -> list[float]:
+        """Where everyone is before a ball is kicked. After that the engine records it."""
+        e = self.engine
+        return [round(e.t, 1), *(round(float(v), 2) for v in e.ball), round(e.ball_z, 2),
+                float(e.owner), *np.round(e.pos.ravel(), 2).tolist()]
+
+    def _frames(self, limit: float) -> list[list[float]]:
+        """The frames to send, up to match time ``limit``: as many a real second as the viewer
+        needs at the pace each is shown at."""
         picked = []
-        goal_times = [h.t for h in self.holds]
-        for f in frames:
+        last = self.engine.t if self._stopped else math.inf  # the picture will stop there
+        last = min(last, self.clip.end) if self.clip is not None else last
+        goals = [h.t for h in self.holds]
+        while self.tape and self.tape[0][0] <= limit + EPS:
+            f = self.tape.popleft()
+            self.past.append(f)
+            t = f[0]
+            gap = min(FURTHEST, self.pace.at(t) * self.speed / self.p.max_frames_per_second)
             # Every frame where the ball changes hands is kept, so a pass is seen from the
             # foot that plays it to the one that takes it even when most frames are skipped.
             # So are the frames around a goal (the last ones before the ball crosses the line
             # and the one after), so the viewer can carry the ball into the net from where it
             # really was, at any speed. Frames only: the match itself is untouched.
-            near_goal = any(-0.35 <= f[0] - g <= 0.25 for g in goal_times)
-            if round(f[0] * 10) % every == 0 or f[4] != self.last_owner or near_goal:
+            if (t - self.last_sent >= gap - EPS or f[4] != self.last_owner or t >= last - EPS
+                    or any(-0.35 <= t - g <= 0.25 for g in goals)):
                 picked.append(f)
+                self.last_sent = t
             self.last_owner = f[4]
-        if not picked or picked[-1] is not frames[-1]:
-            picked.append(frames[-1])
+        self.sent_to = max(self.sent_to, limit)
         return picked
 
-    def _skip_to_highlight(self, now: float) -> Pump:
-        engine = self.engine
-        start = len(engine.feed)
+    # --- highlights ------------------------------------------------------------------------
+
+    def _next_clip(self, t: float, now: float) -> None:
+        """Play on, unseen, to the next thing worth showing after ``t``, and show it with what
+        led up to it. A break is shown too, so the picture is there for the whistle."""
+        before, after = self.p.highlight_before, self.p.highlight_after
         for _ in range(SKIP_TICKS):
-            engine.step()
-            if engine.finished or engine.at_break or any(
-                    f["type"] in HIGHLIGHT_TYPES for f in engine.feed[start:]):
+            if self._stopped or self.highlights and self.highlights[-1] + after > t:
                 break
-        self._collect_goals()
-        if engine.at_break:
-            self.paused = True
-        if not any(f["type"] in HIGHLIGHT_TYPES for f in engine.feed[start:]):
-            self.engine.frames.clear()
-            return Pump([], skipped=True)
-        before = int(self.p.highlight_before * 10)
-        frames = self._drain(limit=before)
-        self.replay_until = engine.t + self.p.highlight_after
-        # Show the build-up first: the engine waits until the viewer has caught up.
-        self.anchor_wall = now
-        self.anchor_sim = frames[0][0] if frames else engine.t
-        return Pump(frames, highlight=True)
+            self._step()
+        oldest = self.engine.t - before - 2
+        found = next((h for h in self.highlights if h + after > t), None)
+        if found is not None:
+            start, end = max(t, found - before), self._joined(found + after)
+        elif self._stopped:
+            start, end = max(t, self.engine.t - self.p.highlight_whistle), self.engine.t
+        else:
+            while self.tape and self.tape[0][0] < oldest:
+                self.tape.popleft()
+            self.scenes.fold(oldest)
+            return
+        self.clip = self._clip(start, end)
+        if start > t + FURTHEST:
+            self._jump(start, now)
+        else:
+            self.anchor_wall = now
+
+    def _joined(self, end: float) -> float:
+        """Where a clip that would end at ``end`` does: one that begins before then is part of
+        it."""
+        for h in self.highlights:
+            if end - self.p.highlight_after < h <= end + self.p.highlight_before:
+                end = h + self.p.highlight_after
+        return min(end, self.engine.t) if self._stopped else end
+
+    def _clip(self, start: float, end: float) -> Clip:
+        return Clip(end, self.planner.pace.capped(start, max(start, self.planner.final),
+                                                  self.p.highlight_rate))
+
+    def _jump(self, t: float, now: float) -> None:
+        """Go straight to match time ``t``, leaving out what's before it."""
+        while len(self.tape) > 1 and self.tape[1][0] <= t + EPS:
+            self.tape.popleft()
+        self.past.clear()
+        self.last_owner = -2.0  # so the first frame is sent
+        self.anchor_sim, self.anchor_wall = t, now
+        self.sent_to = t
+        first = bisect_right(self.engine.log, t - self.p.actions_before, key=lambda e: e.t)
+        self.actions_sent = max(self.actions_sent, first)
+        self.jumped = True
 
     # --- what the viewer sees --------------------------------------------------------------
 
-    def clock(self) -> dict[str, Any]:
-        c = self.engine.clock
-        return {"period": c.period, "display": c.display(), "label": c.label(),
-                "state": c.state.value, "added": c.announced, "elapsed": round(c.elapsed, 1)}
+    def status(self) -> dict[str, Any]:
+        """Everyone's condition and performance where the engine is."""
+        return self.scenes.status()
 
     def state(self, now: float) -> dict[str, Any]:
+        """How things stand on screen."""
         e = self.engine
-        t, hold, _ = self._timeline(now)
-        shown = min(t, e.t)
-        hold_at = min((h.t for h in self.holds if h.t > shown), default=None)
-        return {"score": list(e.score), "minute": e.minute, "period": e.period,
-                "t": round(e.t, 1), "shown": round(shown, 2), "server_time": round(now, 3),
+        _, hold, _ = self._timeline(now)
+        t = self.shown(now)
+        whistled = self.whistled(now)
+        self.scenes.reach(t)
+        clock = self.scenes.clock_at(t, whistled)
+        hold_at = min((h.t for h in self.holds if h.t > t), default=None)
+        return {"score": self.scenes.now["score"], "minute": clock.minute,
+                "period": clock.period, "t": round(t, 3), "server_time": round(now, 3),
                 "holding": hold.info if hold is not None else None, "hold_at": hold_at,
-                "clock": self.clock(), "paused": self.paused,
-                "speed": self.speed,
-                "rate": self.rate, "play_rate": self.play_rate, "mode": self.mode,
-                "finished": e.finished,
-                "at_break": e.at_break,
-                "restart": ({"kind": e.restart.kind, "variant": e.restart.variant,
-                             "team": e.restart.team} if e.restart is not None else None),
-                "pending_subs": [self._waiting(team) for team in (0, 1)],
+                "clock": _clock(clock), "paused": self.paused, "speed": self.speed,
+                "rate": self.rate, "play_rate": round(self.play_rate(now), 3),
+                "pace": self.pace.between(t, max(t, self.ready)), "mode": self.mode,
+                "finished": e.finished and whistled,
+                "at_break": e.at_break and whistled,
+                "restart": self.scenes.now["restart"],
+                "pending_subs": [self.scenes.waiting(team, self.staged
+                                                     if team == self.user_team else [])
+                                 for team in (0, 1)],
                 "subs_left": [MAX_SUBS - e.subs_used[team]
                               - (len(self.staged) if team == self.user_team else 0)
                               for team in (0, 1)]}
 
-    def _waiting(self, team: int) -> list[dict[str, Any]]:
-        """Substitutions not made yet: kept aside while paused (``staged``, which the viewer
-        can still call off) or waiting for a stoppage. For the user's, the roles the newcomer
-        could play in the outgoing player's position, with his rating in each."""
-        e = self.engine
-        rows: list[tuple[int, int, str | None, bool]] = [
-            (off, on, e.pending_role(team, on), False) for off, on in e.pending_for(team)]
-        if team == self.user_team:
-            rows += [(int(c["out"]), int(c["in"]), c.get("role"), True) for c in self.staged]
-        result = []
-        for off, on, role, staged in rows:
-            entry: dict[str, Any] = {"out": off, "in": on, "role": role, "staged": staged}
-            index = e._on_pitch(team, off)
-            incoming = next((sp for sp in e.bench[team] if sp.player_id == on), None)
-            if team == self.user_team and index is not None and incoming is not None:
-                entry["role"] = role or e.role[index].key
-                entry["roles"] = self._role_options(incoming.player, index)
-            result.append(entry)
-        return result
+    def _lines(self, t: float) -> list[dict[str, Any]]:
+        """The commentary up to match time ``t`` that hasn't been sent."""
+        feed = self.engine.feed
+        first = self.feed_sent
+        while self.feed_sent < len(feed) and feed[self.feed_sent]["t"] <= t + EPS:
+            self.feed_sent += 1
+        return feed[first:self.feed_sent]
 
-    def _role_options(self, player: SquadPlayer, index: int) -> list[dict[str, Any]]:
-        """The roles of the position at ``index`` and ``player``'s rating in each there."""
-        position = self.engine.position[index]
-        return sorted(({"key": r.key, "name": r.name,
-                        "ovr": self._ovr(player, position, r.key)}
-                       for r in self.world.defs.roles.values()
-                       if r.group == self.engine.group[index]),
-                      key=lambda r: -int(r["ovr"]))
-
-    def _ovr(self, player: SquadPlayer, position: str, role: str) -> int:
-        """Ability in a slot: the role overall, adjusted for familiarity with the position."""
-        key = (player.player_id, position, role)
-        if key not in self._ovr_cache:
-            model = self.world.model
-            overall = float(model.role_overalls(player.attrs)[model.role_index(role)])
-            self._ovr_cache[key] = round(overall * familiarity_factor(
-                player.positions.get(position, 0)))
-        return self._ovr_cache[key]
-
-    def status(self) -> dict[str, Any]:
-        """Everyone's condition and performance so far, for the subs panel and player cards."""
-        e = self.engine
-        players = []
-        for i, sp in enumerate(e.players):
-            team = int(e.team_of[i])
-            line = e.lines[sp.player_id]
-            result = (e.score[team] > e.score[1 - team]) - (e.score[team] < e.score[1 - team])
-            minutes = (e.left.get(sp.player_id, e.t) - e.entered.get(sp.player_id, 0.0)) / 60
-            players.append({
-                "index": i, "team": team, "player_id": sp.player_id, "name": sp.player.name,
-                "short_name": sp.player.short_name, "number": sp.number,
-                "position": e.position[i], "slot": e.slot[i], "role": e.role[i].name,
-                "active": bool(e.active[i]),
-                "ovr": self._ovr(sp.player, e.position[i], e.role[i].key),
-                "rating": match_rating(line, e.group[i], result, e.score[1 - team], minutes),
-                "energy": round(float(e.stamina[i]) * 100),
-                "condition": round(sp.player.condition),
-                "yellow": int(e.yellows[i]), "red": line.red > 0,
-                "goals": line.goals, "assists": line.assists, "shots": line.shots,
-                "on_target": line.shots_on_target, "passes": line.passes,
-                "pass_pct": (round(100 * line.passes_completed / line.passes)
-                             if line.passes else None),
-                "tackles": line.tackles, "interceptions": line.interceptions,
-                "fouls": e.player_fouls.get(sp.player_id, 0), "saves": line.saves,
-                "xg": round(e.player_xg.get(sp.player_id, 0.0), 2),
-                "minutes": round(minutes),
-                **({"roles": self._role_options(sp.player, i)}
-                   if team == self.user_team and e.active[i] else {}),
-            })
-        bench = []
-        for team in (0, 1):
-            on_pitch = [i for i in e.team_indices(team)]
-            entries = []
-            for sp in e.bench[team]:
-                entry: dict[str, Any] = {
-                    "player_id": sp.player_id, "name": sp.player.name,
-                    "short_name": sp.player.short_name, "number": sp.number,
-                    "position": sp.position, "ovr": round(sp.rating),
-                    "condition": round(sp.player.condition), "age": sp.player.age,
-                    "positions": [p for p, f in sorted(sp.player.positions.items(),
-                                                       key=lambda kv: -kv[1]) if f >= 15],
-                }
-                if team == self.user_team:  # ability in each slot he could come on in
-                    entry["fit"] = {str(e.players[i].player_id): self._ovr(
-                        sp.player, e.position[i], e.role[i].key) for i in on_pitch}
-                entries.append(entry)
-            bench.append(entries)
-        held = {e.slot[i] for i in e.team_indices(self.user_team)}
-        vacant = [{"id": sl.id, "position": sl.position}
-                  for sl in e.formation[self.user_team].slots if sl.id not in held]
-        return {"players": players, "bench": bench, "vacant_slots": vacant}
+    def _actions(self, since: float) -> list[dict[str, Any]]:
+        """What players did in the play that has been sent, and hasn't been sent itself."""
+        log = self.engine.log
+        first = self.actions_sent
+        while self.actions_sent < len(log) and log[self.actions_sent].t <= self.sent_to + EPS:
+            self.actions_sent += 1
+        return viewer_actions(log[first:self.actions_sent], since)
 
     def init_message(self, names: tuple[str, str], now: float) -> dict[str, Any]:
         e = self.engine
-        self.feed_sent = len(e.feed)
-        self.actions_sent = len(e.log)
-        self.lineup_sent = e.lineup_version
-        frames = list(e.frames)[-5:]
-        since = (frames[0][0] if frames else e.t) - self.p.actions_before
+        state = self.state(now)
+        t, seen = state["t"], self.scenes.now
+        self.feed_sent = 0
+        lines = self._lines(t)
+        frames = list(self.past)
+        since = (frames[0][0] if frames else t) - self.p.actions_before
+        self.actions_sent = bisect_right(e.log, since - EPS, key=lambda event: event.t)
+        self.scenes.fresh.clear()
         return {
-            "type": "init", "protocol": 3, **self.state(now),
+            "type": "init", "protocol": 3, **state,
             "teams": [{"name": names[0], "club_id": e.sheets[0].club_id},
                       {"name": names[1], "club_id": e.sheets[1].club_id}],
             "user_team": self.user_team,
             "speeds": self.p.speeds, "compression": self.compression,
-            "lineup": e.lineup(),
-            "bench": [e.bench_info(0), e.bench_info(1)],
-            "status": self.status(),
-            "formation": [e.formation[0].key, e.formation[1].key],
+            **{key: seen[key] for key in ("lineup", "bench", "status", "formation",
+                                          "instructions", "auto_subs", "ai_manager", "stats")},
             "formations": [{"key": f.key, "name": f.name,
                             "slots": [{"id": s.id, "position": s.position, "x": s.base.x,
                                        "y": s.base.y} for s in f.slots]}
                            for f in e.defs.formations.values()],
-            "instructions": [dict(e.instructions[0]), dict(e.instructions[1])],
             "instruction_options": [{"key": d.key, "label": d.label, "options": d.options}
                                     for d in e.defs.instructions.values()],
-            "auto_subs": list(e.auto_subs),
-            "ai_manager": list(e.ai_manager),
-            "stats": e.live_stats(),
-            "feed": e.feed[-30:],
+            "feed": lines[-30:],
             "frames": frames,
             "kits": match_kits(self.world.defs.kits, *names),
             "venue": self.venue,
-            "actions": viewer_actions(e.log[-60:], since),
+            "actions": self._actions(since),
         }
 
     def update_message(self, pump: Pump, now: float) -> dict[str, Any]:
-        e = self.engine
         message: dict[str, Any] = {"type": "frames", **self.state(now), "frames": pump.frames,
                                    "highlight": pump.highlight}
-        fresh, self.actions_sent = e.log[self.actions_sent:], len(e.log)
-        if fresh and not pump.skipped:
-            first = pump.frames[0][0] - self.p.actions_before if pump.highlight else -1.0
-            message["actions"] = viewer_actions(fresh, first)
-        changed = False
-        if len(e.feed) > self.feed_sent:
-            message["feed"] = e.feed[self.feed_sent:]
-            self.feed_sent = len(e.feed)
-            changed = True
-        if e.lineup_version != self.lineup_sent:
-            self.lineup_sent = e.lineup_version
-            message["lineup"] = e.lineup()
-            message["bench"] = [e.bench_info(0), e.bench_info(1)]
-            message["formation"] = [e.formation[0].key, e.formation[1].key]
-            changed = True
-        if now - self.last_stats >= STATS_EVERY or pump.highlight or changed:
-            self.last_stats = now
-            message["stats"] = e.live_stats()
-            message["lineup_stamina"] = [round(float(s) * 100) for s in e.stamina]
-        if now - self.last_status >= STATUS_EVERY or changed:
-            self.last_status = now
-            message["status"] = self.status()
-        message["instructions"] = [dict(e.instructions[0]), dict(e.instructions[1])]
-        message["auto_subs"] = list(e.auto_subs)
-        message["ai_manager"] = list(e.ai_manager)
-        if self.debug:
-            message["debug"] = e.debug_snapshot()
+        actions = self._actions(pump.frames[0][0] - self.p.actions_before
+                                if pump.highlight and pump.frames else -1.0)
+        if actions:
+            message["actions"] = actions
+        lines = self._lines(message["t"])
+        if lines:
+            message["feed"] = lines
+        seen, fresh = self.scenes.now, self.scenes.fresh
+        changed = bool(lines) or "lineup" in fresh
+        if now - self.last_stats < STATS_EVERY and not changed:
+            fresh = fresh - {"stats", "lineup_stamina"}
+        if now - self.last_status < STATUS_EVERY and not changed:
+            fresh = fresh - {"status"}
+        self.last_stats = now if "stats" in fresh else self.last_stats
+        self.last_status = now if "status" in fresh else self.last_status
+        for key in fresh & {"lineup", "bench", "formation", "stats", "lineup_stamina", "status",
+                            "instructions", "auto_subs", "ai_manager", "debug"}:
+            if key != "debug" or self.debug:
+                message[key] = seen[key]
+        self.scenes.fresh -= fresh
         return message
+
+    def end_message(self) -> dict[str, Any]:
+        """How it ended, once it has been played out."""
+        e = self.engine
+        return {"type": "end", "score": list(e.score), "stats": e.live_stats(),
+                "clock": _clock(e.clock), "status": self.status(),
+                "feed": self._lines(e.t), "pens": list(e.pens) if e.pens is not None else None}
+
+
+def _clock(c: MatchClock) -> dict[str, Any]:
+    return {"period": c.period, "display": c.display(), "label": c.label(),
+            "state": c.state.value, "added": c.announced, "elapsed": round(c.elapsed, 2)}

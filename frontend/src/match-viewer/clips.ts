@@ -1,6 +1,7 @@
 // Stretches of the match kept to be seen again (replay.ts plays them): the last goal and the last big
 // chance, cut from the frames the picture already has. The server knows nothing of it.
 
+import { Pace } from './pace'
 import type { PlayerInfo, Snapshot } from './pitch'
 import type { Action, FeedItem, GoalInfo, Kit, Venue } from './protocol'
 import type { Tape } from './track'
@@ -66,9 +67,9 @@ export function chanceClip(tape: Tape, shot: Shot, m: Sides): Clip | null {
   return { kind: 'chance', t: shot.t, shot: shot.t, who: name(m, shot.p), how, team: shot.p < 11 ? 0 : 1, goal: null, ...clip, ...sides(m) }
 }
 
-/** How fast it goes at ``t``: near enough real time as it builds, slow from just before the ball's hit. */
-export function paceAt(clip: Pick<Clip, 'shot'>, t: number): number {
-  return t < clip.shot - 0.8 ? 1.35 : 0.42
+/** How fast it's shown again: near enough real time as it builds, slow from just before the ball's hit. */
+export function replayPace(clip: Pick<Clip, 'shot'>): Pace {
+  return new Pace([[clip.shot - 1.2, 1.35], [clip.shot - 0.7, 0.42]])
 }
 
 /** The last goal and the last big chance there's been, to watch again. */

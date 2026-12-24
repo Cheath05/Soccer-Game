@@ -76,7 +76,7 @@ def test_live_match_over_websocket(client: TestClient) -> None:
 
     with client.websocket_connect(f"/api/fixtures/{stop['fixture_id']}/live") as ws:
         init = ws.receive_json()
-        assert init["type"] == "init" and init["protocol"] == 2
+        assert init["type"] == "init" and init["protocol"] == 3
         assert len(init["lineup"]) == 22 and init["paused"]
         assert init["clock"]["display"] == "00:00" and init["compression"] == 9
         assert {"ovr", "rating", "energy", "condition"} <= set(init["status"]["players"][0])
@@ -98,8 +98,23 @@ def test_live_match_over_websocket(client: TestClient) -> None:
             msg = ws.receive_json()
             frames += len(msg.get("frames", []))
             clock = msg["clock"]["elapsed"]
-            assert msg["rate"] == 72  # 9 match seconds per real second, times 8
+            assert msg["rate"] == 72  # 9 match seconds per real second on average, times 8
+            assert msg["play_rate"] == pytest.approx(msg["pace"][0][1] * 8, abs=0.01)
         assert frames > 5
+        # Opened again somewhere else, it goes on there; the first viewer is told, and its
+        # leaving doesn't pause the match for the other.
+        with client.websocket_connect(f"/api/fixtures/{stop['fixture_id']}/live") as other:
+            again = other.receive_json()
+            assert again["type"] == "init" and again["t"] >= clock and again["paused"]
+            assert again["frames"][0][0] <= again["t"] <= again["frames"][-1][0]
+            while msg["type"] != "taken":
+                msg = ws.receive_json()
+            other.send_json({"type": "resume"})
+            while other.receive_json()["t"] < again["t"] + 20:
+                pass
+    with client.websocket_connect(f"/api/fixtures/{stop['fixture_id']}/live") as ws:
+        init = ws.receive_json()
+        assert init["type"] == "init" and init["paused"] and init["t"] >= again["t"] + 20
         ws.send_json({"type": "formation", "key": "4-4-2"})
         ws.send_json({"type": "instruction", "key": "mentality", "value": "attacking"})
         changed = ws.receive_json()
@@ -111,6 +126,7 @@ def test_live_match_over_websocket(client: TestClient) -> None:
         while msg["type"] != "end":
             msg = ws.receive_json()
         assert msg["clock"]["state"] == "finished"
+        assert any(line["type"] == "full_time" for line in msg["feed"])
 
     report = client.get(f"/api/fixtures/{stop['fixture_id']}").json()
     assert report["fixture"]["status"] == "played"

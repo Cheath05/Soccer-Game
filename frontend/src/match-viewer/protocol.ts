@@ -12,6 +12,7 @@ export interface ClockInfo {
 }
 
 export interface FeedItem {
+  n: number // the page's own count of them, to tell one line from another
   t: number
   minute: number
   clock: string
@@ -162,15 +163,12 @@ export interface LiveState {
   teams: { name: string; club_id: number }[]
   userTeam: number
   score: [number, number]
-  t: number
-  shown: number // the match time the picture should be showing
+  t: number // the match time on screen: everything else here is as it stands then
   holding: GoalInfo | null // the picture is holding on this goal
   clock: ClockInfo
   paused: boolean
   speed: number
   speeds: number[]
-  rate: number // match seconds per real second
-  playRate: number // the same on screen: a highlight is replayed no faster than its own rate
   mode: string
   finished: boolean
   atBreak: boolean
@@ -187,8 +185,9 @@ export interface LiveState {
   autoSubs: boolean[]
   aiManager: boolean[] // the AI manager adjusts that side's tactics during the match
   stats: Record<string, number[]>
-  feed: FeedItem[]
+  feed: FeedItem[] // newest first
   status: Status
+  pens: [number, number] | null // a shoot-out's score, once it's over
 }
 
 // The engine's debug snapshot (sent only while the viewer asks for it; see

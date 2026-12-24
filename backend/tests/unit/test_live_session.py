@@ -1,13 +1,15 @@
-"""Watching a match: playback speed and pauses change how fast you see it, never the match."""
+"""Watching a match: the pace, speed and pauses change how fast you see it, never the match. The
+engine runs ahead of the picture, and the viewer is only told what's on screen."""
 
 import json
 from collections import deque
+from typing import Any
 
 import pytest
 
 from footsim.core.rng import derive_rng
 from footsim.match.engine.engine import MatchEngine
-from footsim.match.live.session import LiveSession, replay
+from footsim.match.live.session import HIGHLIGHT_TYPES, Hold, LiveSession, replay
 from footsim.match.synthetic import synthetic_sheet
 from footsim.world.context import World, get_world
 
@@ -38,12 +40,126 @@ def _play(session: LiveSession, now: float, seconds: float) -> float:
     return now
 
 
-def test_one_real_second_is_nine_match_seconds_at_1x(world: World) -> None:
+class Viewer:
+    """Watches a session as the web page does: a message every ``TICK``. Whatever a message
+    says must belong to the moment on screen."""
+
+    def __init__(self, session: LiveSession, now: float = 0.0) -> None:
+        self.session = session
+        self.now = now
+        self.messages = [session.init_message(("Home", "Away"), now)]
+        self.frames: list[list[float]] = list(self.messages[0]["frames"])
+
+    def next(self) -> dict[str, Any]:
+        session, now = self.session, self.now
+        message = session.update_message(session.pump(now), now)
+        t, before = message["t"], self.messages[-1]["t"]
+        assert t >= before - 1e-6  # the picture never goes back
+        assert all(line["t"] <= t + 1e-6 for line in message.get("feed", []))
+        assert sum(message["score"]) == len(self._goals(t))
+        assert message["pace"][0][0] <= t + 1e-3 and message["pace"][-1][0] >= t - 1e-3
+        for frame in message["frames"]:
+            assert message["highlight"] or 0 < frame[0] - self.frames[-1][0] <= 2.05
+            self.frames.append(frame)
+            message["highlight"] = False
+        self.messages.append(message)
+        self.now += TICK
+        return message
+
+    def watch(self, seconds: float) -> None:
+        end = self.now + seconds
+        while self.now < end:
+            self.next()
+
+    def watch_to_the_whistle(self) -> dict[str, Any]:
+        while not (message := self.next())["at_break"] and not message["finished"]:
+            assert self.now < 1e5
+        return message
+
+    def _goals(self, t: float) -> list[float]:
+        return [e.t for e in self.session.engine.log if e.kind == "goal" and e.t <= t + 1e-6]
+
+
+@pytest.fixture(scope="module")
+def seen(world: World) -> Viewer:
+    """A whole match watched at 8x, with half-time."""
     session = _session(world)
-    assert session.apply({"type": "resume"}, 0.0) is None
-    _play(session, 0.0, 20.0)
-    lookahead = session.p.lookahead_seconds * session.rate
-    assert 180 - 1 <= session.engine.clock.elapsed <= 180 + lookahead + 1
+    viewer = Viewer(session)
+    session.apply({"type": "speed", "value": 8}, 0.0)
+    session.apply({"type": "resume"}, 0.0)
+    assert viewer.watch_to_the_whistle()["at_break"]
+    assert session.apply({"type": "start_period"}, viewer.now) is None
+    assert viewer.watch_to_the_whistle()["finished"] and session.over(viewer.now)
+    return viewer
+
+
+def test_a_half_takes_about_five_minutes_at_1x(seen: Viewer) -> None:
+    session = seen.session
+    breaks = [e.t + 0.1 for e in session.engine.log if e.kind == "period"]
+    goals = [e.t for e in session.engine.log if e.kind == "goal"]
+    for start, end in ((0.0, breaks[0]), (breaks[0], session.engine.t)):
+        real = session.planner.pace.seconds(start, end)
+        real += session.p.goal_pause * sum(start < t <= end for t in goals)
+        assert real == pytest.approx(session.p.real_seconds_per_half, rel=0.15)
+    # The same match at 8x takes an eighth of that, but for the goals.
+    held = session.p.goal_pause * len(goals)
+    total = session.planner.pace.seconds(0.0, session.engine.t) / 8 + held
+    assert seen.now == pytest.approx(total, abs=3 * TICK)
+
+
+def test_shots_and_set_pieces_are_seen_near_real_time(seen: Viewer) -> None:
+    session = seen.session
+    pace, rules = session.planner.pace, session.p.pace
+    log = session.engine.log
+    shots = [e.t for e in log if e.kind == "shot"]
+    corners = [e.t for e in log if e.kind == "restart_taken" and e.data["variant"] == "corner"]
+    assert shots and corners
+    assert all(pace.at(t) <= rules.close + 0.5 for t in shots)
+    assert all(pace.at(t) <= rules.action_range[1] + 0.5 for t in corners)
+    # ...and the rest of it mostly goes by a lot quicker.
+    end = session.engine.t
+    assert sum(pace.at(t) > rules.quick_range[0] for t in range(int(end))) > 0.6 * end
+
+
+def test_a_watched_match_is_the_one_that_would_have_been_played(world: World,
+                                                                seen: Viewer) -> None:
+    """Neither the pace, the engine's lead, the goal pauses nor the speed changes a thing."""
+    headless = _engine(world)
+    headless.run()
+    watched = seen.session.engine
+    assert watched.tick_count == headless.tick_count and watched.score == headless.score
+    assert watched.pos.tobytes() == headless.pos.tobytes()
+    assert watched.rng.bit_generator.state == headless.rng.bit_generator.state
+    assert [(e.t, e.kind, e.player) for e in watched.log] == \
+        [(e.t, e.kind, e.player) for e in headless.log]
+
+
+def test_the_pace_doesnt_depend_on_how_its_watched(world: World, seen: Viewer) -> None:
+    """The same match at another speed, in fits and starts, with pauses and highlights."""
+    session = _session(world)
+    session.apply({"type": "resume"}, 0.0)
+    now = 0.0
+    for k in range(200):
+        now += (0.01, 0.3, 0.05)[k % 3]
+        session.pump(now)
+        if k % 40 == 10:
+            session.apply({"type": "pause"}, now)
+            session.apply({"type": "resume"}, now + 5)
+            now += 5
+        if k == 150:
+            session.apply({"type": "mode", "value": "highlights"}, now)
+    settled = session.planner.final
+    assert settled > 500
+    mine, other = session.planner.pace, seen.session.planner.pace
+    assert all(mine.at(t / 2) == pytest.approx(other.at(t / 2)) for t in range(int(2 * settled)))
+
+
+def test_the_viewer_is_told_what_it_needs_in_time(seen: Viewer) -> None:
+    """There's always play in hand beyond the picture, and a kick is known before it's seen."""
+    for before, message in zip(seen.messages[1:], seen.messages[2:], strict=False):
+        if message["frames"] and message["frames"][-1][0] < seen.session.engine.t - 5 \
+                and not before["at_break"]:
+            assert message["frames"][-1][0] > message["t"] + 0.5
 
 
 class _Recording(deque[list[float]]):
@@ -70,12 +186,12 @@ def test_frames_are_limited_for_the_viewer_but_every_touch_is_kept(world: World)
     while now < 5.0:
         sent += session.pump(now).frames
         now += TICK
-    every = frames.everything
+    every = [f for f in frames.everything if f[0] <= session.sent_to]
     touches = [f for prev, f in zip(every, every[1:], strict=False) if f[4] != prev[4]]
     assert touches
     sent_ids = {id(f) for f in sent}
     assert all(id(f) in sent_ids for f in touches)
-    assert len(sent) <= 5.0 * (session.p.max_frames_per_second + 1 / TICK) + len(touches)
+    assert len(sent) <= 5.0 * session.p.max_frames_per_second * 1.5 + 2 * len(touches)
 
 
 def test_the_picture_carries_on_through_speed_changes_and_pauses(world: World) -> None:
@@ -93,8 +209,21 @@ def test_the_picture_carries_on_through_speed_changes_and_pauses(world: World) -
         assert session.shown(now) == pytest.approx(before)  # no jump
         start, began = session.shown(now), now
         now = _play(session, now, 2.0)
-        moved = 0.0 if session.paused else (now - began) * session.play_rate
-        assert session.shown(now) - start == pytest.approx(moved, rel=0.02, abs=0.01)
+        moved = 0.0 if session.paused else (now - began) * session.speed  # real seconds at 1x
+        assert session.planner.pace.seconds(start, session.shown(now)) == pytest.approx(
+            moved, abs=0.01)
+
+
+def test_the_picture_waits_for_an_engine_that_falls_behind(world: World) -> None:
+    """The computer was asleep for a minute: the match carries on from where it was."""
+    session = _session(world)
+    session.apply({"type": "resume"}, 0.0)
+    now = _play(session, 0.0, 2.0)
+    session.pump(now + 60)
+    assert session.shown(now + 60) - session.shown(now) < 60
+    before = session.shown(now + 60)
+    _play(session, now + 60, 1.0)
+    assert 0 < session.shown(now + 61) - before < 40
 
 
 def test_pause_stops_the_match_and_resume_does_not_jump(world: World) -> None:
@@ -102,11 +231,12 @@ def test_pause_stops_the_match_and_resume_does_not_jump(world: World) -> None:
     session.apply({"type": "resume"}, 0.0)
     now = _play(session, 0.0, 2.0)
     session.apply({"type": "pause"}, now)
-    frozen = session.engine.t
+    frozen, shown = session.engine.t, session.shown(now)
     assert session.pump(now + 60).frames == [] and session.engine.t == frozen
     session.apply({"type": "resume"}, now + 60)  # a minute later in real time
-    _play(session, now + 60, 1.0)
-    assert session.engine.t - frozen < 9 * 1.0 + 3  # one second's worth, not 61
+    later = _play(session, now + 60, 1.0)
+    assert session.planner.pace.seconds(shown, session.shown(later)) == pytest.approx(
+        later - now - 60, abs=0.01)
 
 
 def test_unknown_speed_is_refused(world: World) -> None:
@@ -121,9 +251,17 @@ def test_speed_changes_and_half_time_changes_replay_exactly(world: World) -> Non
     now = _play(watched, 0.0, 10.0)
     watched.apply({"type": "speed", "value": 8}, now)
     watched.apply({"type": "instruction", "key": "pressing", "value": "high"}, now)
-    while not watched.engine.at_break:
+    while not watched.state(now)["at_break"]:
+        # The engine gets to the break first: until the picture does, the match can be paused.
+        if watched.engine.at_break and len(watched.log) == 1:
+            assert watched.apply({"type": "start_period"}, now) is not None
+            assert watched.apply({"type": "pause"}, now) is None
+            assert watched.apply({"type": "instruction", "key": "pressing", "value": "low"},
+                                 now) is None
+            assert watched.apply({"type": "resume"}, now) is None
         watched.pump(now)
         now += TICK
+    watched.pump(now)
     assert watched.paused  # half-time stops playback
     assert watched.apply({"type": "resume"}, now) is not None
     assert watched.apply({"type": "formation", "key": "4-2-3-1"}, now) is None
@@ -183,14 +321,14 @@ def test_the_debug_overlay_shows_intentions_without_changing_the_match(world: Wo
     assert (watched.engine.rng.bit_generator.state == plain.engine.rng.bit_generator.state)
 
 
-def _first_goal(session: LiveSession, now: float) -> tuple[float, object]:
+def _first_goal(session: LiveSession, now: float) -> tuple[float, Hold]:
     """Pump at 8x until the engine has scored; returns the real time and the goal's hold."""
     session.apply({"type": "speed", "value": 8}, now)
     session.apply({"type": "resume"}, now)
     while not session.holds:
         session.pump(now)
         now += TICK
-        if session.engine.at_break:
+        if session.state(now)["at_break"]:
             session.apply({"type": "start_period"}, now)
         assert not session.engine.finished, "no goal in this match"
     return now, session.holds[0]
@@ -201,38 +339,147 @@ def test_a_goal_holds_the_picture_while_the_scorer_is_shown(world: World) -> Non
     missed at any speed."""
     session = _session(world)
     now, hold = _first_goal(session, 0.0)
-    goal_t = hold.t  # type: ignore[attr-defined]
+    goal_t = hold.t
     pause = session.p.goal_pause
-    # The engine runs ahead, so the hold is known before the picture gets there.
+    # The engine runs ahead, so the hold is known before the picture gets there, but the viewer
+    # isn't told the score.
     assert session.shown(now) < goal_t
+    assert session.state(now)["score"] == [0, 0]
     while session.shown(now) < goal_t:
         session.pump(now)
         now += TICK
     reached = now
     info = session.state(now)["holding"]
     assert info is not None and info["scorer"] and info["team"] in (0, 1)
-    assert info["score"][info["team"]] >= 1
+    assert info["score"][info["team"]] >= 1 and session.state(now)["score"] == info["score"]
     while now < reached + pause - 2 * TICK:  # the picture stays on the goal...
         session.pump(now)
         assert session.shown(now) == pytest.approx(goal_t)
         now += TICK
     _play(session, now, 1.0)  # ...and then carries on
-    assert session.shown(now + 1.0) > goal_t + 30
+    assert session.shown(now + 1.0) > goal_t + 10
     assert session.state(now + 1.0)["holding"] is None
 
 
-def test_goal_pauses_never_change_the_result(world: World) -> None:
-    watched = _session(world)
-    now, _ = _first_goal(watched, 0.0)
-    while not watched.engine.finished:
-        watched.pump(now)
-        now += TICK
-        if watched.engine.at_break:
-            watched.apply({"type": "start_period"}, now)
-    headless = _engine(world)
-    headless.run()
-    assert watched.engine.score == headless.score
-    assert watched.engine.tick_count == headless.tick_count
+def test_a_goal_with_the_last_kick_is_seen_before_the_match_is_over(world: World) -> None:
+    session = _session(world)
+    viewer = Viewer(session)
+    session.apply({"type": "resume"}, 0.0)
+    viewer.watch(1.0)
+    # As if it went in just before the whistle, with the engine already done.
+    session.engine.finished = True
+    session.planner.finish(session.engine.t)
+    session.holds.append(Hold(session.engine.t - 0.1, session.p.goal_pause, {"scorer": "Him"}))
+    held = 0.0
+    while not session.over(viewer.now):
+        message = session.update_message(session.pump(viewer.now), viewer.now)
+        assert not message["finished"]
+        held += TICK if message["holding"] else 0
+        viewer.now += TICK
+        assert viewer.now < 60
+    assert held == pytest.approx(session.p.goal_pause, abs=2 * TICK)
+
+
+def test_what_the_user_does_shows_at_once(world: World) -> None:
+    """The engine is ahead of the picture, and the match may be paused: the user's own choices
+    can't wait for the picture to get there. Who's on the pitch does."""
+    session = _session(world)
+    viewer = Viewer(session)
+    session.apply({"type": "resume"}, 0.0)
+    viewer.watch(4.0)
+    engine = session.engine
+    team = [engine.players[int(i)] for i in engine.team_indices(0)]
+    first, second = team[2].player_id, team[7].player_id
+    before = {p["player_id"]: p["slot"] for p in session.scenes.now["status"]["players"]}
+    assert engine.t > session.shown(viewer.now) + 5
+    for cmd in ({"type": "instruction", "key": "mentality", "value": "attacking"},
+                {"type": "swap", "a": first, "b": second}):
+        assert session.apply(cmd, viewer.now) is None
+    message = viewer.next()
+    assert message["instructions"][0]["mentality"] == "attacking"
+    slots = {p["player_id"]: p["slot"] for p in message["status"]["players"]}
+    assert (slots[first], slots[second]) == (before[second], before[first])
+    # A substitution made with the ball dead: the engine makes it now, the viewer sees it later.
+    while not engine.ball_dead or engine.t < session.shown(viewer.now) + 5:
+        viewer.next()
+    off, on = team[9].player_id, engine.bench[0][0].player_id
+    assert session.apply({"type": "sub", "out": off, "in": on}, viewer.now) is None
+    assert engine._on_pitch(0, on) is not None
+    made_at = engine.t
+    message = viewer.next()
+    assert [(w["out"], w["in"]) for w in message["pending_subs"][0]] == [(off, on)]
+    assert message["pending_subs"][0][0]["roles"] and message["subs_left"][0] == 4
+    while message["pending_subs"][0]:
+        assert message["t"] < made_at
+        message = viewer.next()
+    assert on in {p["player_id"] for p in message["lineup"]} and message["t"] >= made_at - 0.1
+
+
+def test_a_reloaded_page_finds_the_match_where_it_was(world: World) -> None:
+    """Review, 22 Dec: a reload showed an invented line-up, since the frames had been sent."""
+    session = _session(world)
+    start = session.init_message(("Home", "Away"), 0.0)
+    assert start["frames"] and start["frames"][0][0] == 0.0  # everyone in place for kick-off
+    viewer = Viewer(session)
+    session.apply({"type": "resume"}, 0.0)
+    viewer.watch(6.0)
+    session.pause(viewer.now)
+    init = session.init_message(("Home", "Away"), viewer.now)
+    t = init["t"]
+    assert t == pytest.approx(session.shown(viewer.now), abs=0.001)
+    times = [f[0] for f in init["frames"]]
+    assert times[0] <= t <= times[-1] and max(
+        b - a for a, b in zip(times, times[1:], strict=False)) < 0.11
+    assert init["clock"]["elapsed"] == pytest.approx(t, abs=0.01)
+    assert all(line["t"] <= t for line in init["feed"])
+    assert init["actions"] and all(a["t"] >= times[0] - 1.01 for a in init["actions"])
+    # The page then gets what follows, once.
+    again = Viewer(session, viewer.now)
+    session.apply({"type": "resume"}, viewer.now)
+    again.watch(2.0)
+    assert len(again.frames) == len({f[0] for f in again.frames})
+
+
+def test_highlights_show_what_led_up_to_them_and_nothing_else(world: World) -> None:
+    session = _session(world)
+    viewer = Viewer(session)
+    session.apply({"type": "mode", "value": "highlights"}, 0.0)
+    session.apply({"type": "resume"}, 0.0)
+    message = viewer.watch_to_the_whistle()
+    assert message["at_break"]
+    times = [f[0] for f in viewer.frames[1:]]
+    wanted = [line["t"] for line in session.engine.feed if line["type"] in HIGHLIGHT_TYPES]
+    assert wanted
+    p = session.p
+    for t in wanted:
+        around = [x for x in times if t - p.highlight_before <= x <= t + 1]
+        assert around[0] <= t - p.highlight_before + 0.5 or around[0] < 1
+        assert max(b - a for a, b in zip(around, around[1:], strict=False)) < 0.6
+    near = [*wanted, session.engine.t]
+    assert all(any(t - p.highlight_before - 0.2 <= x <= t + p.highlight_after + 0.2 for t in near)
+               for x in times)
+    # Nothing is quicker than a highlight should be, and all of it is over quickly.
+    assert all(m["play_rate"] <= p.highlight_rate + 1e-6 for m in viewer.messages[2:-1])
+    assert viewer.now < 0.7 * p.real_seconds_per_half
+    assert len([line for m in viewer.messages for line in m.get("feed", [])]) == len(
+        session.engine.feed)  # the commentary tells the rest
+
+
+def test_back_to_the_full_match_while_looking_for_a_highlight(world: World) -> None:
+    """Review, 22 Dec: the picture froze, as the engine had gone on without it."""
+    session = _session(world)
+    viewer = Viewer(session)
+    session.apply({"type": "mode", "value": "highlights"}, 0.0)
+    session.apply({"type": "resume"}, 0.0)
+    while session.engine.t < viewer.messages[-1]["t"] + 100:  # it has begun looking
+        viewer.next()
+    assert session.apply({"type": "mode", "value": "full"}, viewer.now) is None
+    first = viewer.next()
+    assert first["frames"] and session.engine.t - first["t"] < 20
+    start, began = first["t"], viewer.now
+    viewer.watch(2.0)
+    assert session.planner.pace.seconds(start, viewer.messages[-1]["t"]) == pytest.approx(
+        viewer.now - began, abs=0.1)
 
 
 def test_two_players_can_swap_positions_and_the_match_replays_exactly(world: World) -> None:

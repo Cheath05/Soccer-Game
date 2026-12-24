@@ -48,6 +48,8 @@ export default function ClubPage() {
   const { clubId } = useParams({ from: '/clubs/$clubId' })
   const id = Number(clubId)
   const club = useClub(id)
+  // Asked for along with the club, so its table isn't late.
+  const players = useClubPlayers(id)
   if (club.isPending) return <Loader />
   if (!club.data) return <Text c="red">{club.error?.message}</Text>
   const c = club.data
@@ -112,15 +114,14 @@ export default function ClubPage() {
       <ClubHistoryCard clubId={id} />
 
       {/* Your own squad has a page of its own, with more in it. */}
-      {(!c.own_club || !!c.national) && <Squad clubId={id} />}
+      {(!c.own_club || !!c.national) && <Squad players={players} />}
     </Stack>
   )
 }
 
 /** The club's players, seen from outside. */
-function Squad({ clubId }: { clubId: number }) {
+function Squad({ players }: { players: ReturnType<typeof useClubPlayers> }) {
   const { phone } = useDevice()
-  const players = useClubPlayers(clubId)
   const navigate = useNavigate()
   const [group, setGroup] = useUrlState('group', 'All')
   const [sort, setSort] = useUrlState<{ key: SortKey; desc: boolean }>('sort', { key: 'position', desc: false })

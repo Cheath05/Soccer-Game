@@ -321,7 +321,7 @@ def _news(conn: Connection, world: World, meta: CareerMeta, stage: int,
     line += "."
     if stage == 2:
         line += (" Your Stage 2 selections' rights are yours this season: sign them from the "
-                 "Draft page." if mine else " Those left are free agents now.")
+                 "SuperDraft page." if mine else " Those left are free agents now.")
     return [line]
 
 
@@ -364,7 +364,7 @@ def re_entry_day(conn: Connection, world: World, meta: CareerMeta, day: date) ->
             f"MLS's Re-Entry Draft: {len(found['pool'])} out-of-contract players are in it"
             + (f", {mine} of them yours" if mine else "")
             + f". Stage 1 is on {stage1.day} {stage1.strftime('%B')}, Stage 2 on {stage2.day} "
-            f"{stage2.strftime('%B')}: pick whom to select on the Draft page.")
+            f"{stage2.strftime('%B')}: pick whom to select on the SuperDraft page.")
     if day == stage1:
         news += run_stage(conn, world, meta, 1, day)
     if day == stage2:

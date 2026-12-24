@@ -116,7 +116,8 @@ def club_offers_day(conn: Connection, world: World, meta: CareerMeta, day: date)
             name = conn.execute(text("SELECT name FROM club WHERE id = :c"),
                                 {"c": offer.club_id}).scalar()
             news.append(f"{name} want you as their manager, alongside your country. Their "
-                        f"offer stands until {offer.until.strftime('%-d %B')}: see My country.")
+                        f"offer stands until {offer.until.strftime('%-d %B')}: see "
+                        "your Squad page.")
     if kept != found:
         _save(conn, kept)
     return news

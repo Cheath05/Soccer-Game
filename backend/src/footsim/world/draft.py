@@ -302,7 +302,7 @@ def run_draft(conn: Connection, world: World, meta: CareerMeta, day: date) -> li
     news = [f"The MLS SuperDraft: {first_pick} with the first pick."] if first_pick else []
     if mine:
         news.append("Your SuperDraft picks: " + "; ".join(mine) + ". Unsigned picks can be "
-                    "signed from the Draft page while you hold their rights.")
+                    "signed from the SuperDraft page while you hold their rights.")
     return news
 
 
@@ -341,5 +341,5 @@ def _superdraft_day(conn: Connection, world: World, meta: CareerMeta, day: date)
     if (day == when - timedelta(days=rules(world).reminder_days) and user is not None
             and user in mls_club_ids(conn, world, meta.season_id)):
         return [f"The MLS SuperDraft is on {when.day} {when.strftime('%B')}: rank the college "
-                "prospects on the Draft page, or your scouts will choose."]
+                "prospects on the SuperDraft page, or your scouts will choose."]
     return []

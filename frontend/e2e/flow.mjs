@@ -15,6 +15,8 @@ export async function toMatchDay(page) {
       if ((await header.innerText()) !== before || (await page.getByRole('dialog').count())) break
       await page.waitForTimeout(250)
     }
+    // The date can change before the button is done, and its window opens only then.
+    await header.locator('button[data-loading]').waitFor({ state: 'detached', timeout: 60000 })
   }
   await closeDialogs(page)
   await matchDay.click()

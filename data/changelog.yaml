@@ -27,6 +27,20 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.223"
+  date: "2026-12-24"
+  title: Your own career, and menus made for it
+  changes:
+    - "My career, in the menu: your salary goes into your own savings every month, and bigger clubs pay far more. It has nothing to do with the club's budget."
+    - "Spend your savings on coaching courses. Training makes your players improve faster, Recruiting brings better youngsters (and keener recruits in the NCAA), Man-management lowers what players ask for, and Scouting shows potential more exactly. Your skills go with you to every club."
+    - "A job market: clubs sack managers when the board loses faith, and others move on. Apply for the jobs you want. Your reputation and skills decide who'll have you, and now and then a club comes to you."
+    - "Move between professional clubs and NCAA programs in either direction. Ask once for more money before you sign, and look back on every club you've managed."
+    - "Every kind of career has its own menu: club manager, college coach and national team. Pages that belong together share one entry, with tabs along the top."
+    - "Home starts with your next match and Needs you: offers, contracts, injuries and recruiting waiting for you. Click one to deal with it."
+    - "Starting a career begins with one choice: a club, an NCAA college or a country."
+    - "Player pages are split into tabs, Recruiting gets to the list of recruits sooner, and League and Cups open on your own country."
+    - "On a phone, the bar at the bottom has the pages you use most in that career, and More has the rest. Cup ties fit the screen."
+
 - version: "1.213"
   date: "2026-12-24"
   title: The live match, as on television

@@ -27,6 +27,20 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.229"
+  date: "2026-12-24"
+  title: Full screen, tidied up
+  changes:
+    - "Escape now leaves a full-screen match on a computer, and the Full screen button stays in reach in a low window."
+    - "The label on a replay no longer sits behind the score in full screen."
+
+- version: "1.228"
+  date: "2026-12-24"
+  title: Full-screen matches on a tablet and a computer
+  changes:
+    - "Watching a match: Full screen (the button with four corners) gives the picture the whole window on an iPad or a computer. The score sits in the corner, and Match opens the commentary, stats, tactics and subs over the picture."
+    - "Press it again, or Escape on a keyboard, to go back. The game remembers which you like."
+
 - version: "1.227"
   date: "2026-12-24"
   title: Footsim on the Mac

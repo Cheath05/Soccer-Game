@@ -20,7 +20,8 @@ const RESTART_NAMES: Record<string, string> = {
   kickoff_after_goal: 'Kick-off',
 }
 
-/** The page's layouts: a computer (or tablet), a phone held upright, a phone on its side. */
+/** The page's layouts: a computer (or tablet), a phone held upright, and the picture over the whole
+ * screen (a phone on its side, or anything bigger when it's asked for). */
 export type LiveLayout = 'desk' | 'phone' | 'side'
 
 interface Props {

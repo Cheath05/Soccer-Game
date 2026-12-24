@@ -3,7 +3,7 @@ import { DEFAULTS, settingsFrom } from './settings'
 
 describe('how this device likes to watch', () => {
   it('is what was stored', () => {
-    const mine = { view: 'tactical', names: { broadcast: true, tactical: false }, radar: false, quick: false, sound: false, volume: 25, vibration: false }
+    const mine = { view: 'tactical', names: { broadcast: true, tactical: false }, radar: false, full: true, quick: false, sound: false, volume: 25, vibration: false }
     expect(settingsFrom(JSON.parse(JSON.stringify(mine)))).toEqual(mine)
   })
 

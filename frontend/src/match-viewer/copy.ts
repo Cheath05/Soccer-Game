@@ -71,6 +71,7 @@ export class LiveCopy {
           formations: msg.formations,
           instructions: msg.instructions,
           instructionOptions: msg.instruction_options,
+          styles: msg.styles ?? [],
           autoSubs: msg.auto_subs,
           aiManager: msg.ai_manager,
           stats: msg.stats,

@@ -293,6 +293,18 @@ export default function LivePage() {
                     onChange={(v) => v && send({ type: 'formation', key: v })}
                     allowDeselect={false}
                   />
+                  <Select
+                    label="Playing style"
+                    placeholder="Your own mix"
+                    data={live.styles.map((s) => ({ value: s.key, label: s.name }))}
+                    value={live.styles.find((s) => Object.entries(s.instructions).every(([key, value]) => live.instructions[user][key] === value))?.key ?? null}
+                    onChange={(v) => {
+                      const style = live.styles.find((s) => s.key === v)
+                      for (const [key, value] of Object.entries(style?.instructions ?? {})) {
+                        if (live.instructions[user][key] !== value) send({ type: 'instruction', key, value })
+                      }
+                    }}
+                  />
                   {live.instructionOptions.map((ins) => (
                     <div key={ins.key}>
                       <Text size="xs" c="dimmed">

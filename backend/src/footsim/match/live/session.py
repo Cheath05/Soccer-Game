@@ -623,6 +623,8 @@ class LiveSession:
                            for f in e.defs.formations.values()],
             "instruction_options": [{"key": d.key, "label": d.label, "options": d.options}
                                     for d in e.defs.instructions.values()],
+            "styles": [{"key": s.key, "name": s.name, "instructions": dict(s.instructions)}
+                       for s in e.defs.styles.values()],
             "feed": lines[-30:],
             "frames": frames,
             "kits": match_kits(self.world.defs.kits, *names),

@@ -332,13 +332,16 @@ def _press(eng: "MatchEngine", team: int, players: list[int], layout: Layout, ta
         return going
     point = np.array([px, py])
     gaps = norms(own - point, axis=1).tolist()
-    keen = {k: eng.role[players[k]].defending.press_bias * rules.bias for k in outfield}
+    # How far each of them goes for it: his role, and how much running he has in him. Near our goal
+    # everybody does.
+    keen = {k: (1 + eng.role[players[k]].defending.press_bias * rules.bias)
+            * (1.0 if px < rules.danger else float(eng.presses[players[k]])) for k in outfield}
     order = sorted((k for k in outfield if k not in going), key=lambda k: (
-        gaps[k] * (1 - keen[k]) - (rules.stick if players[k] == shape.presser else 0.0)))
+        gaps[k] / keen[k] - (rules.stick if players[k] == shape.presser else 0.0)))
     if not order:
         return going
     first = order[0]
-    if gaps[first] > trigger * (1 + keen[first]):
+    if gaps[first] > trigger * keen[first]:
         shape.presser = -1
         return going
     goal = math.hypot(px, MID_Y - py)

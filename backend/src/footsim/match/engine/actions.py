@@ -477,6 +477,13 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
         eng.decide_at = eng.t + rules.carries.again[payload.urgent]
 
 
+def _rushed(eng: "MatchEngine", rating: float) -> float:
+    """x what a fast tempo costs a man with this ``rating``: not much for the best, and a lot for
+    somebody who needs his time."""
+    poor, sharp = eng.defs.tactics.demands.rushed
+    return poor + (sharp - poor) * rating / 100
+
+
 def _unit(eng: "MatchEngine", i: int, team: int) -> float:
     """How many goals of worth add 1 to a pull for player ``i`` now: fewer for a better
     decision-maker, who thinks more of what a ball could lead to."""
@@ -484,7 +491,7 @@ def _unit(eng: "MatchEngine", i: int, team: int) -> float:
     poor, sharp = rules.worth
     return float(poor + (sharp - poor) * eng.a(i, "decisions") / 100
                  + rules.tired * (1 - float(eng.stamina[i]))
-                 + max(0.0, eng.effect(team, "tempo").care))
+                 + eng.effect(team, "tempo").care * _rushed(eng, eng.a(i, "decisions")))
 
 
 def _guesswork(eng: "MatchEngine", i: int, team: int, pressure: float) -> float:
@@ -850,7 +857,8 @@ def pass_error(eng: "MatchEngine", team: int, skill: Any, pressure: float, fatig
     spread = (ex.base + ex.skill * (1 - skill / 100) + ex.pressure * pressure * calm
               + ex.fatigue * fatigue + (ex.per_metre + ex.lofted_per_metre * lofted) * beyond
               + ex.lofted * lofted)
-    spread = spread * (1 + eng.effect(team, "tempo").hurry)  # hurried passes go astray more
+    # Hurried passes go astray more, the less calm he is.
+    spread = spread * (1 + eng.effect(team, "tempo").hurry * _rushed(eng, composure))
     if first_touch is not None:
         spread = spread * (1 + ex.first_time * put_off(eng, first_touch))
     if crowd:

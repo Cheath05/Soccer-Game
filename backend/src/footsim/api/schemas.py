@@ -837,6 +837,23 @@ class SheetEntryOut(BaseModel):
     available: bool = True
 
 
+class StyleNeedOut(BaseModel):
+    name: str  # e.g. "pace up front"
+    points: float  # better (or worse) at it than usual for a side this good
+
+
+class StyleOut(BaseModel):
+    """A way of playing: the instructions it is, and how well it suits the starting eleven."""
+
+    key: str
+    name: str
+    about: str
+    risk: str
+    instructions: dict[str, str]
+    verdict: str  # good, fair or poor
+    needs: list[StyleNeedOut]
+
+
 class TacticsOut(BaseModel):
     formation: str
     roles: dict[str, str]
@@ -850,6 +867,8 @@ class TacticsOut(BaseModel):
     formations: list[FormationOut]
     roles_by_group: dict[str, list[RoleOut]]
     instruction_options: list[InstructionOut]
+    styles: list[StyleOut] = []
+    style: str | None = None  # the one these instructions are, if they're one
 
 
 class TacticsIn(BaseModel):

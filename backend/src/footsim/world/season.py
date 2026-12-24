@@ -28,6 +28,7 @@ from footsim.defs.competitions import (
 )
 from footsim.domain.attributes import ATTRIBUTES
 from footsim.match.report import Decider
+from footsim.match.styles import best_style
 from footsim.people.development import (
     DevelopmentInput,
     Traits,
@@ -905,13 +906,17 @@ def refresh_ai_tactics(conn: Connection, world: World, meta: CareerMeta, day: da
 
 
 def set_ai_tactic(conn: Connection, world: World, club_id: int, day: date, exists: bool) -> None:
-    """The formation that suits the squad best, with the usual instructions."""
+    """The formation that suits the squad best, and the style of play that suits them best in it (or
+    the usual instructions, if nothing much does)."""
     squad = load_squad(conn, club_id, day)
     if not squad:
         return
     formation = world.picker.best_formation(club_id, "", squad, AI_FORMATIONS)
+    style = best_style(world.defs, world.model, world.picker.pick(
+        club_id, "", squad, world.defs.formations[formation]))
     values = {"formation": formation, "roles": json.dumps({}), "lineup": None,
-              "instructions": json.dumps(default_instructions(world.defs))}
+              "instructions": json.dumps(dict(style.instructions) if style is not None
+                                         else default_instructions(world.defs))}
     if exists:
         conn.execute(update(tactic).where(tactic.c.club_id == club_id).values(**values))
     else:

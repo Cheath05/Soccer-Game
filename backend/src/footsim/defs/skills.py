@@ -51,6 +51,7 @@ class SkillsDef(DefModel):
     notices: Blend
     switches: Blend
     works: Blend
+    presses: Blend
 
 
 SKILLS: tuple[str, ...] = tuple(SkillsDef.model_fields)

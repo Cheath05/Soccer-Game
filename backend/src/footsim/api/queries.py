@@ -56,6 +56,8 @@ from footsim.api.schemas import (
     SheetEntryOut,
     SlotOut,
     SquadPlayerOut,
+    StyleNeedOut,
+    StyleOut,
     TableOut,
     TableRowOut,
     TableViewOut,
@@ -67,9 +69,11 @@ from footsim.competitions.standings import TableRow
 from footsim.core.text import ordinal
 from footsim.defs.college import CLASS_NAMES
 from footsim.defs.competitions import LeagueDef, MovementKind
+from footsim.defs.styles import StyleDef
 from footsim.domain.attributes import ATTRIBUTE_GROUP, ATTRIBUTES
 from footsim.importers.generate import age_on
 from footsim.match.engine.clock import event_label
+from footsim.match.styles import StyleFit, playing_style, style_fits
 from footsim.match.teams import (
     BENCH_SIZE,
     SheetPlayer,
@@ -1636,4 +1640,13 @@ def tactics(conn: Connection, world: World, meta: CareerMeta | None = None,
         instruction_options=[InstructionOut(key=d.key, label=d.label, options=d.options,
                                             default=d.default)
                              for d in defs.instructions.values()],
+        styles=[_style(defs.styles[fit.key], fit) for fit in style_fits(defs, world.model, sheet)],
+        style=playing_style(defs, sheet.instructions),
     )
+
+
+def _style(style: StyleDef, fit: StyleFit) -> StyleOut:
+    return StyleOut(key=style.key, name=style.name, about=style.about, risk=style.risk,
+                    instructions=dict(style.instructions), verdict=fit.verdict,
+                    needs=[StyleNeedOut(name=n.name, points=round(n.points, 1))
+                           for n in fit.needs])

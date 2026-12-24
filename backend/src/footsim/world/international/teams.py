@@ -6,6 +6,7 @@ from datetime import date
 
 from sqlalchemy import Connection, text, update
 
+from footsim.match.styles import best_style
 from footsim.persistence.schema import club, nation, national_squad, national_team, tactic
 from footsim.world.context import AI_FORMATIONS, World, default_instructions
 from footsim.world.international.common import nation_ids
@@ -118,14 +119,18 @@ def pick_squads(conn: Connection, world: World, meta: CareerMeta, day: date,
 
 
 def _formations(conn: Connection, world: World, day: date, club_ids: list[int]) -> None:
-    """The formation each national team's squad suits best (as AI clubs choose theirs)."""
-    instructions = json.dumps(default_instructions(world.defs))
+    """The formation and the style of play each national team's squad suits best (as AI clubs
+    choose theirs)."""
     existing = {int(r.club_id) for r in conn.execute(text("SELECT club_id FROM tactic"))}
     for club_id in club_ids:
         squad = load_squad(conn, club_id, day)
         if not squad:
             continue
         formation = world.picker.best_formation(club_id, "", squad, AI_FORMATIONS)
+        style = best_style(world.defs, world.model, world.picker.pick(
+            club_id, "", squad, world.defs.formations[formation]))
+        instructions = json.dumps(dict(style.instructions) if style is not None
+                                  else default_instructions(world.defs))
         values = {"formation": formation, "roles": json.dumps({}), "lineup": None,
                   "instructions": instructions}
         if club_id in existing:

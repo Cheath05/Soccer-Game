@@ -669,6 +669,17 @@ export interface SheetEntry {
   available: boolean
 }
 
+/** A way of playing: the team instructions it is, and how well it suits the starting eleven. */
+export interface PlayingStyle {
+  key: string
+  name: string
+  about: string
+  risk: string
+  instructions: Record<string, string>
+  verdict: 'good' | 'fair' | 'poor'
+  needs: { name: string; points: number }[] // better or worse than usual for a side this good
+}
+
 export interface Tactics {
   formation: string
   roles: Record<string, string>
@@ -682,6 +693,8 @@ export interface Tactics {
   formations: Formation[]
   roles_by_group: Record<string, RoleOption[]>
   instruction_options: InstructionOption[]
+  styles: PlayingStyle[]
+  style: string | null // the one the instructions are now, if they're one
 }
 
 export interface TacticsUpdate {

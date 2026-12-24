@@ -17,7 +17,7 @@
 mentality:    # rest: outfield players who stay behind the ball; runners: how many may be making a
               # forward run at once; runs: how often they go (x); box: how many of the places for a
               # cross they fill (attack.yaml box)
-  defensive: {push: -6.0, shoot_preference: -0.1, rest: 5, runners: 1, runs: 0.7,  box: 3}
+  defensive: {push: -5.0, shoot_preference: -0.05, rest: 5, runners: 1, runs: 0.85, box: 3}
   balanced:  {push: 0.0,  shoot_preference: 0.0,  rest: 4, runners: 2, runs: 1.0,  box: 4}
   attacking: {push: 6.0,  shoot_preference: 0.08, rest: 3, runners: 3, runs: 1.35, box: 5}
 pressing:     # starts: m from our goal the ball must be within before anybody goes to it; trigger:
@@ -25,16 +25,16 @@ pressing:     # starts: m from our goal the ball must be within before anybody g
               # commits: how often they go in for it, and tackle (x); all_mark: its forwards pick men
               # up in the other half too; hunt: s after losing it that this many (hunters) go
               # straight after it
-  low:    {starts: 48.0,  trigger: 9.0,  closes: 1.25, pressers: 1, commits: 0.7, all_mark: false,
+  low:    {starts: 52.0,  trigger: 11.0, closes: 1.1,  pressers: 1, commits: 0.8, all_mark: false,
            fatigue: 0.9, hunt: 2.0, hunters: 1}
   normal: {starts: 74.0,  trigger: 14.0, closes: 1.0,  pressers: 1, commits: 1.0, all_mark: false,
            fatigue: 1.0, hunt: 3.0, hunters: 2}
-  high:   {starts: 105.0, trigger: 22.0, closes: 0.65, pressers: 2, commits: 1.3, all_mark: true,
-           fatigue: 1.3, hunt: 6.0, hunters: 3}
+  high:   {starts: 105.0, trigger: 20.0, closes: 0.8,  pressers: 2, commits: 1.2, all_mark: true,
+           fatigue: 1.45, hunt: 5.0, hunters: 3}
 line:         # share: how high the back line stands, as a share of the ball's distance from our
               # goal, up to this many m from it (most); drop: m it falls back from a man with time
               # on the ball; step: m it steps up when he's shut down
-  deep:   {share: 0.55, most: 44.0, drop: 1.5, step: 0.5}
+  deep:   {share: 0.57, most: 46.0, drop: 1.5, step: 0.5}
   normal: {share: 0.63, most: 58.0, drop: 2.0, step: 1.5}
   high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5}
 width:        # width: m the shape is spread over; touch: m from the touchline the man holding the
@@ -47,15 +47,23 @@ tempo:        # hold: seconds a player takes over a ball he has controlled (the 
               # between the least and the most (defending.yaml keeper holds), on average; first: how
               # often a player plays it first time instead (x, choosing.yaml first_time); hurry:
               # extra pass error; care: noise
-  slow:   {hold: 1.55, keeper: 0.8, first: 0.65, hurry: -0.1, care: -0.002}
+  slow:   {hold: 1.95, keeper: 0.8, first: 0.65, hurry: 0.0,  care: 0.0}
   normal: {hold: 1.6,  keeper: 0.7, first: 1.0,  hurry: 0.0,  care: 0.0}
-  fast:   {hold: 0.75, keeper: 0.4, first: 1.4,  hurry: 0.35, care: 0.004}
+  fast:   {hold: 1.15, keeper: 0.4, first: 1.35, hurry: 0.2,  care: 0.002}
 passing:      # directness: preference for balls forward over keeping possession; support: how many
               # come to the man on the ball; behind, drop: how often forwards go in behind, and
               # drop towards the ball (x)
-  short:  {directness: -1.0, support: 4, behind: 0.7, drop: 1.4}
+  short:  {directness: -0.75, support: 4, behind: 0.7, drop: 1.4}
   mixed:  {directness: 0.0,  support: 3, behind: 1.0, drop: 1.0}
-  direct: {directness: 1.0,  support: 2, behind: 1.5, drop: 0.6}
+  direct: {directness: 0.75, support: 2, behind: 1.5, drop: 0.6}
+
+# What each way of playing asks of the men who play it, so that it suits some sides and not others:
+# x this at 0 and at 100 of what it takes, and about 1 for a good Premier League player (76).
+demands:
+  rushed: [2.6, 0.5]      # what a fast tempo costs: a pass goes astray more (composure), and he sees less
+                          # of what's on (decisions)
+  presses: [0.4, 1.19]    # how far a man goes to shut somebody down (skills.yaml presses), except near our
+                          # goal, where everybody does. Pressing high with men who can't leaves gaps
 
 # Transitions: when the ball changes hands, players need a moment to react.
 transition:

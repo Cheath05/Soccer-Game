@@ -1,0 +1,91 @@
+# Ways of playing: team instructions that go together (tactics.yaml says what each one does), and what
+# they ask of the players. The match engine never reads this file: a style is nothing but its
+# instructions, and it suits a side because of what its players can do, on the pitch. ``needs`` is what the
+# Tactics page goes by to say how well it suits a squad, and what a computer-controlled club picks its
+# style by. How it was measured: docs/plans/match-overhaul.md, "Playing styles".
+#
+# needs: the ratings that count, in shares that add up to 1; who: the positions they're looked for in;
+# share: how much of the whole it is (these add up to 1 too).
+
+- key: balanced
+  name: Balanced
+  about: A bit of everything, and nothing given away. It asks nothing special of anybody.
+  instructions: {mentality: balanced, pressing: normal, line: normal, width: normal, tempo: normal,
+                 passing: mixed}
+  needs: []
+
+- key: tiki_taka
+  name: Tiki-taka
+  about: Keep the ball with short passes until the gap comes, high up the pitch.
+  risk: Lose it and there's room behind you. Men who can't pass out of trouble get caught.
+  instructions: {mentality: balanced, pressing: normal, line: high, width: normal, tempo: slow,
+                 passing: short}
+  needs:
+    - {name: passing, share: 0.4, who: [CB, FB, DM, CM, AM, W], ratings: {short_passing: 0.7, vision: 0.3}}
+    - {name: first touch, share: 0.3, who: [CB, FB, DM, CM, AM, W, ST], ratings: {first_touch: 1.0}}
+    - {name: composure and decisions, share: 0.3, who: [CB, FB, DM, CM, AM],
+       ratings: {composure: 0.5, decisions: 0.5}}
+
+- key: gegenpress
+  name: Gegenpress
+  about: Win it back at once, high up, and go straight for goal.
+  risk: It takes a lot of running. Tired legs leave gaps, and a long ball gets in behind.
+  instructions: {mentality: balanced, pressing: high, line: high, width: narrow, tempo: fast,
+                 passing: mixed}
+  needs:
+    - {name: stamina, share: 0.35, who: [FB, DM, CM, AM, W, ST], ratings: {stamina: 1.0}}
+    - {name: work rate, share: 0.35, who: [FB, DM, CM, AM, W, ST],
+       ratings: {work_rate: 0.6, teamwork: 0.2, aggression: 0.2}}
+    - {name: pace at the back, share: 0.15, who: [CB, FB], ratings: {sprint_speed: 0.5, acceleration: 0.5}}
+    - {name: composure and decisions, share: 0.15, who: [DM, CM, AM, W, ST],
+       ratings: {composure: 0.5, decisions: 0.5}}
+
+- key: counter
+  name: Counter-attack
+  about: Sit back, let them come, and break into the space they leave.
+  risk: You see little of the ball, and a side that sits back too leaves nowhere to break into.
+  instructions: {mentality: balanced, pressing: low, line: deep, width: normal, tempo: fast,
+                 passing: direct}
+  needs:
+    - {name: pace up front, share: 0.5, who: [W, ST, AM], ratings: {sprint_speed: 0.5, acceleration: 0.5}}
+    - {name: composure and decisions, share: 0.25, who: [DM, CM, AM, W, ST],
+       ratings: {composure: 0.5, decisions: 0.5}}
+    - {name: defending, share: 0.25, who: [CB, FB, DM],
+       ratings: {def_positioning: 0.4, marking: 0.3, standing_tackle: 0.3}}
+
+- key: low_block
+  name: Low block
+  about: Get everybody behind the ball and make them break you down.
+  risk: You rarely threaten, and you're defending all day.
+  instructions: {mentality: defensive, pressing: low, line: deep, width: narrow, tempo: slow,
+                 passing: mixed}
+  needs:
+    - {name: defending, share: 0.5, who: [CB, FB, DM, CM],
+       ratings: {def_positioning: 0.4, marking: 0.3, standing_tackle: 0.3}}
+    - {name: concentration, share: 0.25, who: [CB, FB, DM, CM],
+       ratings: {concentration: 0.5, anticipation: 0.5}}
+    - {name: heading, share: 0.25, who: [CB, DM], ratings: {heading_accuracy: 0.6, jumping: 0.4}}
+
+- key: direct
+  name: Direct
+  about: Get it forward early, fight for it, and play from there.
+  risk: You give the ball away a lot, and tall defenders eat it up.
+  instructions: {mentality: balanced, pressing: normal, line: normal, width: normal, tempo: fast,
+                 passing: direct}
+  needs:
+    - {name: strength and heading up front, share: 0.45, who: [ST, AM, W],
+       ratings: {strength: 0.4, heading_accuracy: 0.4, jumping: 0.2}}
+    - {name: long passing, share: 0.3, who: [CB, FB, DM, CM], ratings: {long_passing: 1.0}}
+    - {name: strength and heading at the back, share: 0.25, who: [CB, DM, CM],
+       ratings: {strength: 0.5, heading_accuracy: 0.5}}
+
+- key: wing_play
+  name: Wing play
+  about: Stretch them, get round the outside, and cross.
+  risk: It leaves the middle thin, and it needs somebody to win the crosses.
+  instructions: {mentality: attacking, pressing: normal, line: normal, width: wide, tempo: normal,
+                 passing: mixed}
+  needs:
+    - {name: crossing, share: 0.4, who: [FB, W], ratings: {crossing: 0.75, curve: 0.25}}
+    - {name: pace out wide, share: 0.3, who: [FB, W], ratings: {sprint_speed: 0.5, acceleration: 0.5}}
+    - {name: heading up front, share: 0.3, who: [ST], ratings: {heading_accuracy: 0.6, jumping: 0.4}}

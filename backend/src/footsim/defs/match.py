@@ -1070,6 +1070,13 @@ class PassingEffect(DefModel):
     drop: float = Field(ge=0)
 
 
+class DemandsDef(DefModel):
+    """What a way of playing asks of the men who play it: x at 0 and at 100 of what it takes."""
+
+    rushed: tuple[float, float]  # what a fast tempo costs: a pass (composure), a choice (decisions)
+    presses: tuple[float, float]  # how far a man goes to the ball (skills.yaml presses)
+
+
 class TransitionDef(DefModel):
     reaction: tuple[float, float]
     reaction_fatigue: float = Field(ge=0, le=1)  # alertness x (1 - this x (1 - stamina))
@@ -1108,6 +1115,7 @@ class TacticsDef(DefModel):
     width: dict[str, WidthEffect]
     tempo: dict[str, TempoEffect]
     passing: dict[str, PassingEffect]
+    demands: DemandsDef
     transition: TransitionDef
     manager: ManagerDef
 

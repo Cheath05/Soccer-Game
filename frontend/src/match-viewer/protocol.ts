@@ -184,6 +184,7 @@ export interface LiveState {
   formations: { key: string; name: string; slots?: { id: string; position: string; x: number; y: number }[] }[]
   instructions: Record<string, string>[]
   instructionOptions: { key: string; label: string; options: string[] }[]
+  styles: { key: string; name: string; instructions: Record<string, string> }[] // instructions that go together
   autoSubs: boolean[]
   aiManager: boolean[] // the AI manager adjusts that side's tactics during the match
   stats: Record<string, number[]>

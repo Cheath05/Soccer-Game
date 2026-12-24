@@ -125,6 +125,7 @@ class MatchEngine:
         self._free: tuple[str, int] | None = None
         self.reads_pass = np.zeros(n)
         self.reads_loose = np.zeros(n)
+        self.presses = np.ones(n)  # x how far he goes to press
         self.meet_at = np.zeros(n)
         self.meet_spot = np.zeros((n, 2))
         # After a set piece into the box: whose it was, and until when everyone stays in there.
@@ -288,6 +289,8 @@ class MatchEngine:
         self.reads_loose[i] = reading.loose[0] + (
             reading.loose[1] - reading.loose[0]) * self.a(i, "reactions") / 100
         self.margin[i] = attack.margin(self, i)
+        lazy, willing = self.defs.tactics.demands.presses
+        self.presses[i] = lazy + (willing - lazy) * self.skill(i, "presses") / 100
         self.intent[i] = Intent.HOLD
         self.offset[i] = 0.0
         self.offset_until[i] = self.ready[i] = self.until[i] = 0.0

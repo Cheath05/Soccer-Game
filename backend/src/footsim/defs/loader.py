@@ -62,6 +62,7 @@ from footsim.defs.rescheduling import ReschedulingDef
 from footsim.defs.roles import RoleDef
 from footsim.defs.server import ServerDef
 from footsim.defs.skills import SkillsDef
+from footsim.defs.styles import StyleDef
 from footsim.defs.valuation import ValuationDef
 from footsim.defs.world_build import WorldBuildRules
 from footsim.domain.personality import PERSONALITY_TRAITS
@@ -91,6 +92,7 @@ class GameDefinitions:
     quick_engine: QuickEngineParams
     fast_results: FastResultsParams  # leagues not fully simulated (match/fast.py)
     instructions: dict[str, InstructionDef]
+    styles: dict[str, StyleDef]
     presentation: PresentationDef
     clock: ClockDef
     restarts: RestartsDef
@@ -157,6 +159,13 @@ def _load_dir[M: BaseModel](model: type[M], directory: Path, key_attr: str = "ke
     return items
 
 
+def _load_styles(path: Path) -> dict[str, StyleDef]:
+    styles = [_validate(StyleDef, entry, path) for entry in _read_yaml(path)]
+    if len({s.key for s in styles}) < len(styles):
+        raise DefinitionError(f"{path}: two styles with one key")
+    return {s.key: s for s in styles}
+
+
 def load_server(root: Path | None = None) -> ServerDef:
     """The server's own settings (data/config/server.yaml), apart from the game's definitions:
     the accounts command and the API read them without loading the whole game."""
@@ -217,6 +226,7 @@ def load_definitions(root: Path | None = None) -> GameDefinitions:
         quick_engine=_parse(QuickEngineParams, root / "match" / "quick_engine.yaml"),
         fast_results=_parse(FastResultsParams, root / "match" / "fast_results.yaml"),
         instructions=_load_dir(InstructionDef, root / "match" / "instructions"),
+        styles=_load_styles(root / "match" / "styles.yaml"),
         presentation=_parse(PresentationDef, root / "match" / "presentation.yaml"),
         clock=_parse(ClockDef, root / "match" / "clock.yaml"),
         restarts=_parse(RestartsDef, root / "match" / "restarts.yaml"),
@@ -305,6 +315,13 @@ def _cross_validate(defs: GameDefinitions) -> None:
             errors.append(f"tactics.yaml: no instruction {key!r} in match/instructions")
         elif set(levels) != set(known.options):
             errors.append(f"tactics.yaml {key}: levels {sorted(levels)} != {sorted(known.options)}")
+
+    for style in defs.styles.values():
+        for key, known in defs.instructions.items():
+            if style.instructions.get(key) not in known.options:
+                errors.append(f"styles.yaml {style.key}: {key} must be one of {known.options}")
+        if set(style.instructions) - set(defs.instructions):
+            errors.append(f"styles.yaml {style.key}: an instruction there isn't")
 
     quick = defs.quick_engine
     for name in ("attack_weights", "defence_weights", "midfield_weights", "scorer_weights",

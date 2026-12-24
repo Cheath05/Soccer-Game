@@ -76,7 +76,7 @@ export default function MatchdayPage() {
               Starting XI · {tactics.data.formation}
             </Text>
             <Text size="xs" c="dimmed">
-              {tactics.data.instructions.mentality} mentality · {tactics.data.instructions.pressing} pressing
+              {tactics.data.styles.find((s) => s.key === tactics.data.style)?.name ?? `${tactics.data.instructions.mentality} mentality · ${tactics.data.instructions.pressing} pressing`}
             </Text>
           </Group>
           <Table verticalSpacing={6} withRowBorders={false}>

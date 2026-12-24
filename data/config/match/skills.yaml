@@ -34,3 +34,4 @@ closes_a_shot: {def_positioning: 0.5, standing_tackle: 0.5}
 notices: {concentration: 0.4, anticipation: 0.3, marking: 0.3}  # that his man has gone
 switches: {reactions: 0.35, work_rate: 0.35, teamwork: 0.3}     # from attack to defence, when it's lost
 works: {work_rate: 0.65, teamwork: 0.35}            # getting back into place, with the ball or without
+presses: {work_rate: 0.4, stamina: 0.3, teamwork: 0.15, aggression: 0.15}  # how far he goes to shut a man down

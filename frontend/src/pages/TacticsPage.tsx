@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useCareer, usePickBestXi, useSaveTactics, useSquad, useTactics } from '../api/hooks'
 import type { SheetEntry, TacticsTeam, TacticsUpdate } from '../api/types'
 import PitchBoard from '../components/PitchBoard'
+import StylePicker from '../components/StylePicker'
 import SavedTactics from '../components/SavedTactics'
 import { SlotBreakdown } from '../components/SlotBreakdown'
 import { useDevice } from '../lib/device'
@@ -405,6 +406,13 @@ export default function TacticsPage() {
             <Table verticalSpacing={2}>
               <Table.Tbody>{t.starters.map((s) => row(s, 'xi'))}</Table.Tbody>
             </Table>
+          </Card>
+          <Card withBorder>
+            <Text fw={600}>Playing style</Text>
+            <Text size="xs" c="dimmed" mb="xs">
+              {t.style ? 'What suits you depends on who you pick.' : 'Your own mix of instructions now. Picking a style replaces them.'}
+            </Text>
+            <StylePicker styles={t.styles} current={t.style} onPick={(style) => update({ instructions: { ...t.instructions, ...style.instructions } })} />
           </Card>
           <Card withBorder>
             <Text fw={600} mb="xs">

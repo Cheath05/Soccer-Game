@@ -15,6 +15,7 @@ import yaml
 from footsim.core.paths import config_dir
 from footsim.defs.formations import FormationDef
 from footsim.defs.loader import GameDefinitions
+from footsim.defs.positions import PositionGroup
 from footsim.domain.attributes import ATTRIBUTES
 from footsim.match.teams import LineupPicker, SquadPlayer, TeamSheet
 
@@ -32,6 +33,12 @@ def _fits() -> dict[str, dict[str, list[float]]]:
     path = config_dir() / "calibration" / "synthetic_attributes.yaml"
     fits: dict[str, dict[str, list[float]]] = yaml.safe_load(path.read_text("utf-8"))
     return fits
+
+
+def usual_rating(group: PositionGroup, name: str, overall: float) -> float:
+    """What a player of this position and overall usually has for a rating."""
+    a, b, _ = _fits()[group.value][name]
+    return a + b * overall
 
 
 def synthetic_player(defs: GameDefinitions, player_id: int, position: str, quality: float,

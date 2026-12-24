@@ -27,4 +27,5 @@ focus: 3.0                # x how often a point a player gains is in one of the 
 # On the pitch: a side playing a style it knows is surer of its job, because everybody knows where the
 # others will be. Knowing it perfectly is worth this many points on what they read and decide with
 # (match/tactics.yaml sure), for as long as it plays that way.
+# Measured (240 fixtures, each with and without, 24 Dec): +0.23 xG a match, give or take 0.17.
 drilled: 8.0

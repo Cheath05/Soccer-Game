@@ -84,7 +84,7 @@ demands:
 # asked to do what he isn't, he hesitates. A side with no style (balanced) asks nothing special.
 sure:
   ratings: [decisions, anticipation, composure, concentration, off_ball, teamwork]
-  suits: 1.5              # points for each one he's better than usual, for a side this good, at what the
+  suits: 2.0              # points for each one he's better than usual, for a side this good, at what the
                           # style asks of men in his position (styles.yaml needs)
   most: 12.0              # points that can be worth, up or down
   close: [0.7, 0.35, 0.0] # with some of the style's six instructions changed it's less that style: the

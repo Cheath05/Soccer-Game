@@ -326,8 +326,7 @@ def _press(eng: "MatchEngine", team: int, players: list[int], layout: Layout, ta
         trigger, pressers = max(trigger, rules.hunts), max(pressers, press.hunters)
     if px < rules.danger:  # near our goal it's always engaged, with a second man covering
         trigger = max(trigger, rules.danger_within)
-        pressers = max(pressers, rules.danger_men + eng.effect(team, "line").guards
-                       + eng.effect(team, "mentality").guards)
+        pressers = max(pressers, rules.danger_men)
     if pressers <= 0 or (px > press.starts and since >= press.hunt):
         shape.presser = -1  # too far from our goal: they hold their shape and let them have it
         return going

@@ -1028,7 +1028,6 @@ class MentalityEffect(DefModel):
     runners: int = Field(ge=0, le=10)  # forward runs at once
     runs: float = Field(ge=0)
     box: int = Field(ge=0, le=6)
-    guards: int = Field(default=0, ge=0)  # more men covering behind the ball near our goal
 
 
 class PressingEffect(DefModel):
@@ -1049,7 +1048,6 @@ class LineEffect(DefModel):
     drop: float = Field(ge=0)  # m, from a man with time on the ball
     step: float = Field(ge=0)  # m, up on a man who's shut down
     gaps: float = Field(gt=0)  # x how far apart the three lines are
-    guards: int = Field(default=0, ge=0)  # more men covering behind the ball near our goal
 
 
 class WidthEffect(DefModel):

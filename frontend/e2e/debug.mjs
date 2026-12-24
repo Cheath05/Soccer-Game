@@ -39,3 +39,4 @@ await page.waitForTimeout(4000) // updates keep arriving while paused
 await shot('21-debug-paused')
 console.log(errors.length ? `ERRORS:\n${errors.join('\n')}` : 'no browser errors')
 await browser.close()
+if (errors.length) process.exitCode = 1

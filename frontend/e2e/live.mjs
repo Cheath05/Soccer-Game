@@ -30,7 +30,7 @@ await page.getByRole('button', { name: 'Play' }).waitFor({ timeout: 30000 })
 await page.waitForTimeout(1000)
 await shot('10-live-kickoff')
 
-// 1x: about 9 match seconds per real second.
+// 1x: a half in about five minutes, slowly for attacks and shots and quickly in between.
 await page.getByRole('button', { name: 'Play' }).click()
 await page.waitForTimeout(5000)
 const clockAt1x = await page.getByLabel('Match clock').innerText()
@@ -38,23 +38,25 @@ console.log(`clock after 5 s at 1x: ${clockAt1x}`)
 await shot('11-live-1x')
 
 // The picture never skips ahead (play-test, 30 Sep: slowing down from 8x made it jump 13-18
-// match seconds). Sample the match time the pitch is drawing after going back to 1x.
+// match seconds). Sample the match time the pitch is drawing after going back to 1x, against how
+// fast the match is meant to be going there (its pace changes with the play).
 const pitch = page.locator('canvas')
 const drawn = () => pitch.evaluate((c) => Number(c.dataset.t))
+const moment = () => pitch.evaluate((c) => ({ t: Number(c.dataset.t), rate: Number(c.dataset.rate), at: performance.now() / 1000 }))
 await page.getByText('8×').click()
 await page.waitForTimeout(1500)
 await page.getByText('1×', { exact: true }).click()
 await page.waitForTimeout(300) // the server's next message brings the new speed
-let previous = await drawn()
-let worst = 0
+let previous = await moment()
+let worst = -Infinity
 for (let i = 0; i < 30; i++) {
   await page.waitForTimeout(100)
-  const now = await drawn()
-  worst = Math.max(worst, now - previous)
+  const now = await moment()
+  worst = Math.max(worst, now.t - previous.t - Math.max(now.rate, previous.rate) * (now.at - previous.at))
   previous = now
 }
-console.log(`largest step in ~100 ms after slowing from 8x to 1x: ${worst.toFixed(1)} match s`)
-if (worst > 3) errors.push(`the picture jumped ${worst.toFixed(1)} match seconds after slowing down`)
+console.log(`furthest ahead of its pace in ~100 ms after slowing from 8x to 1x: ${worst.toFixed(1)} match s`)
+if (!(worst <= 3)) errors.push(`the picture jumped ${worst.toFixed(1)} match seconds after slowing down`)
 
 // The match from the side (as it opens) and from above: a click on a player opens his card in both.
 // The men move, so a grid of points round the middle is tried until one lands on somebody.
@@ -145,16 +147,25 @@ if (await again.isEnabled()) {
   await page.getByRole('menuitem').first().click()
   await page.getByText('REPLAY').waitFor({ timeout: 5000 })
   await page.waitForTimeout(500)
+  // where the match was, and how far the replay has got (0 to 1)
   const at = await drawn()
-  await page.waitForTimeout(3500)
+  const clock = page.getByLabel('Match clock')
+  const waits = await clock.innerText()
+  const shown = () => pitch.evaluate((c) => Number(c.dataset.replay || NaN))
+  const from = await shown()
+  await page.waitForTimeout(2500)
+  const to = await shown()
   await shot('14-live-replay')
-  console.log(`replay: ${(await page.locator('.fs-live-replay').innerText()).replace(/\n/g, ' | ')}`)
-  if ((await drawn()) !== at) errors.push('the match moved on behind the replay')
+  console.log(`replay: ${(await page.locator('.fs-live-replay').innerText()).replace(/\n/g, ' | ')}, from ${from} to ${to}`)
+  if (!(to > from)) errors.push(`the replay stood still at ${from}`)
+  if ((await clock.innerText()) !== waits) errors.push('the match moved on behind the replay')
+  const back = Date.now()
   await page.getByRole('button', { name: 'Back to the match' }).click()
   await page.getByRole('button', { name: 'Pause' }).waitFor({ timeout: 5000 }) // playing again, as it was
   await page.waitForTimeout(500)
   const gap = (await drawn()) - at
-  if (gap < 0 || gap > 15) errors.push(`the match went on ${gap} match s away from where the replay started`)
+  const most = (32 * (Date.now() - back)) / 1000 // as quickly as a match ever goes at 1x
+  if (!(gap >= 0 && gap <= most)) errors.push(`the match went on ${gap} match s from where the replay started, not up to ${most}`)
 } else console.log('no goal or big chance to watch again')
 
 await page.getByRole('button', { name: 'Instant result' }).click()
@@ -165,3 +176,4 @@ await page.getByText('Statistics').waitFor({ timeout: 30000 })
 await page.screenshot({ path: `${out}/16-live-report.png`, fullPage: true })
 console.log(errors.length ? `ERRORS:\n${errors.join('\n')}` : 'no browser errors')
 await browser.close()
+if (errors.length) process.exitCode = 1

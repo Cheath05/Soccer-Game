@@ -20,7 +20,7 @@ import StatsPanel from '../match-viewer/StatsPanel'
 import SubsPanel from '../match-viewer/SubsPanel'
 import { clipText, type Clip, type Clips } from '../match-viewer/clips'
 import { periodName } from '../match-viewer/clock'
-import { useSettings, type ViewChoice } from '../match-viewer/settings'
+import { setSettings, useSettings, type ViewChoice } from '../match-viewer/settings'
 import type { GoalView } from '../match-viewer/timeline'
 import { useLiveMatch } from '../match-viewer/useLiveMatch'
 
@@ -40,11 +40,12 @@ export default function LivePage() {
   const { phone, touch } = useDevice()
   const upright = useMediaQuery('(orientation: portrait)', false, { getInitialValueInEffect: false })
   const short = useMediaQuery('(max-height: 31.25em)', false, { getInitialValueInEffect: false })
-  // a phone held upright, or on its side: there the picture has the whole screen
-  const layout: LiveLayout = touch && short && !upright ? 'side' : phone ? 'phone' : 'desk'
-  const portrait = layout === 'phone' && !!upright // the pitch from above stands on end
+  // a phone held upright, or the picture over the whole screen: a phone on its side, or when it's asked for
+  const layout: LiveLayout = (touch && short && !upright) || (settings.full && !phone) ? 'side' : phone ? 'phone' : 'desk'
+  const portrait = layout !== 'desk' && !!upright // the pitch from above stands on end
+  const bar = short ? 48 : 64 // full screen: how far down the score comes, over the picture
   const picture = useRef<HTMLDivElement>(null)
-  const [panel, setPanel] = useState(false) // on its side: the talk of the match, over the picture
+  const [panel, setPanel] = useState(false) // full screen: the talk of the match, over the picture
   useEffect(() => {
     if (layout !== 'side') return
     const { overflow } = document.body.style
@@ -54,6 +55,15 @@ export default function LivePage() {
       setPanel(false)
     }
   }, [layout])
+  // Escape leaves full screen, unless it's for something open over the picture.
+  useEffect(() => {
+    if (layout !== 'side' || panel) return
+    const leave = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.mantine-Popover-dropdown')) setSettings({ full: false })
+    }
+    window.addEventListener('keydown', leave)
+    return () => window.removeEventListener('keydown', leave)
+  }, [layout, panel])
   // While it's open the keyboard stays in it; Escape puts it away, unless that's for a list open in it.
   const trap = useFocusTrap(panel)
   useFocusReturn({ opened: panel })
@@ -171,7 +181,7 @@ export default function LivePage() {
   const pens = live?.pens ?? null
 
   return (
-    <div className="fs-live" data-layout={layout}>
+    <div className="fs-live" data-layout={layout} data-roomy={!short || undefined}>
       <div className="fs-live-score">
         <ScoreBar match={match} competition={competition} firstLeg={firstLeg} unseenGoalT={unseenT} layout={layout} />
       </div>
@@ -190,12 +200,12 @@ export default function LivePage() {
           {offer && !replay && !live?.finished && !live?.atBreak && <AgainOffer clip={offer} big={touch || phone} onWatch={watch} />}
           {live?.atBreak && !live.finished && !replay && layout === 'phone' && <HalfTimePanel match={match} sheet />}
           {live?.atBreak && !live.finished && !replay && layout !== 'phone' && (
-            <Box pos="absolute" top={layout === 'side' ? 46 : 0} left={0} right={0} bottom={0} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Box pos="absolute" top={layout === 'side' ? bar - 2 : 0} left={0} right={0} bottom={0} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <HalfTimePanel match={match} low={layout === 'side'} />
             </Box>
           )}
           {selectedStatus && (
-            <Box pos="absolute" top={layout === 'side' ? 48 : 8} left={8}>
+            <Box pos="absolute" top={layout === 'side' ? bar : 8} left={8}>
               <PlayerCard
                 player={selectedStatus}
                 kit={live?.kits[selectedStatus.team]}

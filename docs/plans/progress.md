@@ -16,6 +16,9 @@
 ## Continuation checkpoint (update at every checkpoint)
 
 - **Branch:** `phase-1-match-believability`.
+- **24 Dec, v1.228: full-screen matches on a tablet and a computer** (the user's request, from an iPad; branch `fullscreen`; `LivePage.tsx`, `PlaybackControls.tsx`, `settings.ts`, `app.css`). Full screen gives the picture the phone-on-its-side layout on anything bigger, remembered per device; Escape or the button goes back. No engine change.
+  - **Checked:** 103 vitest tests (the camera at two tablet sizes as well), the build, and the new `e2e/fullscreen.mjs` on a throwaway :8765 server (a tablet both ways up, the panel over the picture, there and back; no browser errors).
+  - **Next:** E4 on branch `engine-ratings` (WIP 879554e, being measured), then E5 with playing styles that suit some players and opponents more than others (the user's request of 24 Dec).
 - **24 Dec, v1.227: a Mac app** (the user's request; branch `manager-career`; new `mac/`, `just mac-app`). A window on the game's own pages, with the phone's server (`footsim.phone.main`) as a child process on the bundle's own Python; careers in `~/Library/Application Support/Footsim`. No game code changed. Personal only, as it holds the EA world.
   - **Checked** on the built app: it starts in 0.6 s, refuses requests without its key, starts a career and plays a day, keeps the career after quitting, quits in 0.2 s, and its window shows the start page. A match hasn't been watched in it yet.
   - **On the devices:** v1.226 (09aeba1) is installed on the user's iPhone and iPad and opened on both.

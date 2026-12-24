@@ -379,7 +379,8 @@ a.fs-result:hover, .fs-todo:hover { background: var(--fs-surface-2); }
 .fs-qualify td:first-child { box-shadow: inset 3px 0 0 var(--fs-accent); }
 
 /* The live match: the picture with its controls under it, and the talk of the match beside it, or
-   below on a phone. A phone on its side gives the picture the whole screen. One set of elements for
+   below on a phone. A phone on its side gives the picture the whole screen, and so does Full screen
+   on anything bigger. One set of elements for
    every layout, so turning the phone never starts the picture again. */
 .fs-live { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .fs-live-main { display: grid; gap: 10px; min-width: 0; align-content: start; }
@@ -423,6 +424,7 @@ a.fs-result:hover, .fs-todo:hover { background: var(--fs-surface-2); }
 
 .fs-live[data-layout='side'] { position: fixed; inset: 0; z-index: 250; display: flex; background: #05080c; }
 .fs-live[data-layout='side'] .fs-live-score { position: absolute; z-index: 2; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }
+.fs-live[data-layout='side'][data-roomy] .fs-live-score { zoom: 1.35; }
 .fs-live[data-layout='side'] .fs-live-main { flex: 1; display: flex; flex-direction: column; gap: 0; }
 .fs-live[data-layout='side'] .fs-live-picture { flex: 1 1 0; min-height: 0; border-radius: 0; }
 .fs-live[data-layout='side'] .fs-live-controls {

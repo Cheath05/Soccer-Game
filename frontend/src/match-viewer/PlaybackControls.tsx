@@ -6,7 +6,7 @@ import { useDevice } from '../lib/device'
 import type { LiveLayout } from './ScoreBar'
 import { setSettings, type ViewChoice } from './settings'
 import type { LiveMatch } from './useLiveMatch'
-import WatchOptions, { SoundButton } from './WatchOptions'
+import WatchOptions, { FullButton, SoundButton } from './WatchOptions'
 
 interface Props {
   match: LiveMatch
@@ -14,16 +14,18 @@ interface Props {
   layout: LiveLayout
   /** The button for a replay. */
   replay: ReactNode
-  /** Opens the talk of the match on a phone on its side, where it has no room of its own. */
+  /** Opens the talk of the match in full screen, where it has no room of its own. */
   onPanel: () => void
 }
 
 // Speed only changes how fast you watch: the match is the same at any speed.
 export default function PlaybackControls({ match, view, layout, replay, onPanel }: Props) {
   const { live, link, ended, send } = match
-  const { touch } = useDevice()
-  // the smallest phones on their side: which view it is goes in with the other choices
-  const tight = !!useMediaQuery('(max-width: 739px)', false, { getInitialValueInEffect: false }) && layout === 'side'
+  const { touch, phone } = useDevice()
+  const roomy = !useMediaQuery('(max-height: 31.25em)', false, { getInitialValueInEffect: false }) && !phone // not a phone
+  // a narrow bar (the smallest phones on their side, a tablet upright): which view it is goes in with
+  // the other choices
+  const tight = !!useMediaQuery(roomy ? '(max-width: 899px)' : '(max-width: 739px)', false, { getInitialValueInEffect: false }) && layout === 'side'
   const big = touch || layout !== 'desk' // tap targets of at least 44px
   const h = big ? 44 : 34
   const over = !live || ended || live.finished
@@ -101,6 +103,7 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
     <Box key="icons" style={{ display: 'flex', gap: 8, marginLeft: layout === 'phone' ? undefined : 'auto' }}>
       {replay}
       <SoundButton size={h} />
+      {roomy && <FullButton size={h} />}
       <WatchOptions view={view} size={h} more={layout === 'side' ? (close) => [tight && camera, mode, finish(close)] : undefined} />
     </Box>
   )

@@ -9,6 +9,8 @@ const SIZES = [
   { name: 'a computer', w: 846, h: 558, lost: 0.02 },
   { name: 'a phone upright', w: 390, h: 374, lost: 0.03 },
   { name: 'a phone on its side', w: 852, h: 335, lost: 0.02 },
+  { name: 'a tablet, full screen', w: 1194, h: 752, lost: 0.02 },
+  { name: 'a tablet upright, full screen', w: 834, h: 1112, lost: 0.03 },
 ]
 
 /** Where a point on the grass is, as shares of the picture's width and height. */

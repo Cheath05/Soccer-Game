@@ -336,4 +336,12 @@ describe('the men on the pitch', () => {
       expect(near.y).toBeGreaterThan(68)
     })
   })
+
+  it('has the referee stay out of the crowd in front of goal, and up the field from a keeper with the ball', () => {
+    play(1.5, (cast, t) => {
+      const ref = cast.men[22]
+      expect(ref.x).toBeLessThan(90)
+      if (t > 11.5) expect(cast.men[11].x - ref.x).toBeGreaterThan(18)
+    })
+  })
 })

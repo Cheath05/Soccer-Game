@@ -1,9 +1,11 @@
 // The referee and his two assistants. They aren't in the match's data: they're put on the pitch here
-// from what it says. The referee keeps up with play a few metres off the ball, blows, points and shows
-// cards; each assistant stays level with the last defender but one in his half, and flags.
+// from what it says. The referee keeps up with play a few metres off the ball, and out of the crowd in
+// front of goal; he blows, points and shows cards. Each assistant stays level with the last defender
+// but one in his half, and flags.
 
 import { REFEREE, type Cast, type Man, type Scene } from './bodies'
 import { sideOf, type Call } from './acts'
+import { PITCH_LENGTH } from './pitch'
 import { clamp } from './rig/pose'
 
 const at = new Float64Array(2)
@@ -11,6 +13,7 @@ const at = new Float64Array(2)
 export class Officials {
   private wantX = 45
   private wantY = 40
+  private goes = 1 // the way the side on the ball is playing: 1 to the right
   /** Showing a card, or blowing up: he goes to the man, for so many real seconds. */
   private busy = 0
   private card = 0 // seconds until the card comes out
@@ -55,12 +58,15 @@ export class Officials {
 
   step(cast: Cast, s: Scene) {
     const { ball, men, dead } = cast
-    // --- the referee: behind play and to one side of it, out of its way
+    // --- the referee: behind play and to one side of it, out of its way, or on ahead of it when it
+    // starts at the back: well ahead of a keeper with the ball in his hands
     const ref = men[REFEREE]
     this.busy = Math.max(0, this.busy - s.dt)
     if (this.card > 0 && (this.card -= s.dt) <= 0) ref.sign(7, 2)
-    const on = cast.right === (ball.man >= 0 ? sideOf(ball.man) : cast.right) ? 1 : -1
-    let tx = ball.x - on * 7
+    if (ball.man >= 0) this.goes = sideOf(ball.man) === cast.right ? 1 : -1
+    const up = this.goes > 0 ? ball.x : PITCH_LENGTH - ball.x
+    const ahead = ball.hands && !dead ? 26 : 13 - 20 * clamp((up - 18) / 24, 0, 1)
+    let tx = clamp(ball.x + this.goes * ahead, 17.5, PITCH_LENGTH - 17.5)
     let ty = ball.y + (ball.y > 36 ? -9 : 8.5)
     if (this.busy > 0) {
       const a = Math.atan2(ref.y - this.by, ref.x - this.bx)
@@ -72,7 +78,7 @@ export class Officials {
       ty = 40
     } else if (dead) {
       if (dead.kind === 'corner') {
-        tx = dead.x > 52 ? 92 : 13
+        tx = dead.x > 52 ? 87.5 : 17.5
         ty = dead.y > 34 ? 27 : 41
       } else if (dead.kind === 'goal_kick' || dead.kind === 'kickoff') {
         tx = 52.5 + (dead.x > 52.5 ? 4 : -4)
@@ -97,7 +103,9 @@ export class Officials {
       const right = side === 0
       const line = this.lastButOne(cast, right, s.pt)
       const deep = right ? Math.max(52.5, line, Math.min(105, ball.x)) : Math.min(52.5, line, Math.max(0, ball.x))
-      this.glide(man, clamp(deep, 0.5, 104.5), right ? -1.5 : 69.5, 7.4, s)
+      // at a corner by his flag he steps back behind the line, out of the taker's way
+      const corner = dead?.kind === 'corner' && dead.x > 52.5 === right && dead.y > 34 !== right
+      this.glide(man, corner ? (right ? PITCH_LENGTH + 2.8 : -2.8) : clamp(deep, 0.5, PITCH_LENGTH - 0.5), right ? -1.5 : 69.5, 7.4, s)
       man.on = true
       const inward = right ? Math.PI / 2 : -Math.PI / 2
       cast.stand(man, man.speed > 3 ? Math.atan2(man.vy, man.vx) : inward, s)

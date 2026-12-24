@@ -281,10 +281,11 @@ export class Script {
         const inBox = Math.min(a.x, 105 - a.x) < 16.5 && Math.abs(a.y - 34) < 20.1
         const act = this.add(keeper && theirs && inBox ? 'gather' : 'control', a.p, t, a.x, a.y)
         this.foot(act)
-        act.hands = act.kind === 'gather'
+        const gathers = act.kind === 'gather'
+        act.hands = gathers && a.k === 'receive' // or he drops it
         act.reach = 1.1
         this.track.ball(a.t, three)
-        act.z = act.hands ? three[2] : Math.min(three[2], 1.45)
+        act.z = gathers ? three[2] : Math.min(three[2], 1.45)
         break
       }
       case 'claim': {

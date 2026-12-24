@@ -53,6 +53,14 @@ describe('what everybody does, from what the engine wrote down', () => {
     expect(s.acts[9].map((a) => a.kind)).toEqual(['header']) // the man he beat goes up as well
   })
 
+  it('has a keeper who drops a ball reach for it, and not keep hold of it', () => {
+    for (const [k, hands] of [['receive', true], ['touch', false]] as const) {
+      const cross = pass(5, 3, 9, { kind: 'cross', lofted: true })
+      const { script: s } = script([cross, { ...did(6, k, 11, k === 'receive' ? { won: 'intercepted' } : {}), x: 98 } as Action])
+      expect(s.acts[11].map((a) => [a.kind, a.hands])).toEqual([['gather', hands]])
+    }
+  })
+
   it('starts another part of the match with nothing left over from the last', () => {
     const { tape, script: s } = script([pass(5, 3, 9), did(8, 'restart', -1, { kind: 'corner', variant: 'corner', team: 0 })])
     expect(s.dead(9)!.kind).toBe('corner')

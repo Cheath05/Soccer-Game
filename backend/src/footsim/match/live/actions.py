@@ -10,7 +10,7 @@ index (-1: nobody) and the place in pitch metres. Kinds and what else they carry
             restart it took, or None), headed (it's the header just before that sent it: one header,
             and no kick)
   receive   won (None from a teammate's pass, else intercepted|recovered)
-  touch     a heavy first touch: the ball gets away from him
+  touch     a heavy first touch: the ball gets away from him, or out of a keeper's hands
   header    o (the man he beat to it, or None), won (attack|defence)
   claim     a keeper takes a cross
   clear     headed

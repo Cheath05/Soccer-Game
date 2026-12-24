@@ -88,9 +88,10 @@ export class Broadcast {
     out[2] = k * this.size
   }
 
-  /** Move the camera on. ``rate``: match seconds a real second, in a moment; ``held``: the match is
-   * stopped on a goal, so it comes in on the men celebrating. */
-  step(cast: Cast, dt: number, rate: number, held: boolean, fresh: boolean, look: Look) {
+  /** Move the camera on, ``dt`` seconds: none when the match is paused, though the radar can still come
+   * and go (``real``). ``rate``: match seconds a real second, in a moment; ``held``: the match is stopped
+   * on a goal, so it comes in on the men celebrating. */
+  step(cast: Cast, dt: number, real: number, rate: number, held: boolean, fresh: boolean, look: Look) {
     const { ball, party } = cast
     this.quake *= Math.exp(-dt * 4.2)
     this.t += dt
@@ -117,7 +118,7 @@ export class Broadcast {
     if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, star.x, star.y - 1, 1, 0, fresh, look.calm)
     else this.cam.step(dt, held ? 1.5 : pace, ball.x, ball.y, ball.nx, ball.ny, near, ahead, cut, look.calm)
     // out of the way of a goal's words
-    this.radar.step(dt, this.cam, look.radar && !held, ball)
+    this.radar.step(real, this.cam, look.radar && !held, ball)
     // drawn bigger than life, and more so the further off they are: on a phone with the whole pitch in
     // the picture they'd be specks
     this.size = clamp(1.3 + (16 - this.cam.zoom) * 0.055, 1.3, 1.95) + clamp((5.6 - this.cam.zoom) * 0.13, 0, 0.35)

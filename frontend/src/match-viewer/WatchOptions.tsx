@@ -8,11 +8,19 @@ import { sound } from './sound'
 
 const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
+/** Sound on or off, from a tap: a browser only lets a page make its first sound inside one. */
+function turnSound(on: boolean, volume: number) {
+  const loud = on && volume < 5 ? 60 : volume
+  setSettings({ sound: on, volume: loud })
+  sound.configure(on, loud)
+  if (on) sound.unlock()
+}
+
 /** Sound on or off, with one tap. */
 export function SoundButton({ size }: { size: number }) {
   const { sound: on, volume } = useSettings()
   return (
-    <ActionIcon variant="default" radius="xl" size={size} aria-label={on ? 'Turn the sound off' : 'Turn the sound on'} aria-pressed={on} onClick={() => setSettings({ sound: !on, volume: !on && volume < 5 ? 60 : volume })}>
+    <ActionIcon variant="default" radius="xl" size={size} aria-label="Sound" aria-pressed={on} onClick={() => turnSound(!on, volume)}>
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" {...line}>
         <path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="currentColor" />
         {on ? <path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11" /> : <path d="m16 9.500 5 5M21 9.500l-5 5" />}
@@ -47,7 +55,7 @@ export default function WatchOptions({ view, size, more }: { view: ViewChoice; s
           {more?.(() => setOpened(false))}
           <Switch {...toggle} label="Everyone's name" checked={names[view]} onChange={(e) => setSettings({ names: { ...names, [view]: e.currentTarget.checked } })} />
           {view === 'broadcast' && <Switch {...toggle} label="Radar" checked={settings.radar} onChange={(e) => setSettings({ radar: e.currentTarget.checked })} />}
-          <Switch {...toggle} label="Sound" checked={settings.sound} onChange={(e) => setSettings({ sound: e.currentTarget.checked })} />
+          <Switch {...toggle} label="Sound" checked={settings.sound} onChange={(e) => turnSound(e.currentTarget.checked, settings.volume)} />
           {settings.sound && (
             <Box>
               <Text size="sm" mb={6}>

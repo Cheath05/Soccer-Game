@@ -22,6 +22,7 @@ class SoundBoard {
   private enabled = true
   private volume = 0.6
   private bedLevel = 0
+  private swelling = 0 // when the crowd's last surge is over (the audio's clock), 0 once it is
   private size = 0.4 // the ground's: how many voices there are
   private users = 0
   private lastKick = 0
@@ -145,12 +146,17 @@ class SoundBoard {
       .catch(() => undefined)
   }
 
-  /** How worked up the crowd is (0-1), easing there: louder, and brighter. */
+  /** How worked up the crowd is (0-1), easing there: louder, and brighter. The page says so for every
+   * picture. A surge (a goal, a near miss) goes over the top of it. */
   bed(level: number) {
-    if (Math.abs(level - this.bedLevel) < 0.03) return
-    const slow = level < this.bedLevel ? 1.1 : 0.45
-    this.bedLevel = level
     const ctx = this.ctx
+    const surge = ctx !== null && ctx.currentTime < this.swelling
+    const back = this.swelling > 0 && !surge
+    if (!back && Math.abs(level - this.bedLevel) < 0.03) return
+    const slow = back || level < this.bedLevel ? 1.1 : 0.45
+    this.bedLevel = level
+    if (surge) return
+    this.swelling = 0
     if (!ctx || !this.bedGain || !this.bedFilter) return
     this.bedGain.gain.setTargetAtTime(level * BED * this.crowd(), ctx.currentTime, slow)
     this.bedFilter.frequency.setTargetAtTime(560 + 620 * level, ctx.currentTime, slow)
@@ -191,17 +197,13 @@ class SoundBoard {
     }
   }
 
-  /** The crowd rising to ``peak`` for ``hold`` seconds, brighter (``bright`` Hz), then back. */
+  /** The crowd rising to ``peak`` for ``hold`` seconds, brighter (``bright`` Hz). ``bed`` brings it back
+   * down, to however loud it is by then. */
   private swell(t: number, peak: number, hold: number, bright: number) {
     if (!this.bedGain || !this.bedFilter) return
-    const g = this.bedGain.gain
-    g.cancelScheduledValues(t)
-    g.setTargetAtTime(Math.max(this.bedLevel, peak) * BED * this.crowd(), t, 0.18)
-    g.setTargetAtTime(this.bedLevel * BED * this.crowd(), t + hold, 1.1)
-    const f = this.bedFilter.frequency
-    f.cancelScheduledValues(t)
-    f.setTargetAtTime(bright, t, 0.2)
-    f.setTargetAtTime(650, t + hold, 1.2)
+    this.swelling = Math.max(this.swelling, t + hold)
+    this.bedGain.gain.setTargetAtTime(Math.max(this.bedLevel, peak) * BED * this.crowd(), t, 0.18)
+    this.bedFilter.frequency.setTargetAtTime(bright, t, 0.2)
   }
 
   /** Boot on ball: a round thump with a slap on top. */
@@ -376,6 +378,7 @@ class SoundBoard {
 
   /** Leaving the match: the crowd fades and the audio sleeps. */
   private quiet() {
+    this.swelling = 0
     this.bed(0)
     const ctx = this.ctx
     if (ctx) window.setTimeout(() => this.users === 0 && void ctx.suspend().catch(() => undefined), 1500)

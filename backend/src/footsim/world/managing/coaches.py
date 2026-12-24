@@ -112,7 +112,8 @@ def market(conn: Connection, world: World, meta: CareerMeta, reputation: float) 
                       second if has_second else None, pay)
         if coach.id not in have:
             found.append(coach)
-    return sorted(found, key=lambda c: (-c.tier, c.pay))
+    # The best of those who'd come first, then those who wouldn't yet.
+    return sorted(found, key=lambda c: (c.tier > top, -c.tier, c.pay))
 
 
 def signing_fee(world: World, coach: Coach) -> int:

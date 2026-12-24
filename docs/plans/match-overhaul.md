@@ -66,6 +66,39 @@ and win share by at most 10 points; everything aggressive at once by at most 0.6
 least 10% more xG against, 30% more fast-break shots against and 5 points less stamina.
 **Budgets.** 8 s a match headless on this Mac; 100-118 km run a team.
 
+## Playing styles
+
+A style is six instructions under one name (`match/styles.yaml`), so it does nothing an instruction
+doesn't. What makes one suit a side and not another is what the instructions ask the players to do.
+
+- **Needs.** Each style lists what it asks for: which ratings, of which positions, with what share.
+  `match/styles.py` sets a side's players against what men of their positions usually have in a side
+  this good, and says whether it suits them. That is advice (the Tactics page, and how a computer club
+  chooses). The engine never reads it.
+- **Costs.** Pressing takes legs; passing at speed goes astray for those who can't do it; a high line
+  leaves room for quick men; a deep one gives up the ball and the pitch; long balls need somebody to
+  win them; a break needs runners.
+- **The aim.** Against balanced, with ordinary men, no style is better or worse by much. With men who
+  suit it it's clearly better than with men who don't. No style wins everywhere.
+
+### Coaches
+
+The user's request of 24 Dec: hire coaches who specialise in a style, by tier, with a second style.
+
+- **His own staff** (`rules/coaches.yaml`, `world/managing/coaches.py`): two at a time, four tiers, paid
+  from the manager's savings, so they follow him to a new job. Better ones want a manager with more
+  reputation.
+- **What his side learns.** How well it knows each style climbs by the week to a limit set by the
+  coach's tier, and fades without him. A new side starts from nothing. Not knowing a style costs nothing:
+  a side without coaches plays as it always did.
+- **In a match.** Knowing the style it plays adds a few points to what its players read and decide with,
+  never to their legs or their feet. Instructions changed from the style's take that away again. This is
+  the one place a side's ratings move: it's what the players have learned, not what a tactic does, so
+  "tactics change behaviour, never ability" stands. It travels on the team sheet, so a match replays
+  exactly.
+- **In training.** Players his main style leans on grow a little more, mostly at what it asks for.
+- Computer clubs don't hire coaches.
+
 ## The pictures
 
 | Step | What changes |

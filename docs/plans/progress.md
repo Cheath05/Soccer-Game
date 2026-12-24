@@ -16,6 +16,8 @@
 ## Continuation checkpoint (update at every checkpoint)
 
 - **Branch:** `phase-1-match-believability`.
+- **24 Dec, v1.229: full screen tidied up** after its review: Escape leaves it (a shut list in the page's header had stopped it), its button stays in a low window, the page behind is out of the keyboard's way, and a replay's label is clear of the score.
+  - **Checked:** 103 vitest tests, the build, and `e2e/{fullscreen,live,phone}.mjs`, no browser errors. `smoke.mjs` timed out once at the news window after a sim (the window had gone) and passed when run again: not explained, so watch for it.
 - **24 Dec, v1.228: full-screen matches on a tablet and a computer** (the user's request, from an iPad; branch `fullscreen`; `LivePage.tsx`, `PlaybackControls.tsx`, `settings.ts`, `app.css`). Full screen gives the picture the phone-on-its-side layout on anything bigger, remembered per device; Escape or the button goes back. No engine change.
   - **Checked:** 103 vitest tests (the camera at two tablet sizes as well), the build, and the new `e2e/fullscreen.mjs` on a throwaway :8765 server (a tablet both ways up, the panel over the picture, there and back; no browser errors).
   - **Next:** E4 on branch `engine-ratings` (WIP 879554e, being measured), then E5 with playing styles that suit some players and opponents more than others (the user's request of 24 Dec).

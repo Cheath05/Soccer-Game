@@ -425,6 +425,7 @@ a.fs-result:hover, .fs-todo:hover { background: var(--fs-surface-2); }
 .fs-live[data-layout='side'] { position: fixed; inset: 0; z-index: 250; display: flex; background: #05080c; }
 .fs-live[data-layout='side'] .fs-live-score { position: absolute; z-index: 2; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }
 .fs-live[data-layout='side'][data-roomy] .fs-live-score { zoom: 1.35; }
+.fs-live[data-layout='side'][data-roomy] .fs-live-replay { top: 72px; right: auto; left: 12px; } /* under the score */
 .fs-live[data-layout='side'] .fs-live-main { flex: 1; display: flex; flex-direction: column; gap: 0; }
 .fs-live[data-layout='side'] .fs-live-picture { flex: 1 1 0; min-height: 0; border-radius: 0; }
 .fs-live[data-layout='side'] .fs-live-controls {

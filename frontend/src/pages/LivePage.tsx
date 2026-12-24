@@ -1,7 +1,7 @@
 import { Alert, Box, Button, Card, Checkbox, CloseButton, Group, ScrollArea, SegmentedControl, Select, Stack, Tabs, Text } from '@mantine/core'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useFocusReturn, useFocusTrap, useMediaQuery } from '@mantine/hooks'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useCareer } from '../api/hooks'
 import { useDevice, useTall } from '../lib/device'
@@ -43,37 +43,43 @@ export default function LivePage() {
   // a phone held upright, or the picture over the whole screen: a phone on its side, or when it's asked for
   const layout: LiveLayout = (touch && short && !upright) || (settings.full && !phone) ? 'side' : phone ? 'phone' : 'desk'
   const portrait = layout !== 'desk' && !!upright // the pitch from above stands on end
+  const big = touch || layout !== 'desk' // buttons for a finger
   const bar = short ? 48 : 64 // full screen: how far down the score comes, over the picture
   const picture = useRef<HTMLDivElement>(null)
   const [panel, setPanel] = useState(false) // full screen: the talk of the match, over the picture
   useEffect(() => {
     if (layout !== 'side') return
     const { overflow } = document.body.style
-    document.body.style.overflow = 'hidden' // the page behind it stays put
+    document.body.style.overflow = 'hidden' // the page behind it stays put...
+    const behind = document.querySelectorAll('.mantine-AppShell-header, .mantine-AppShell-navbar, .mantine-AppShell-footer')
+    for (const part of behind) part.toggleAttribute('inert', true) // ...and out of the keyboard's way
     return () => {
+      for (const part of behind) part.toggleAttribute('inert', false)
       document.body.style.overflow = overflow
       setPanel(false)
     }
   }, [layout])
-  // Escape leaves full screen, unless it's for something open over the picture.
+  // Escape puts away the panel, or leaves full screen, unless it's for a menu or a list that's open. (Looked
+  // at before the page has it, or the menu would be gone already. Lists stay in the page when they're shut.)
   useEffect(() => {
-    if (layout !== 'side' || panel) return
-    const leave = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.mantine-Popover-dropdown')) setSettings({ full: false })
+    if (layout !== 'side') return
+    const leave = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const open = document.querySelectorAll('.mantine-Popover-dropdown, .mantine-Menu-dropdown, .mantine-Modal-content')
+      if ([...open].some((menu) => menu.getClientRects().length)) return
+      if (panel) setPanel(false)
+      else setSettings({ full: false })
     }
-    window.addEventListener('keydown', leave)
-    return () => window.removeEventListener('keydown', leave)
+    window.addEventListener('keydown', leave, true)
+    return () => window.removeEventListener('keydown', leave, true)
   }, [layout, panel])
-  // While it's open the keyboard stays in it; Escape puts it away, unless that's for a list open in it.
+  // While it's open the keyboard stays in it.
   const trap = useFocusTrap(panel)
   useFocusReturn({ opened: panel })
   const dialog = layout === 'side' && {
     role: 'dialog',
     'aria-modal': true,
     'aria-label': 'Commentary, stats, tactics and subs',
-    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-      if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[data-mantine-stop-propagation]')) setPanel(false)
-    },
   }
   // The picture is the star: as tall as it can be with the controls still under it.
   const tall = useTall()
@@ -197,7 +203,7 @@ export default function LivePage() {
               {clipText(replay, live?.feed ?? [])}
             </div>
           )}
-          {offer && !replay && !live?.finished && !live?.atBreak && <AgainOffer clip={offer} big={touch || phone} onWatch={watch} />}
+          {offer && !replay && !live?.finished && !live?.atBreak && <AgainOffer clip={offer} big={big} onWatch={watch} />}
           {live?.atBreak && !live.finished && !replay && layout === 'phone' && <HalfTimePanel match={match} sheet />}
           {live?.atBreak && !live.finished && !replay && layout !== 'phone' && (
             <Box pos="absolute" top={layout === 'side' ? bar - 2 : 0} left={0} right={0} bottom={0} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -216,13 +222,13 @@ export default function LivePage() {
           )}
         </div>
         {replay ? (
-          <ReplayBar clips={clips} showing={replay} feed={live?.feed ?? []} big={touch || phone} onWatch={watch} onBack={endReplay} />
+          <ReplayBar clips={clips} showing={replay} feed={live?.feed ?? []} big={big} onWatch={watch} onBack={endReplay} />
         ) : (
           <PlaybackControls
             match={match}
             view={view}
             layout={layout}
-            replay={<WatchAgain clips={clips} feed={live?.feed ?? []} size={touch || phone ? 44 : 34} onWatch={watch} />}
+            replay={<WatchAgain clips={clips} feed={live?.feed ?? []} size={big ? 44 : 34} onWatch={watch} />}
             onPanel={() => setPanel(true)}
           />
         )}

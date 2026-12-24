@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 
 import { useDevice } from '../lib/device'
 import type { LiveLayout } from './ScoreBar'
-import { setSettings, type ViewChoice } from './settings'
+import { setSettings, useSettings, type ViewChoice } from './settings'
 import type { LiveMatch } from './useLiveMatch'
 import WatchOptions, { FullButton, SoundButton } from './WatchOptions'
 
@@ -22,6 +22,7 @@ interface Props {
 export default function PlaybackControls({ match, view, layout, replay, onPanel }: Props) {
   const { live, link, ended, send } = match
   const { touch, phone } = useDevice()
+  const { full } = useSettings()
   const roomy = !useMediaQuery('(max-height: 31.25em)', false, { getInitialValueInEffect: false }) && !phone // not a phone
   // a narrow bar (the smallest phones on their side, a tablet upright): which view it is goes in with
   // the other choices
@@ -103,7 +104,7 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
     <Box key="icons" style={{ display: 'flex', gap: 8, marginLeft: layout === 'phone' ? undefined : 'auto' }}>
       {replay}
       <SoundButton size={h} />
-      {roomy && <FullButton size={h} />}
+      {(roomy || (full && !phone)) && <FullButton size={h} />}
       <WatchOptions view={view} size={h} more={layout === 'side' ? (close) => [tight && camera, mode, finish(close)] : undefined} />
     </Box>
   )

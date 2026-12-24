@@ -286,7 +286,7 @@ function Job({ data }: { data: MyNation }) {
                     />
                   </Table.Td>
                   <Table.Td>
-                    <Badge size="sm" color={positionColor(p.position)}>
+                    <Badge size="sm" w={44} px={0} color={positionColor(p.position)}>
                       {p.position}
                     </Badge>
                   </Table.Td>

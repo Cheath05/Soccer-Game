@@ -214,7 +214,7 @@ body { -webkit-font-smoothing: antialiased; }
 }
 .fs-section-tab:hover { color: #e8edf3; }
 .fs-section-tab[data-active] { color: #fff; border-bottom-color: var(--fs-accent); }
-.fs-nav:focus-visible, .fs-section-tab:focus-visible, .fs-tab:focus-visible, .fs-more-item:focus-visible, .fs-more-page:focus-visible, .fs-choice:focus-visible, .fs-panel-link:focus-visible, .fs-result:focus-visible, .fs-todo:focus-visible {
+.fs-nav:focus-visible, .fs-section-tab:focus-visible, .fs-tab:focus-visible, .fs-more-item:focus-visible, .fs-more-page:focus-visible, .fs-panel-link:focus-visible, .fs-result:focus-visible, .fs-todo:focus-visible {
   outline: 2px solid var(--fs-accent-text);
   outline-offset: -2px;
 }
@@ -306,6 +306,35 @@ a.fs-result:hover, .fs-todo:hover { background: var(--fs-surface-2); }
   font-weight: 700;
   font-size: 0.95rem;
   flex-shrink: 0;
+}
+
+/* The first choice of a new career: a club, a college program or a country. */
+.fs-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.fs-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--fs-surface-2);
+  border: 2px solid var(--fs-border);
+  cursor: pointer;
+}
+.fs-choice input { position: absolute; opacity: 0; }
+.fs-choice svg { width: 34px; height: 34px; flex-shrink: 0; color: var(--fs-kind); }
+.fs-choice[data-kind='club'] { --fs-kind: var(--fs-accent-text); }
+.fs-choice[data-kind='college'] { --fs-kind: #f0b94d; }
+.fs-choice[data-kind='nation'] { --fs-kind: #4fd19b; }
+.fs-choice span { display: grid; gap: 4px; }
+.fs-choice b { font-family: var(--fs-heading); font-size: 1.35rem; line-height: 1.1; text-transform: uppercase; }
+.fs-choice small { color: var(--fs-dim); font-size: 0.85rem; line-height: 1.4; }
+.fs-choice:hover { border-color: var(--fs-dim); }
+.fs-choice[data-picked] { border-color: var(--fs-kind); }
+.fs-choice:has(:focus-visible) { outline: 2px solid var(--fs-accent-text); outline-offset: 2px; }
+@media (max-width: 47.99em) {
+  .fs-choices { grid-template-columns: 1fr; }
+  .fs-choice { flex-direction: row; align-items: center; gap: 14px; padding: 12px 14px; }
 }
 
 /* A club to pick. */
@@ -426,3 +455,12 @@ a.fs-result:hover, .fs-todo:hover { background: var(--fs-surface-2); }
 .fs-scroll-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .fs-scroll-tabs::-webkit-scrollbar { display: none; }
 .fs-scroll-tabs > * { flex-shrink: 0; }
+/* An explanation behind its label (components/Details.tsx). */
+.fs-details summary { width: fit-content; padding: 4px 0; color: var(--fs-accent-text); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.fs-details[open] summary { margin-bottom: 2px; }
+@media (pointer: coarse) { .fs-details summary { padding: 12px 0; } }
+/* A line that says how some things stand and opens them. */
+.fs-fold { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; width: 100%; min-height: 44px; padding: 8px 14px; font-size: 0.875rem; color: var(--fs-dim); }
+.fs-fold b { color: #e8edf3; font-weight: 600; }
+.fs-fold [data-ready] { color: #ffd43b; }
+.fs-fold-mark { margin-left: auto; }

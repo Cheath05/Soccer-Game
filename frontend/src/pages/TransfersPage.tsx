@@ -172,6 +172,11 @@ function SearchTab() {
         </Group>
         </Collapse>
       </Card>
+      {!filters && (
+        <Text c="dimmed" size="sm">
+          Say who you’re after, then Search. The best players come first.
+        </Text>
+      )}
       {results.isFetching && <Text c="dimmed">Searching…</Text>}
       {results.data && results.data.length === 0 && <Text c="dimmed">Nobody matches.</Text>}
       {results.data && results.data.length > 0 && (

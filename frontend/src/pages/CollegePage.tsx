@@ -92,7 +92,7 @@ export default function CollegePage() {
           {!coach && <SegmentedControl fullWidth value={shown} onChange={setTab} data={tabs.map(({ value, label }) => ({ value, label }))} aria-label="College view" />}
           {shown === 'tables' && <Conferences key={div} list={conferences.data} />}
           {shown === 'rpi' && <Rankings division={division} />}
-          {shown === 'ncaa' && (lower ? <LowerBracket division={division} /> : <NcaaBracket />)}
+          {shown === 'ncaa' && (lower ? <LowerBracket division={division} /> : <NcaaBracket named={!coach} />)}
           {shown === 'draft' && <DraftPool />}
           {shown === 'adt' && adt.data && <AllDivisionPanel />}
         </>
@@ -142,17 +142,12 @@ function Conferences({ list }: { list: Conference[] }) {
           />
         )}
       </Group>
-      <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
-        <Fact label="Regular season" value={conf.regular_season_champion} />
-        {hasTournament && <Fact label="Tournament" value={conf.tournament_champion} />}
-        <Card withBorder padding="sm" visibleFrom="sm">
-          <span className="fs-label">Format</span>
-          <Text fw={600}>{conf.rows.length} teams</Text>
-          <Text size="xs" c="dimmed">
-            {hasTournament ? `Top ${conf.tournament} go to the ${conf.short_name} Tournament` : 'The table’s winner takes the automatic bid'}
-          </Text>
-        </Card>
-      </SimpleGrid>
+      {(conf.regular_season_champion || conf.tournament_champion) && (
+        <SimpleGrid cols={{ base: 2 }} spacing="sm">
+          <Fact label="Regular season" value={conf.regular_season_champion} />
+          {hasTournament && <Fact label="Tournament" value={conf.tournament_champion} />}
+        </SimpleGrid>
+      )}
       {showBracket ? (
         bracket.data ? (
           <CollegeBracket bracket={bracket.data} empty={`The ${conf.short_name} Tournament starts in November, with the table’s top ${conf.tournament}.`} />
@@ -163,12 +158,10 @@ function Conferences({ list }: { list: Conference[] }) {
         )
       ) : (
         <Card withBorder padding={phone ? 'xs' : 'sm'}>
-          <Text fw={600} mb={4} px={4}>
-            {conf.name}
-          </Text>
+          <Group justify="space-between" mb={6} px={4} gap="xs">
+          <Text fw={600}>{conf.name}</Text>
           <SegmentedControl
             size="xs"
-            mb={6}
             value={record}
             onChange={setRecord}
             data={[
@@ -177,6 +170,7 @@ function Conferences({ list }: { list: Conference[] }) {
             ]}
             aria-label="Record"
           />
+          </Group>
           <Table highlightOnHover verticalSpacing={5}>
             <Table.Thead>
               <Table.Tr>
@@ -224,7 +218,7 @@ function Conferences({ list }: { list: Conference[] }) {
             </Table.Tbody>
           </Table>
           <Text size="xs" c="dimmed" mt={6} px={4}>
-            {overall ? 'Ordered by conference games.' : 'Conference games only.'} {hasTournament ? `The marked places go to the ${conf.short_name} Tournament; its winner gets the NCAA’s automatic bid.` : 'The top place takes the NCAA’s automatic bid.'}
+            {overall ? 'Ordered by conference games.' : 'Conference games only.'} {hasTournament ? `The top ${conf.tournament} go to the ${conf.short_name} Tournament; its winner gets the NCAA’s automatic bid.` : 'The top place takes the NCAA’s automatic bid.'}
           </Text>
         </Card>
       )}
@@ -290,7 +284,7 @@ function Rankings({ division }: { division: number }) {
   )
 }
 
-function NcaaBracket() {
+function NcaaBracket({ named }: { named: boolean }) {
   const bracket = useBracket('NCAA', true)
   if (bracket.isPending) return <Loader />
   if (!bracket.data) return <Text c="red">{bracket.error?.message}</Text>
@@ -301,7 +295,7 @@ function NcaaBracket() {
     <Stack gap="sm">
       <Group justify="space-between" align="baseline">
         <Title order={3}>
-          {b.name}{' '}
+          {named && `${b.name} `}
           <Text span c="dimmed" fz="md">
             {b.season}
           </Text>

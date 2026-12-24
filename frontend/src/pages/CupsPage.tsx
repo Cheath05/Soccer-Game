@@ -3,6 +3,7 @@ import { Card, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, Title }
 import { useCareer, useCup, useCups, useNations, useSeasons } from '../api/hooks'
 import RoundCard from '../components/RoundCard'
 import NationPicker from '../components/NationPicker'
+import OtherCountries from '../components/OtherCountries'
 import { competitionNation, groupByNation, longDate } from '../lib/format'
 import { useUrlState } from '../lib/urlState'
 
@@ -61,19 +62,18 @@ export default function CupsPage() {
         )}
       </Group>
       {(nations.length > 1 || cups.length > 1) && (
-        <Stack gap="xs">
-          {nation && <NationPicker nations={nations} value={nation} onChange={pickNation} home={home} />}
+        <OtherCountries open={nation !== home} countries={nation && nations.length > 1 && <NationPicker nations={nations} value={nation} onChange={pickNation} home={home} />}>
           {cups.length > 1 && (
-            <Group>
+            <>
               <SegmentedControl aria-label="Cup" visibleFrom="sm" value={active ?? ''} onChange={setKey} data={cupData} />
-              <Select aria-label="Cup" hiddenFrom="sm" w="100%" value={active ?? ''} onChange={(value) => value && setKey(value)} allowDeselect={false} data={cupData} />
-            </Group>
+              <Select aria-label="Cup" hiddenFrom="sm" style={{ flex: 1 }} value={active ?? ''} onChange={(value) => value && setKey(value)} allowDeselect={false} data={cupData} />
+            </>
           )}
-        </Stack>
+        </OtherCountries>
       )}
 
       {cup && (
-        <SimpleGrid cols={{ base: 1, sm: 3 }}>
+        <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs">
           <Fact label="Winners" value={cup.winner?.name ?? '–'} />
           {!seasonId && summary && <Fact label="Now" value={summary.current_round ?? (summary.winner ? 'Finished' : 'Not started')} />}
           {!seasonId && summary?.user_status && <Fact label={career?.club.name ?? 'You'} value={summary.user_status} />}

@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Grid, Group, Loader, Modal, NumberInput, Progress, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
+import { Badge, Button, Card, Grid, Group, Loader, Modal, NumberInput, Progress, SegmentedControl, Select, SimpleGrid, Stack, Table, Tabs, Text, Title } from '@mantine/core'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
@@ -13,6 +13,7 @@ import ClubLink from '../components/ClubLink'
 import { SeasonChange } from '../components/SeasonChange'
 import { useDevice } from '../lib/device'
 import { recallPlayerList } from '../lib/playerList'
+import { useUrlState } from '../lib/urlState'
 import { CLASS_NAMES, scholarshipLabel } from '../lib/college'
 import { CURRENCIES, attributeLabel, matchRatingColor, money, positionColor, ratingColor, toEuros, useCurrency, wage } from '../lib/format'
 
@@ -26,8 +27,10 @@ const GROUP_TITLES: Record<string, string> = {
 
 export default function PlayerPage() {
   const { playerId } = useParams({ from: '/players/$playerId' })
+  const { phone } = useDevice()
   const player = usePlayer(Number(playerId))
   const navigate = useNavigate()
+  const [view, setView] = useUrlState('view', 'ability')
   const clubPlayers = useClubPlayers(player.data?.club?.id ?? 0)
   // The list he was opened from (the squad as sorted and filtered), else his club's squad.
   const remembered = recallPlayerList()
@@ -37,7 +40,7 @@ export default function PlayerPage() {
   const next = at >= 0 && at < order.length - 1 ? order[at + 1] : undefined
   const names = new Map((clubPlayers.data ?? []).map((c) => [c.id, c.name]))
   const go = (id: number | undefined) => {
-    if (id !== undefined) void navigate({ to: '/players/$playerId', params: { playerId: String(id) }, replace: true })
+    if (id !== undefined) void navigate({ to: '/players/$playerId', params: { playerId: String(id) }, search: (prev) => prev, replace: true })
   }
 
   useEffect(() => {
@@ -58,6 +61,16 @@ export default function PlayerPage() {
   if (!player.data) return <Text c="red">{player.error?.message}</Text>
   const p = player.data
   const keeper = p.position === 'GK'
+  const trains = p.own_player || !!p.trains_with_you
+  const forSale = p.own_player && !p.college
+  const views = [
+    { value: 'ability', label: 'Ability' },
+    { value: 'positions', label: trains ? 'Positions & training' : 'Positions' },
+    ...(forSale ? [{ value: 'sale', label: 'For sale or loan' }] : []),
+    { value: 'record', label: 'Record' },
+  ]
+  // The next player may not have the view the last one was on (another club's isn't for you to sell).
+  const shown = views.some((v) => v.value === view) ? view : 'ability'
   const groups = keeper
     ? ['goalkeeping', 'physical', 'mental', 'technical']
     : ['technical', 'mental', 'physical', 'defensive']
@@ -98,7 +111,8 @@ export default function PlayerPage() {
           </Group>
         </div>
         <Group>
-          {p.own_player && <ReleaseButton playerId={p.id} name={p.name} college={!!p.college} />}
+          {p.own_player && !phone && <ReleaseButton playerId={p.id} name={p.name} college={!!p.college} />}
+          <Group align="stretch" wrap="nowrap" gap="sm">
           <Card withBorder padding="sm" ta="center" miw={90}>
             <Text size="xs" c="dimmed">
               Overall
@@ -132,9 +146,23 @@ export default function PlayerPage() {
             </Text>
             <Text size="xs">{p.potential.label}</Text>
           </Card>
+          </Group>
+          {p.own_player && phone && <ReleaseButton playerId={p.id} name={p.name} college={!!p.college} />}
         </Group>
       </Group>
 
+      {p.own_player && p.college && p.college.class_year !== 'Sr' && (p.college.draft_risk || p.college.declared || p.college.stay_answer) && <DraftCard playerId={p.id} name={p.name} info={p.college} />}
+
+      <Tabs value={shown} onChange={(v) => v && setView(v)} keepMounted={false}>
+        <Tabs.List mb="md" className="fs-scroll-tabs">
+          {views.map((v) => (
+            <Tabs.Tab key={v.value} value={v.value}>
+              {v.label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+        <Tabs.Panel value="ability">
+          <Stack>
       <Stack gap={4}>
         <SimpleGrid cols={{ base: 3, sm: 6 }}>
           {Object.entries(p.face).map(([k, v]) => {
@@ -158,8 +186,7 @@ export default function PlayerPage() {
           })}
         </SimpleGrid>
         <Text size="xs" c="dimmed">
-          Outlined: the ratings that count most towards a {p.position}&apos;s overall. Every one of them counts
-          for something.
+          Outlined: what counts most for a {p.position}
         </Text>
       </Stack>
 
@@ -244,12 +271,18 @@ export default function PlayerPage() {
           </Stack>
         </Grid.Col>
       </Grid>
-
-      <PositionsCard playerId={p.id} ratings={p.position_ratings ?? []} own={p.own_player || !!p.trains_with_you} />
-
-      {p.own_player && p.college && p.college.class_year !== 'Sr' && (p.college.draft_risk || p.college.declared || p.college.stay_answer) && <DraftCard playerId={p.id} name={p.name} info={p.college} />}
-      {(p.own_player || p.trains_with_you) && <TrainingCard playerId={p.id} familiarity={p.familiarity} ratings={p.position_ratings ?? []} team={p.own_player ? 'club' : 'nation'} />}
-      {p.own_player && !p.college && <AvailabilityCard playerId={p.id} value={p.value_eur} />}
+          </Stack>
+        </Tabs.Panel>
+        <Tabs.Panel value="positions">
+          <Stack>
+            <PositionsCard playerId={p.id} ratings={p.position_ratings ?? []} own={trains} />
+            {trains && <TrainingCard playerId={p.id} familiarity={p.familiarity} ratings={p.position_ratings ?? []} team={p.own_player ? 'club' : 'nation'} />}
+          </Stack>
+        </Tabs.Panel>
+        <Tabs.Panel value="sale">{forSale && <AvailabilityCard playerId={p.id} value={p.value_eur} />}</Tabs.Panel>
+        <Tabs.Panel value="record">
+          <Stack>
+            <SeasonRecord playerId={p.id} />
       {p.international && (
         <Card withBorder padding="sm" aria-label="International">
           <Title order={4} mb={4}>
@@ -267,8 +300,9 @@ export default function PlayerPage() {
           )}
         </Card>
       )}
-
-      <SeasonRecord playerId={p.id} />
+          </Stack>
+        </Tabs.Panel>
+      </Tabs>
     </Stack>
   )
 }

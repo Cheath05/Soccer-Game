@@ -150,7 +150,7 @@ export default function LivePage() {
       <Stack>
         <Alert color="red">{error}</Alert>
         <Button variant="default" onClick={() => void navigate({ to: '/' })}>
-          Back to dashboard
+          Back to Home
         </Button>
       </Stack>
     )
@@ -237,7 +237,7 @@ export default function LivePage() {
                   Match report
                 </Button>
                 <Button size="xs" variant="default" onClick={() => void navigate({ to: '/' })}>
-                  Dashboard
+                  Home
                 </Button>
               </Group>
             </Alert>

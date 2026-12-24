@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import { Script, type Roles } from './acts'
+import { cueOf } from './cues'
+import type { Snapshot } from './pitch'
+import type { Action } from './protocol'
+import { contact, Tape, Track } from './track'
+
+const ROLES: Roles = { keeper: (team) => team * 11, lefty: () => false }
+const frame = (t: number): Snapshot => ({ t, ball: [80, 34, 0], owner: -1, players: new Float32Array(44).fill(30) })
+const frames = (from: number, to: number) => Array.from({ length: Math.round((to - from) * 10) + 1 }, (_, i) => frame(from + i / 10))
+const did = (t: number, k: Action['k'], p: number, more: object = {}) => ({ t, k, p, x: 80, y: 34, ...more }) as Action
+const pass = (t: number, p: number, to: number, more: object = {}) => did(t, 'pass', p, { to, kind: 'pass', lofted: false, restart: null, headed: false, ...more })
+
+/** The script of a match with these actions in it. */
+function script(actions: Action[]): { tape: Tape; script: Script } {
+  const tape = new Tape()
+  tape.add(frames(0, 20), actions)
+  const s = new Script(tape, new Track(tape), ROLES)
+  s.catchUp()
+  return { tape, script: s }
+}
+
+describe('what everybody does, from what the engine wrote down', () => {
+  it('shows a header to a team-mate as one header, by an attacker or a defender', () => {
+    for (const [p, to, won] of [[9, 7, 'attack'], [14, 17, 'defence']] as const) {
+      const header = did(6, 'header', p, { o: null, won })
+      const on = pass(6, p, to, { headed: true })
+      const { script: s } = script([pass(5, 3, 9, { lofted: true }), header, on, did(7, 'receive', to, { won: null })])
+      expect(s.acts[p].map((a) => a.kind)).toEqual(['header'])
+      expect(s.acts[to].map((a) => a.kind)).toEqual(['control'])
+      // on its way from the moment it's met, to the man it's for
+      expect(s.flight(6.05)!.from).toBe(3)
+      expect(s.flight(6.2)).toMatchObject({ from: p, to })
+      // and heard once
+      expect(cueOf(header, null, 0)!.sounds).toHaveLength(1)
+      expect(cueOf(on, null, 0)).toBeNull()
+    }
+  })
+
+  it('shows a pass headed on by the man it was for, or headed at goal, as one header', () => {
+    const header = did(6, 'header', 9, { o: 14, won: 'attack' })
+    const got = did(6, 'receive', 9, { won: null }) // the pass to him is complete
+    const shot = did(6, 'shot', 9, { header: true, penalty: false, free_kick: false, outcome: 'off', aim: [40, 3], xg: 0.1 })
+    for (const last of [[pass(6, 9, 7, { headed: true })], [shot], []]) {
+      const { script: s } = script([pass(5, 3, 9, { lofted: true }), header, got, ...last])
+      expect(s.acts[9].map((a) => [a.kind, a.t])).toEqual([['header', 6.1]])
+    }
+  })
+
+  it('shows a ball headed clear as one header too', () => {
+    const { script: s } = script([pass(5, 3, 9, { lofted: true }), did(6, 'header', 14, { o: 9, won: 'defence' }), did(6, 'clear', 14, { headed: true })])
+    expect(s.acts[14].map((a) => a.kind)).toEqual(['header'])
+    expect(s.acts[9].map((a) => a.kind)).toEqual(['header']) // the man he beat goes up as well
+  })
+
+  it('starts another part of the match with nothing left over from the last', () => {
+    const { tape, script: s } = script([pass(5, 3, 9), did(8, 'restart', -1, { kind: 'corner', variant: 'corner', team: 0 })])
+    expect(s.dead(9)!.kind).toBe('corner')
+    tape.restart(frames(100, 120), [pass(103, 4, 6)], 100)
+    s.catchUp()
+    expect(s.dead(101)).toBeNull()
+    expect(s.flight(101)).toBeNull()
+    expect(s.acts.flat().map((a) => a.t)).toEqual([103])
+    expect(s.calls).toHaveLength(0)
+  })
+
+  it('looks up the ball as it is at a moment, however much is known of what comes after', () => {
+    const { script: s } = script([pass(2, 3, 9), did(3, 'receive', 9, { won: null }), pass(5, 9, 7), did(6, 'receive', 7, { won: null }), pass(9, 14, 16)])
+    expect(s.sent(1)).toBeNull()
+    expect(s.sent(4)!.from).toBe(3)
+    expect(s.sent(7)!.from).toBe(9)
+    expect(s.flight(4)).toBeNull()
+  })
+
+  it("isn't stopped by something it can't make sense of", () => {
+    const tape = new Tape()
+    const odd = did(4, 'shot', 9) // with none of what a shot comes with
+    tape.add(frames(0, 20), [odd, pass(5, 3, 9)])
+    const s = new Script(tape, new Track(tape), ROLES)
+    expect(() => s.catchUp()).toThrow()
+    s.catchUp()
+    expect(s.acts[3].map((a) => a.t)).toEqual([5])
+  })
+})
+
+describe('when a thing is seen', () => {
+  it('blows for the end of a half in its last picture, not after it', () => {
+    // the whistle is written down at the same moment as the last frame there is
+    expect(contact(did(2790.4, 'period', -1, { period: 1 }))).toBe(2790.4)
+  })
+
+  it('sends a headed ball on when it reaches his head, and a kicked one when he kicks it', () => {
+    expect(contact(pass(6, 9, 7, { headed: true }))).toBeCloseTo(6.1, 6)
+    expect(contact(pass(6, 9, 7))).toBe(6)
+  })
+})

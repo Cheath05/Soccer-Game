@@ -272,6 +272,9 @@ export class Script {
       case 'touch': {
         this.met(t)
         if (a.p < 0) break
+        // he got his head to it: that's how he met it, and there's no touch as well
+        const met = this.last(a.p, t)
+        if (met && met.kind === 'header' && t - met.t < 0.05) break
         const keeper = roles.keeper(sideOf(a.p)) === a.p
         const by = this.flights[this.flights.length - 1]
         const theirs = by !== undefined && by.from >= 0 && sideOf(by.from) !== sideOf(a.p)

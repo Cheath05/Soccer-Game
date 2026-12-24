@@ -277,6 +277,24 @@ describe('the men on the pitch', () => {
     watch(nobody, 9, () => expect(Number.isFinite(nobody.ball.x)).toBe(true))
   })
 
+  it('knows which way a side is going with a keeper sent off and nobody in his place', () => {
+    // the sides as they are after the change of ends: home on the right
+    const frames = Array.from({ length: 40 }, (_, k): Snapshot => {
+      const players = new Float32Array(44)
+      for (let i = 0; i < 22; i++) {
+        const [x, y] = BASE(i)
+        players.set([i === 0 ? -10 : 105 - x, y], i * 2)
+      }
+      return { t: k / 10, ball: [50, 34, 0], owner: 5, players }
+    })
+    const tape = new Tape()
+    tape.add(frames, [])
+    const cast = new Cast(tape)
+    cast.dress(LINEUP.map((p) => (p.index === 0 ? { ...p, active: false } : p)), [KIT('#111188'), KIT('#c01020')])
+    cast.step({ pt: 1, dm: 0, dt: 1 / 60, rate: 3, still: false, held: 0, size: SIZE, fresh: true, goal: null, holding: false })
+    expect(cast.right).toBe(1)
+  })
+
   it('has a referee on the pitch and an assistant on each touchline', () => {
     play(3, (cast, t) => {
       if (t < 4) return

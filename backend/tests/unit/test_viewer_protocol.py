@@ -7,6 +7,7 @@ import pytest
 from footsim.core.rng import derive_rng
 from footsim.defs.kits import EVEN_PATTERNS, HEX, PATTERNS
 from footsim.match.engine.engine import MatchEngine
+from footsim.match.engine.log import EngineEvent
 from footsim.match.live.actions import viewer_actions
 from footsim.match.live.kits import apart, match_kits
 from footsim.match.live.session import LiveSession
@@ -103,13 +104,29 @@ def test_a_substitution_during_a_highlight_still_reaches_the_viewer(world: World
     assert off not in on_screen and message["pending_subs"][0] == []
 
 
-def test_a_cross_headed_away_is_cleared_with_the_head(played: MatchEngine) -> None:
-    won = [k for k, e in enumerate(played.log) if e.kind == "aerial" and e.data["won"] == "defence"]
-    assert won
-    for k in won:
-        after = next(e for e in played.log[k + 1:] if e.t == played.log[k].t
-                     and e.kind == "clearance")
-        assert after.data["headed"]
+def test_whatever_a_man_does_with_a_header_he_does_with_his_head(played: MatchEngine) -> None:
+    """It goes clear, to a team-mate or at goal in the same moment, and none of those is drawn
+    as a kick after the header."""
+    headers = [k for k, e in enumerate(played.log) if e.kind == "aerial"
+               and e.data["won"] != "keeper"]
+    assert headers
+    seen = 0
+    for k in headers:
+        header, after = played.log[k], played.log[k + 1:k + 6]
+        for action in viewer_actions([e for e in after if e.t == header.t]):
+            if action["p"] == header.player and action["k"] in ("clear", "pass", "shot"):
+                assert action["header" if action["k"] == "shot" else "headed"]
+                seen += 1
+    assert seen
+
+
+def test_a_pass_says_whether_it_was_headed() -> None:
+    sent = {"kind": "pass", "lofted": False, "receiver": 7, "restart": None}
+    log = [EngineEvent(9.0, "aerial", 0, 5, 40.0, 30.0, {"won": "defence", "rival": None}),
+           EngineEvent(9.0, "pass", 0, 5, 40.0, 30.0, {**sent, "headed": True}),
+           EngineEvent(10.0, "pass", 0, 7, 50.0, 30.0, sent)]
+    assert [(a["k"], a.get("headed")) for a in viewer_actions(log)] == [
+        ("header", None), ("pass", True), ("pass", False)]
 
 
 def _shades(kit: dict[str, Any]) -> tuple[str, ...]:

@@ -54,6 +54,7 @@ class PassInfo:
     read_at: float = 0.0  # when the receiver has read where the ball is really going
     run_on: bool = False  # played ahead of him, for him to run on to
     at: float = 0.0  # when it was played
+    into_box: bool = False  # meant for somebody in their penalty area
 
 
 @dataclass

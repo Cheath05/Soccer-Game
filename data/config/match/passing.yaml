@@ -62,6 +62,8 @@ pace:                     # how hard ground passes are struck, and how the ball 
   arrive_per_metre: 0.18  # ...plus this much per metre of the pass. The man it's for comes to meet
                           # it, so it's 1.1 s from foot to foot over 10 to 15 m and 1.4 s over 15 to
                           # 20, as in 61,000 real ones (the matches in shape.yaml)
+  varies: 0.35            # give or take (the log of it): some are drilled and some rolled. Real ones
+                          # over 10 to 15 m take 0.8 to 1.8 s (one in ten quicker, one in ten slower)
   arrive_back: 2.0        # m/s for a pass back towards our own goal area, played softly
   back_zone: 20.0         # m from our own goal line where that applies
 estimate:                 # what the passer reckons on
@@ -77,8 +79,6 @@ offside_blind_spot: 1.0      # m: how far offside a receiver can be without a pa
                              # decision-making at all noticing; scaled by (1 - decisions / 100),
                              # so 0.3 m at decisions 70. Only marginal offsides slip past
                              # (4 synthetic matches: 14.5 offsides with the old re-roll, 4.25)
-aerial_contest_radius: 3.0   # an opponent this close to where a long ball drops contests it
-header_to_feet: 0.7          # a receiver who wins the header keeps it (else it runs loose)
 goes_for_it: 0.8             # the same for the one opponent who sets off to cut it out, once he
                              # gets there (defence._press sends whoever can get to it first)
 intercept_scale: 0.3         # how readily an opponent in a pass's path cuts it out. It scales
@@ -94,6 +94,12 @@ blocked:                     # until an opponent has read a pass (defending.yaml
   chance: 0.5
   comes_off: [4.0, 12.0]     # m/s it comes off him at, back or to one side...
   turns: 1.2                 # ...give or take this (radians): near a touchline, often out
+box:                         # a ball into their box: every one of them throws himself at it. Real ones
+                             # come off 45 to 57% of the time from close by, against 83 to 90% for
+                             # those round the outside (matches in shape.yaml)
+  reach: 0.7                 # in place of blocked's
+  chance: 0.75
+  cuts: 0.7                  # in place of intercept_scale
 cut_out:                     # an opponent who gets to a pass doesn't always keep it: a real
                              # interception goes out 14% of the time, and the next touch is 4 to 13 m
                              # away and 1.5 s later (Premier League 2015/16, StatsBomb open data)
@@ -120,6 +126,11 @@ through:                     # a ball for a man to run on to (match/engine/throu
   hardest: 24.0              # ...and as it's struck, at most
   furthest: 60.0             # m
   over_from: 15.0            # m: nobody lifts one over the top from closer than this
+  shoulder:                  # a long one over the top doesn't need a run to have started:
+    within: 8.0              # m: a man this close to their last line...
+    beyond: 28.0             # ...and at least this far from the ball (m)...
+    late: 0.3                # ...sets off for it this long (s) after it's hit. Real long balls land
+                             # 10 to 14 m past where the last line was
   timing: 0.35               # s: how closely he and a ball over the top must arrive together
   scale: 0.7                 # m: how finely the race is called (level with a defender is 50-50)
   bends: 0.9                 # m he can bend his run by, for each second it travels, to reach one

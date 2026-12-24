@@ -166,8 +166,6 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
         if eng.rng.random() < (deep if carrier_x < 35 else midfield):
             actions.gain_possession(eng, k, how="tackle")
         else:  # poked away: out of play if he's near the touchline, else up the pitch
-            eng.owner = -1
-            eng.state = "loose"
             y = float(eng.ball[1])
             near_line = min(y, WIDTH - y) < p.near_touchline
             if near_line and eng.rng.random() < p.touchline_knock_out:
@@ -177,8 +175,7 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
                 angle = float(eng.rng.normal(0, 1.0))
                 direction = np.array([math.cos(angle) * eng.attack_dir[defending],
                                       math.sin(angle)])
-            eng.ball_v = direction * float(eng.rng.uniform(*p.poked))
-            eng.last_touch = k
+            actions.runs_loose(eng, k, direction * float(eng.rng.uniform(*p.poked)))
             # It has gone from both of them: they have to turn and go after it.
             eng.touch_ready[[k, i]] = eng.t + eng.defs.passing.control.retouch_lockout
         return True

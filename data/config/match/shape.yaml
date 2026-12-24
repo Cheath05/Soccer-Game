@@ -16,6 +16,10 @@ defending:
                             # them they're always a step behind it.)
   mid_gap: {base: 1.5, per_metre: 0.145}   # m from there to the midfield, with the ball this far
   front_gap: {base: 9.0, per_metre: 0.055} # from our goal, and from the midfield to the forwards
+  outlet: {base: 30.0, per_metre: 0.38}  # m from our goal the quickest of the men furthest forward
+                            # stays up, at least, to give us somebody to find when we win it.
+                            # With the ball 10 to 17 m from its goal a real side has one man 30 m
+                            # or more away in three pictures out of four
   width: {base: 26.0, per_metre: 0.21, most: 43.0}  # m the formation is spread over
   slides: [0.36, 0.48]      # how far the back line, and everyone else, slides across with the ball
                             # (share of its distance from the middle)

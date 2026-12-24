@@ -15,7 +15,7 @@ import numpy.typing as npt
 
 from footsim.match.engine import actions
 from footsim.match.engine.movement import run_distance
-from footsim.match.engine.pitch import LENGTH, MID_Y
+from footsim.match.engine.pitch import BOX_DEPTH, BOX_HALF, LENGTH, MID_Y
 
 if TYPE_CHECKING:
     from footsim.match.engine.engine import MatchEngine
@@ -24,10 +24,10 @@ Array = npt.NDArray[np.float64]
 
 
 def taken(eng: "MatchEngine", team: int, ball: Array, unit: Array, struck: Array, times: Array,
-          opps: npt.NDArray[np.int64], opp_pts: Array) -> Array:
+          target: Array, opps: npt.NDArray[np.int64], opp_pts: Array) -> Array:
     """The chance each of ``opps`` cuts out each ball side ``team`` rolls from ``ball`` along
-    ``unit``, ``struck`` at so many m/s, looked at ``times`` seconds into its way (balls x
-    moments). The side's attacking frame."""
+    ``unit`` for ``target``, ``struck`` at so many m/s, looked at ``times`` seconds into its way
+    (balls x moments). The side's attacking frame."""
     rules = eng.defs.passing
     friction = eng.roll_friction
     speed = struck[:, None] - friction * times
@@ -49,22 +49,34 @@ def taken(eng: "MatchEngine", team: int, ball: Array, unit: Array, struck: Array
     read = times[..., None] >= eng.reads_pass[opps][None, None, :]
     goes = (actions._sigmoid((can + reach - need) / rules.through.scale) * read
             * actions.average_take(eng, speed, rules.goes_for_it)[..., None]).max(axis=1)
+    # They all throw themselves at one into their box.
+    scale = np.where(into_box(target), rules.box.cuts, rules.intercept_scale)[:, None]
     cut: Array = (actions._sigmoid((reach - need) / 0.3) * read
-                  * actions.average_take(eng, speed, rules.intercept_scale)[..., None]).max(axis=1)
+                  * actions.average_take(eng, speed, scale)[..., None]).max(axis=1)
     rows = np.arange(len(cut))
     first = goes.argmax(axis=1)
     cut[rows, first] = np.maximum(cut[rows, first], goes[rows, first])
-    return 1 - (1 - cut) * (1 - blocked(eng, ball, unit, struck, opps, opp_pts))
+    return 1 - (1 - cut) * (1 - blocked(eng, ball, unit, struck, target, opps, opp_pts))
 
 
-def blocked(eng: "MatchEngine", ball: Array, unit: Array, struck: Array,
+def into_box(target: Array) -> npt.NDArray[np.bool_]:
+    """Which of these points (attacking frame) are in the other side's penalty area?"""
+    result: npt.NDArray[np.bool_] = (target[:, 0] >= LENGTH - BOX_DEPTH) & (
+        np.abs(target[:, 1] - MID_Y) <= BOX_HALF)
+    return result
+
+
+def blocked(eng: "MatchEngine", ball: Array, unit: Array, struck: Array, target: Array,
             opps: npt.NDArray[np.int64], opp_pts: Array) -> Array:
     """The chance each of ``opps`` is hit by each ball before he can have read it."""
-    rules = eng.defs.passing.blocked
+    rules, box = eng.defs.passing.blocked, eng.defs.passing.box
+    boxed = into_box(target)[:, None]
+    reach = np.where(boxed, box.reach, rules.reach)
+    chance = np.where(boxed, box.chance, rules.chance)
     rel = opp_pts - ball
     along = unit @ rel.T
     across = np.abs(unit[:, 0, None] * rel[None, :, 1] - unit[:, 1, None] * rel[None, :, 0])
     unread = (along > 0) & (along < struck[:, None] * eng.reads_pass[opps][None, :])
     # Not quite a sharp edge: he can't place it to the centimetre.
-    result: Array = rules.chance * unread * np.clip((rules.reach + 0.15 - across) / 0.3, 0.0, 1.0)
+    result: Array = chance * unread * np.clip((reach + 0.15 - across) / 0.3, 0.0, 1.0)
     return result

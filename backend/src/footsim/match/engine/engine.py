@@ -119,6 +119,7 @@ class MatchEngine:
         # A ball nobody has (chase.py): since when, how long each player takes to set off for it,
         # and when and where each could first get to it.
         self.free_since = 0.0
+        self.loose_at = -math.inf  # when it last came off somebody, and was anybody's
         self._free: tuple[str, int] | None = None
         self.reads_pass = np.zeros(n)
         self.reads_loose = np.zeros(n)

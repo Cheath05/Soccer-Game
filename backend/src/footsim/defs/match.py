@@ -184,6 +184,61 @@ class PressedDef(DefModel):
     settles: tuple[float, float]
 
 
+class ClaimsDef(DefModel):
+    """A keeper coming for a cross."""
+
+    out: float = Field(ge=0)
+    reach: float = Field(gt=0)
+    chance: tuple[float, float]
+    crowded: float = Field(gt=0, le=1)
+
+
+class HeadedPassDef(DefModel):
+    """A header to a team-mate, or away."""
+
+    zones: list[float] = Field(min_length=2)
+    clears: list[Annotated[float, Field(ge=0, le=1)]]
+    nearest: float = Field(ge=0)
+    usual: float = Field(gt=0)
+    furthest: float = Field(gt=0)
+    room: float = Field(ge=0)
+    enough: float = Field(gt=0)
+    free: float
+    forward: float
+    far: float = Field(ge=0)
+    careless: float = Field(ge=0)
+    strays: float = Field(ge=0)
+    fought: float = Field(ge=0)
+    pace: float = Field(gt=0)
+    height: float = Field(gt=0)
+    lands: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _zones(self) -> "HeadedPassDef":
+        if len(self.clears) != len(self.zones) or sorted(self.zones) != self.zones:
+            raise ValueError("clears needs a value for each zone, and the zones in order")
+        return self
+
+
+class AerialDef(DefModel):
+    """A ball in the air (match/engine/aerial.py)."""
+
+    jump: float = Field(gt=0)
+    lands: float = Field(gt=0)
+    reach: float = Field(gt=0)
+    scale: float = Field(gt=0)
+    facing: float
+    foul: float = Field(ge=0, le=1)
+    high: float = Field(ge=0, le=1)
+    goal_side: float
+    shoots: float = Field(ge=0)
+    holds: float = Field(ge=0, le=1)
+    alone: float = Field(gt=0)
+    heads: tuple[float, float]
+    claims: ClaimsDef
+    passes: HeadedPassDef
+
+
 class DuelsDef(DefModel):
     """Tackles, take-ons, fouls and cards in the agent engine (data/config/match/duels.yaml)."""
 
@@ -210,8 +265,8 @@ class DuelsDef(DefModel):
     tackle_edge: float
     take_on_edge: float
     keep_after_tackle: tuple[float, float]
+    aerial: AerialDef
     foul_chance: float = Field(ge=0, le=1)
-    aerial_foul_chance: float = Field(ge=0, le=1)
     tactical_foul_chance: float = Field(ge=0, le=1)
     booked_caution: float = Field(ge=0, le=1)
     aggression_cards: tuple[float, float]  # aggression over which a foul's card risk grows
@@ -267,6 +322,7 @@ class PaceDef(DefModel):
     roll_friction: float = Field(gt=0)  # m/s^2: how fast a ball on the ground slows down
     arrive: float = Field(gt=0)  # m/s a ground pass arrives at, at zero length
     arrive_per_metre: float = Field(ge=0)  # longer passes are struck to arrive faster
+    varies: float = Field(ge=0)
     arrive_back: float = Field(gt=0)  # m/s for a pass back towards our own goal area
     back_zone: float = Field(ge=0)  # m from our own goal line where passes are played softly
 
@@ -390,6 +446,7 @@ class DefendingLinesDef(DefModel):
     back_least: float = Field(ge=0)
     mid_gap: ByDistanceDef
     front_gap: ByDistanceDef
+    outlet: ByDistanceDef
     width: ByDistanceDef
     slides: tuple[float, float]
     drop_within: float = Field(ge=0)
@@ -647,6 +704,14 @@ class LooseBallDef(DefModel):
     least: float = Field(ge=0, le=1)
 
 
+class IntoBoxDef(DefModel):
+    """A ball into their box."""
+
+    reach: float = Field(ge=0)
+    chance: float = Field(ge=0, le=1)
+    cuts: float = Field(gt=0, le=2)
+
+
 class CutOutDef(DefModel):
     """What becomes of a pass an opponent gets to."""
 
@@ -654,6 +719,14 @@ class CutOutDef(DefModel):
     turns: float = Field(ge=0)
     runs_on: tuple[float, float]
     slowest: float = Field(ge=0)
+
+
+class ShoulderDef(DefModel):
+    """A long ball over the top for a man standing up against their last line."""
+
+    within: float = Field(ge=0)
+    beyond: float = Field(ge=0)
+    late: float = Field(ge=0)
 
 
 class ThroughDef(DefModel):
@@ -664,6 +737,7 @@ class ThroughDef(DefModel):
     hardest: float = Field(gt=0)
     furthest: float = Field(gt=0)
     over_from: float = Field(ge=0)
+    shoulder: ShoulderDef
     timing: float = Field(gt=0)
     scale: float = Field(gt=0)
     bends: float = Field(ge=0)
@@ -699,9 +773,8 @@ class PassingDef(DefModel):
     target_area: float = Field(gt=0)
     goes_for_it: float = Field(gt=0, le=2)
     intercept_scale: float = Field(gt=0, le=2)
-    aerial_contest_radius: float = Field(gt=0)
-    header_to_feet: float = Field(ge=0, le=1)
     blocked: BlockedDef
+    box: IntoBoxDef
     cut_out: CutOutDef
     loose_ball: LooseBallDef
     air: AirDef

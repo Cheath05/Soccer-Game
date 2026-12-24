@@ -77,6 +77,8 @@ def places(eng: "MatchEngine", team: int, layout: Layout, bx: float, by: float
         x = np.minimum(x, layout.furthest)  # wide players into the midfield line
     result = np.empty_like(form)
     result[:, 0] = line_x(x, *three)
+    if layout.outlet >= 0:  # somebody stays up for when we win it
+        result[layout.outlet, 0] = max(result[layout.outlet, 0], rules.outlet.at(bx))
     low, high = rules.slides
     slides = low + (high - low) * np.clip((x - X_BACK) / (X_MID - X_BACK), 0.0, 1.0)
     result[:, 1] = MID_Y + (form[:, 1] - 0.5) * width + (by - MID_Y) * slides

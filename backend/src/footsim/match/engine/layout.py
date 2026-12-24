@@ -32,6 +32,7 @@ class Layout:
     places: dict[Phase, Array]  # formation coordinates (0-1) in each phase, role included
     furthest: Array  # formation x no further forward than this with the ball near our goal
     keeper: int  # his row, or -1
+    outlet: int  # row of the one who stays up when the side's pinned back, or -1
     outfield: list[int]  # everyone else's rows
     flank: list[int]  # -1 out on the left wing, 1 on the right, 0 neither
     front_wide: tuple[int, int]  # rows of the men furthest forward on the left and right wings...
@@ -79,10 +80,13 @@ def build(eng: "MatchEngine", team: int) -> Layout:
         taste.append(tuple(min(1.0, usual.get(run, 0.0) + own.get(run, 0.0))
                            for run in RUN_TYPES))
     low, per = rules.space.reach
+    highest = max((base[k][0] for k in outfield), default=0.0)
     return Layout(
         places=places,
         furthest=np.array([drop.get(g, 2.0) for g in groups]),
         keeper=next((k for k, g in enumerate(groups) if g is PositionGroup.GK), -1),
+        outlet=max((k for k in outfield if base[k][0] > highest - 0.04),
+                   key=lambda k: float(eng.top[idx[k]]), default=-1),
         outfield=outfield,
         flank=flank,
         front_wide=(front[0], front[1]),

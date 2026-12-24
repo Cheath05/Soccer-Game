@@ -4,7 +4,8 @@ the side for somebody going round the outside.
 It's a race. The ball has to reach a point when the runner does, and before any defender or the
 keeper gets there or cuts it out on the way. ``best_balls`` works that race out for each runner
 the man on the ball has seen going, at points further and further ahead of him, on the ground and
-in the air, and gives the best ball for each. The runner's pace, how soon the defenders read it
+in the air, and gives the best ball for each; and for a man standing up against their last line,
+who sets off when he sees a long one hit. The runner's pace, how soon the defenders read it
 (their anticipation), how far the keeper is off his line, and how well the passer strikes it all
 decide it, because they decide the race when the ball is really played (passing.yaml through).
 
@@ -51,21 +52,27 @@ class Ball:
     seconds: float  # when the two meet
     success: float
     value: float
+    standing: bool  # he isn't on his way yet
 
 
-def best_balls(eng: "MatchEngine", i: int, team: int, runners: list[int], pts: Array, vel: Array,
-               ball: Array, opps: npt.NDArray[np.int64], opp_pts: Array,
+def best_balls(eng: "MatchEngine", i: int, team: int, going: list[int], up: list[int], pts: Array,
+               vel: Array, ball: Array, opps: npt.NDArray[np.int64], opp_pts: Array,
                pressure: float) -> list[Ball]:
-    """The best ball player ``i`` could play ahead of each of ``runners``, if there is one."""
+    """The best ball player ``i`` could play ahead of each of the men ``going`` for one, and over
+    the top for those ``up`` against their last line, who go when they see it hit."""
     rules = eng.defs.passing.through
+    runners = going + up
     who = np.array(runners)
     leads = np.array(rules.leads)
     here = pts[who]
     way = eng.spot[who] - here
+    way[len(going):] = (1.0, 0.0)
     far = np.maximum(norms(way, axis=1), 1e-6)
     way = way / far[:, None]
     pace = (vel[who] * way).sum(axis=1)
-    ran = np.asarray(run_distance(eng, who[:, None], leads[None, :], pace[:, None]))
+    late = np.where(np.arange(len(who)) < len(going), 0.0, rules.shoulder.late)
+    ran = np.asarray(run_distance(eng, who[:, None],
+                                  np.maximum(leads[None, :] - late[:, None], 0.0), pace[:, None]))
     spots = (here[:, None, :] + way[:, None, :] * ran[..., None]).reshape(-1, 2)
     seconds = np.tile(leads, len(who))
     inside = ((spots[:, 0] < LENGTH - 2.0) & (spots[:, 1] > 1.5) & (spots[:, 1] < WIDTH - 1.5))
@@ -85,7 +92,8 @@ def best_balls(eng: "MatchEngine", i: int, team: int, runners: list[int], pts: A
         rows = slice(r * len(leads), (r + 1) * len(leads))
         best: Ball | None = None
         best_utility = 0.0
-        for lofted, success in ((False, ground), (True, above)):
+        standing = r >= len(going)
+        for lofted, success in ((True, above),) if standing else ((False, ground), (True, above)):
             utility = np.where(inside[rows], success[rows] * worth[rows]
                                - (1 - success[rows]) * lost[rows], -np.inf)
             k = int(np.argmax(utility))
@@ -95,7 +103,7 @@ def best_balls(eng: "MatchEngine", i: int, team: int, runners: list[int], pts: A
                 n = r * len(leads) + k
                 best_utility = float(utility[k])
                 best = Ball(j, (float(spots[n, 0]), float(spots[n, 1])), lofted,
-                            float(seconds[n]), float(success[n]), float(worth[n]))
+                            float(seconds[n]), float(success[n]), float(worth[n]), standing)
         if best is not None:
             found.append(best)
     return found
@@ -179,7 +187,7 @@ def _on_the_ground(eng: "MatchEngine", i: int, team: int, ball: Array, unit: Arr
         cut = np.zeros((len(distance), 1))
     else:
         cut = lanes.taken(eng, team, ball, unit, struck, seconds[:, None] * _ON_THE_WAY[None, :],
-                          opps, opp_pts)
+                          ball + unit * distance[:, None], opps, opp_pts)
     clear = np.prod(1 - cut, axis=1)
     return np.where(possible, clear * _struck_right(eng, i, team, distance, seconds, False,
                                                     pressure), 0.0)
@@ -200,7 +208,7 @@ def _over_the_top(eng: "MatchEngine", i: int, team: int, spots: Array, distance:
         rel = spots[:, None, :] - opp_pts[None, :, :]
         need = np.sqrt((rel * rel).sum(axis=2))
         can = run_distance(eng, opps[None, :], flight[:, None] - eng.reads_pass[opps][None, :])
-        there = actions._sigmoid((can + eng.defs.passing.aerial_contest_radius - 0.6 - need)
+        there = actions._sigmoid((can + eng.defs.duels.aerial.reach - 0.6 - need)
                                  / rules.scale)
         cut = np.asarray(there * (1 - rules.header))
     clear = 1 - cut.max(axis=1)  # one of them goes up with him

@@ -20,9 +20,11 @@ class PassPullDef(DefModel):
     near: list[float]
     usual: float = Field(gt=0)
     far: float = Field(gt=0)
-    beyond: list[float]
     ahead: list[float]
-    behind: float = Field(ge=0)
+    back: list[float]
+    long: list[float]
+    over: list[float]
+    over_from: float = Field(ge=0)
     closest: float = Field(ge=0)
     cramped: float = Field(ge=0)
     throws: float
@@ -33,8 +35,9 @@ class PassPullDef(DefModel):
     def _by_zone(self) -> "PassPullDef":
         if sorted(self.zones) != self.zones:
             raise ValueError("zones must go up the pitch")
-        if not len(self.zones) == len(self.near) == len(self.beyond) == len(self.ahead):
-            raise ValueError("near, beyond and ahead need a value for each zone")
+        if any(len(each) != len(self.zones)
+               for each in (self.near, self.ahead, self.back, self.long, self.over)):
+            raise ValueError("near, ahead, back, long and over need a value for each zone")
         return self
 
 
@@ -53,6 +56,7 @@ class CrossPullDef(DefModel):
 
 class CarryPullDef(DefModel):
     runs: float
+    inside: float
     at_a_man: float
     waits: float
     clears: float
@@ -78,6 +82,7 @@ class FirstTimeDef(DefModel):
 
 class StrollDef(DefModel):
     effort: float = Field(ge=0, le=1)
+    inside: float
     furthest: float = Field(ge=0)
     room: float = Field(ge=0)
 

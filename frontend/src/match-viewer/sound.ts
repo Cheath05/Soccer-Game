@@ -389,6 +389,7 @@ function hidden(): boolean {
 /** A gain that rises to ``peak`` in ``attack`` seconds and dies away by ``length``. */
 function envelope(ctx: AudioContext, t: number, attack: number, length: number, peak: number): GainNode {
   const g = ctx.createGain()
+  g.gain.value = 0.0001 // silent until ``t`` too: a gain starts at 1, and what feeds it may start sooner
   g.gain.setValueAtTime(0.0001, t)
   g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack)
   g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(length, attack + 0.02))

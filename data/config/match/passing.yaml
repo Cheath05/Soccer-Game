@@ -7,6 +7,10 @@
 # Real references (Premier League): pass accuracy about 82-84% overall, about 90% short,
 # 50-60% long; 33-38 throw-ins a match.
 
+room:                    # having the ball somewhere is worth less with an opponent on top of you
+  tight: 0.82            # share of its worth left with one right there...
+  clear: 8.0             # ...rising to all of it with none within this (m) (measured: see
+                         # worth.yaml; .8 to .9)
 execution:
   base: 0.015            # radians of direction error for anyone
   skill: 0.10            # extra error for a passer with no skill at all (scaled by 1 - skill)
@@ -14,6 +18,9 @@ execution:
   composure: 0.5         # ...which his composure decides: scaled by (1 - w) + w * 2 * (1 -
                          # composure / 100), so 1 at composure 50, 0.7 at 80, 1.2 at 30
   fatigue: 0.03          # extra error when exhausted
+  first_time: 0.7        # share more for a ball played first time: real ones come off 69%, 82% and
+                         # 88% of the time with an opponent within 2 m, 4 m and further off, against
+                         # 83%, 90% and 94% for one he has controlled first
   per_metre: 0.0015      # extra error per metre beyond 15 m, for any pass
   lofted_per_metre: 0.0065  # and more for a ball in the air: 0.008 in all, round 5's "e2"
   lofted: 0.015          # a ball in the air is harder to place
@@ -23,17 +30,18 @@ execution:
                                   # in all, e2. Round 5 measured e2 on every pass, which mis-hit
                                   # calm ground passes (P7); provisional until 2.3e's rating terms
 control:
-  receiver: 0.95         # the intended receiver, before first touch and pressure
-  teammate: 0.85         # another teammate getting to it
-  touch_skill: 0.1       # how much his first touch matters: the chance is scaled by
-                         # (1 - touch_skill) + touch_skill * first_touch / 100
+  slips: 0.012           # how often a player with a first touch of 70 miscontrols a ball with nobody
+                         # near him: x ((120 - first_touch) / 50) squared, so a third as often at 90
+                         # and twice as often at 50
+  teammate: 0.85         # share of the time another team-mate it comes to gets it under control
   read_delay: [0.2, 0.6]  # s before the receiver reads where a pass is really going: he first
                           # moves to where it was meant to go (0.2 s with anticipation 100, 0.6 s
                           # with 0)
   retouch_lockout: 0.6   # s after a heavy touch before the same player can touch it again: the
                           # ball has got away from him, and it's a contest
-  pressure_radius: 2.5   # an opponent this close pressures the first touch
-  pressure_penalty: 0.3  # worst-case drop in control chance with an opponent on top of him
+  pressure_radius: 4.0   # an opponent this close pressures the first touch
+  pressure_penalty: 0.38 # share of the chance lost with an opponent on top of him, for a first
+                         # touch of 70 (x 1.7 - first_touch / 100)
   heavy_touch_speed: [2.5, 5.5]  # m/s a miscontrolled ball runs away at
 pace:                     # how hard ground passes are struck, and how the ball slows
   roll_friction: 4.0      # m/s^2 a ball on the ground loses (every rolling ball, not only passes)
@@ -43,29 +51,22 @@ pace:                     # how hard ground passes are struck, and how the ball 
                           # (docs/calibration/20260930-pass-pace-metrica.md)
   arrive_back: 2.0        # m/s for a pass back towards our own goal area, played softly
   back_zone: 20.0         # m from our own goal line where that applies
-estimate:                 # the passer's estimate of a pass, where the ball's models leave gaps
-  honest: false           # Step 2.3c, work in progress: true uses the estimate built from the
-                          # ball's own models (not yet honest enough; see progress.md)
-  reach_scale: 2.5        # m: a receiver arriving this much late still gets it about 1 in 3 times
+estimate:                 # what the passer reckons on
   regather: [0.65, 0.2]   # a heavy touch won back by his side: nobody near, an opponent on him
                           # (measured after Step 2.3b: about half overall)
-  opponent_reaction: 0.35 # s before an opponent starts closing a pass's path
-  adjust: 1.0             # share of a receiver's running after his read delay that goes into
-                          # getting to a pass that's off (fitted to the physics: all of it, once
-                          # receivers stop on the ball's line)
   closing: 0.25           # share of his running the nearest opponent spends closing the
                           # receiver down before the ball arrives (fitted to the physics)
+  bends: 1.2              # m the man it's for can come to meet one struck off line, for each second
+  adjusts: 2.0            # it travels, and one that's over- or underhit
 offside_blind_spot: 1.0      # m: how far offside a receiver can be without a passer with no
                              # decision-making at all noticing; scaled by (1 - decisions / 100),
                              # so 0.3 m at decisions 70. Only marginal offsides slip past
                              # (4 synthetic matches: 14.5 offsides with the old re-roll, 4.25)
-loss_where_lost: 0.5         # a failed pass is costed this far from the passer's feet towards
-                             # where it's lost (a lofted ball's landing, a ground pass's midway).
-                             # 1.0 (P11) made Premier League sides play 24% long balls and 48 shots
-                             # a match, as defences can't deal with long balls yet (Phase D)
 clearance_wide_share: 0.45   # clearances under pressure aimed out wide, often out of play
 aerial_contest_radius: 3.0   # an opponent this close to where a long ball drops contests it
 header_to_feet: 0.7          # a receiver who wins the header keeps it (else it runs loose)
+goes_for_it: 0.8             # the same for the one opponent who sets off to cut it out, once he
+                             # gets there (defence._press sends whoever can get to it first)
 intercept_scale: 0.3         # how readily an opponent in a pass's path cuts it out. It scales
                              # both the physics and the passer's reading of the lane. 1.0 was
                              # the original model: 64-74 interceptions a match (round 5, 200
@@ -73,6 +74,35 @@ intercept_scale: 0.3         # how readily an opponent in a pass's path cuts it 
                              # every Step 2.3 measurement uses. 0.3 since D6 (6 Oct): with the
                              # compact shape, 0.2 gave 17-18 a match against a real 23 (StatsBomb
                              # Premier League 2015/16, 11.7 a team); 0.3 gave 24.6 (16 matches)
+blocked:                     # until an opponent has read a pass (defending.yaml reading) he only
+                             # gets something on one that's struck straight at him
+  reach: 0.4                 # m either side of him
+  chance: 0.6
+  comes_off: [4.0, 12.0]     # m/s it comes off him at, back or to one side: near a touchline, out
+slow_ball:                   # an opponent in reach of a ball going slowly past him just takes it
+  slow: 3.0                  # m/s: at this pace or less he takes it this often (takes); up to
+  fast: 8.5                  # this one his chance falls to the interception's above
+  takes: 0.85
+through:                     # a ball for a man to run on to (match/engine/through.py): a race
+  leads: [0.7, 1.1, 1.5, 1.9, 2.4, 3.0, 3.6]  # s ahead of him it's weighed up at
+  slowest: 2.0               # m/s it may be going as he gets to it, at least...
+  hardest: 24.0              # ...and as it's struck, at most
+  furthest: 60.0             # m
+  over_from: 15.0            # m: nobody lifts one over the top from closer than this
+  timing: 0.35               # s: how closely he and a ball over the top must arrive together
+  scale: 0.7                 # m: how finely the race is called (level with a defender is 50-50)
+  bends: 0.9                 # m he can bend his run by, for each second it travels, to reach one
+  adjusts: 1.6               # that's off line; and that's over- or underhit
+  control: 0.93              # he then keeps it
+  header: 0.35               # he wins one in the air with a defender under it too
+  clean: 0.32                # what being clean through is worth close to goal...
+  fades: 26.0                # ...falling by 1/e for every this many metres further out
+cross:
+  start: 72.0                # m up the pitch a ball can be crossed from...
+  wide: 12.0                 # ...and at least this far from the middle
+  set_piece: 70.0            # the same from a corner or a long throw
+  value: 1.1                 # worth of one that finds its man, x the threat where he is
+  contest: 9.0               # m from where it's dropping the nearest of each side go for it
 target_area: 3.0             # m around a pass's target. An opponent who takes the ball while
                              # it's still on course for this area intercepts it; one it comes to
                              # (overhit or off target) recovers it. Stats and commentary only.

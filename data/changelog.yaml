@@ -27,6 +27,15 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.173"
+  date: "2026-12-23"
+  title: The new match engine, work in progress
+  changes:
+    - "Not finished yet: matches play from start to finish on the new engine, but its numbers are still being set. For now, expect too many short passes and the odd strange scoreline."
+    - "Players run like people. They build up speed, need room to stop and turn, walk or jog when nothing's happening, and have to get their breath back between sprints."
+    - "With the ball, everyone has something to do: hold a place, show for a pass, run in behind, overlap, arrive late or get into the box. Without it, each defender has a man to watch, one or two press, and the rest cover and get back."
+    - "The player on the ball chooses the way real players do, by how likely a ball is to come off and what it could lead to. Better decision-makers find the better ball more often, and some passes are played first time."
+
 - version: "1.169"
   date: "2026-12-01"
   title: Simulating through a transfer window is faster

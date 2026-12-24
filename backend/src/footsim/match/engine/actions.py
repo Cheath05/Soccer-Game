@@ -1,9 +1,11 @@
 """On-ball decisions and their physical execution.
 
-The player on the ball scores his options (shoot, pass to each teammate or into a runner's
-path, cross, dribble, clear) by estimated success probability x value gained, minus the
-cost of losing the ball where he stands, plus tactical and role biases. He then samples
-one option (softmax), so better decision-makers choose well more consistently.
+The man on the ball weighs up everything he could do: shoot, pass to each team-mate or into a
+runner's path, cross, run with it, wait, clear it. Each has a pull made of what it's worth (what
+having the ball there would bring, against what losing it would cost), how likely it is to come
+off and how far it has to go, with what his role and the side's instructions add; and he does
+each with odds e^pull, as real players do (choosing.yaml). A better decision-maker goes for the
+better ball more often.
 
 Execution is physical: the pass or shot leaves with an error that depends on the relevant
 skill and pressure, and the ball then has to beat interceptors, blocks and the keeper.
@@ -18,12 +20,9 @@ import numpy as np
 from footsim.core.special import erf
 from footsim.defs.positions import PositionGroup
 from footsim.domain.attributes import ATTR_INDEX
-from footsim.match.engine import duels
-from footsim.match.engine.behaviours import offside_line
+from footsim.match.engine import duels, lanes, through
 from footsim.match.engine.movement import run_distance
 from footsim.match.engine.pitch import (
-    BOX_DEPTH,
-    BOX_HALF,
     GOAL_HALF,
     LENGTH,
     MID_Y,
@@ -35,9 +34,10 @@ from footsim.match.engine.pitch import (
     loss_cost,
     norm,
     norms,
+    offside_line,
     threat,
 )
-from footsim.match.engine.state import MAX_SUBS, PassInfo, ShotInfo
+from footsim.match.engine.state import MAX_SUBS, Intent, PassInfo, ShotInfo
 from footsim.match.penalties import penalty_probability
 from footsim.match.ratings import match_rating
 from footsim.match.teams import SheetPlayer
@@ -46,21 +46,20 @@ from footsim.ratings.overall import familiarity_factor
 if TYPE_CHECKING:
     from footsim.match.engine.engine import MatchEngine
 
-RETAIN = 0.015  # value of simply keeping the ball
 CONTROL_RADIUS = 1.3
 TOUCH_HEIGHT = 2.0  # m: nobody can touch a ball higher than this
 TAKE_FLOOR = 0.05  # everyone in reach has at least this chance of getting to the ball
 SQRT2 = math.sqrt(2.0)
-# Nodes and weights for averaging over a standard normal error (Gauss-Hermite, 5 points):
-# the passer's estimate goes through the pass's execution errors without random draws.
-_NODES, _WEIGHTS = np.polynomial.hermite_e.hermegauss(5)
-_WEIGHTS = _WEIGHTS / _WEIGHTS.sum()
-_FURTHER = np.array([0.0, 3.0, 6.0, 10.0])  # m beyond the nearest point a receiver may take it
+_LANE = np.array([0.15, 0.32, 0.5, 0.66, 0.82])  # shares of a pass's way it can be cut out at:
+# not the last of it, because the man it's for comes to meet it
+LONG = 32.0  # m: a pass further than this goes in the air
 KEEPER_REACH = 2.4  # arms: keepers gather balls further away in their own box
 KEEPER_DIVE = 2.5  # how far a keeper can throw himself to catch a shot
 NO_OFFSIDE = frozenset({"throw_in", "goal_kick", "corner"})  # restarts (Law 11)
 # How a counter can start: the ball won in open play, never from a restart.
 COUNTER_SOURCES = frozenset({"tackle", "interception", "recovery", "loose", "save", "claim"})
+ON_THE_MOVE = 2.0  # m/s: a player taking the ball faster than this carries on with it
+TICK = 0.1  # s
 
 
 @dataclass(frozen=True)
@@ -69,12 +68,15 @@ class PassOption:
     target: tuple[float, float]  # attacking frame
     lofted: bool
     estimate: float  # estimated success chance
+    seconds: float | None = None  # when it's to get there (a ball to run on to), if that matters
 
 
 @dataclass(frozen=True)
 class CarryOption:
     target: tuple[float, float]  # attacking frame
     urgent: bool
+    at_a_man: bool = False  # there's a defender in the way, and he means to go past him
+    effort: float = 0.0  # share of his top speed, if he isn't flat out
 
 
 Option = tuple[float, str, PassOption | CarryOption | None]
@@ -108,32 +110,166 @@ def gain_possession(eng: "MatchEngine", i: int, delay: float | None = None,
     team = int(eng.team_of[i])
     if eng.possession_start is None or eng.possession_start[0] != team:
         eng.start_possession(team, how)
+    eng.facing = _faces(eng, i, team, how)
     eng.owner = i
     eng.state = "owned"
     eng.ball_z = 0.0
     eng.ball_vz = 0.0
     eng.last_touch = i
     eng.pass_info = None
+    eng.look_at = math.inf
     eng.carry_target = None
     eng.carry_urgent = False
+    eng.carry_effort = 0.0
+    eng.taking_on = False
+    eng.first_time = False
+    _settles(eng, i)
     if delay is None:
-        hold = eng.effect(team, "tempo").hold
-        if how in ("tackle", "interception", "recovery", "loose") and _counter_chance(eng, i):
-            hold = eng.defs.tactics.transition.counter_hold  # win it and go
-        delay = hold + 0.35 * (1 - eng.a(i, "first_touch") / 100) + float(eng.rng.uniform(0, 0.2))
+        delay = _takes(eng, i, team, how)
     eng.decide_at = eng.t + delay
+    if how in ("pass", "interception", "recovery", "loose", "tackle") and not eng.first_time:
+        _takes_it_on(eng, i, team, delay)
+
+
+def _settles(eng: "MatchEngine", i: int) -> None:
+    """He needs a moment to get it under control before he can do anything with it."""
+    slow, quick = eng.defs.duels.pressed.settles
+    eng.act_from = eng.t + slow + (quick - slow) * eng.a(i, "first_touch") / 100
+
+
+def _takes(eng: "MatchEngine", i: int, team: int, how: str) -> float:
+    """Seconds player ``i`` takes before he does something with the ball: none if he plays it
+    first time, as he does more often the nearer an opponent is; otherwise as long as his side's
+    tempo has it, give or take, and a little more with a poor first touch."""
+    rules = eng.defs.choosing
+    tempo = eng.effect(team, "tempo")
+    if how == "pass":
+        opps = eng.outfield_indices(1 - team)
+        near = float(np.min(norms(eng.pos[opps] - eng.pos[i], axis=1), initial=99.0))
+        first = rules.first_time
+        if eng.rng.random() < tempo.first * max(first.least, first.most - first.per_metre * near):
+            eng.first_time = True
+            eng.act_from = eng.t
+            return 0.0
+    hold = tempo.hold
+    if how in ("tackle", "interception", "recovery", "loose") and _counter_chance(eng, i):
+        hold = min(hold, eng.defs.tactics.transition.counter_hold)  # win it and go
+    varies = math.exp(rules.spread * float(eng.rng.normal()))
+    return float(hold * varies + 0.35 * (1 - eng.a(i, "first_touch") / 100))
+
+
+def _faces(eng: "MatchEngine", i: int, team: int, how: str) -> float:
+    """Which way player ``i`` is turned as he takes the ball: the way he's running, or towards
+    where it came from, opened up some way towards goal unless he has an opponent at his back."""
+    goal = _to_goal(eng, i, team)
+    if how not in ("pass", "interception", "recovery", "loose"):
+        return goal
+    if float(norm(eng.vel[i])) > ON_THE_MOVE:
+        return math.atan2(float(eng.vel[i, 1]), float(eng.vel[i, 0]))
+    if float(norm(eng.ball_v)) < 1.0:
+        return goal
+    facing = math.atan2(-float(eng.ball_v[1]), -float(eng.ball_v[0]))
+    if _at_his_back(eng, i, team, goal) >= 0:
+        return facing
+    least, most = eng.defs.duels.facing.opens
+    opens = math.radians(least + (most - least) * eng.a(i, "first_touch") / 100)
+    return facing + clamp(_angle(goal - facing), -opens, opens)
+
+
+def _angle(x: float) -> float:
+    """An angle as the shorter way round, -pi to pi."""
+    return (x + math.pi) % (2 * math.pi) - math.pi
+
+
+def _to_goal(eng: "MatchEngine", i: int, team: int) -> float:
+    """The way to goal for player ``i`` (pitch coordinates)."""
+    goal = LENGTH if eng.attack_dir[team] > 0 else 0.0
+    return math.atan2(MID_Y - float(eng.pos[i, 1]), goal - float(eng.pos[i, 0]))
+
+
+def _at_his_back(eng: "MatchEngine", i: int, team: int, goal: float) -> int:
+    """The opponent tight behind player ``i`` as he turns to goal, or -1."""
+    opps = eng.outfield_indices(1 - team)
+    if not len(opps):
+        return -1
+    rel = eng.pos[opps] - eng.pos[i]
+    away = norms(rel, axis=1)
+    k = int(np.argmin(away))
+    if away[k] > eng.defs.duels.facing.tight:
+        return -1
+    side = math.atan2(float(rel[k, 1]), float(rel[k, 0]))
+    return int(opps[k]) if abs(_angle(side - goal)) < math.pi / 2 else -1
+
+
+def _turn(eng: "MatchEngine", i: int, team: int) -> None:
+    """The man on the ball turns: the way he's running with it, or round to face goal if he's
+    standing over it, slowly with an opponent tight behind him and quicker the more agile he is
+    (and the stronger of the two)."""
+    rules = eng.defs.duels.facing
+    goal = _to_goal(eng, i, team)
+    slow, quick = rules.round
+    rate = math.pi / (slow + (quick - slow) * eng.a(i, "agility") / 100)
+    if float(norm(eng.vel[i])) > ON_THE_MOVE:
+        way = math.atan2(float(eng.vel[i, 1]), float(eng.vel[i, 0]))
+        rate *= 2.0  # his body goes with his feet
+    else:
+        way = goal
+        if abs(_angle(way - eng.facing)) > 0.01:
+            behind = _at_his_back(eng, i, team, goal)
+            if behind >= 0:
+                low, high = rules.held
+                stronger = (eng.a(i, "strength") - eng.a(behind, "strength")) / 100 + 0.5
+                rate *= low + (high - low) * clamp(stronger, 0.0, 1.0)
+    turn = _angle(way - eng.facing)
+    eng.facing = _angle(eng.facing + clamp(turn, -rate * TICK, rate * TICK))
+
+
+def _takes_it_on(eng: "MatchEngine", i: int, team: int, seconds: float) -> None:
+    """A player who takes the ball on the move takes it with him, bending towards goal, instead
+    of stopping dead on it; and goes for goal flat out if he's clean through. One who was
+    standing takes it into whatever room there is, while he looks up."""
+    pace = float(norm(eng.vel[i]))
+    x, y = eng.to_att(team, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
+    here = np.array([[x, y]])
+    men = eng.outfield_indices(1 - team)
+    theirs = eng.att_points(team, eng.pos[men])
+    if pace < ON_THE_MOVE:
+        rules = eng.defs.choosing.strolls
+        if eng.group[i] is PositionGroup.GK or seconds < 0.3:
+            return
+        angles = math.atan2((MID_Y - y) * 0.1, 8.0) + _WAYS
+        ways = np.column_stack((np.cos(angles), np.sin(angles)))
+        room = np.sqrt(((here + 5.0 * ways)[:, None, :] - theirs[None, :, :]) ** 2 @ np.ones(2)
+                       ).min(axis=1, initial=99.0)
+        k = int(np.argmax(np.minimum(room, 9.0) + 3.0 * ways[:, 0]))
+        if room[k] < rules.room:
+            return
+        ahead = here[0] + ways[k] * min(rules.furthest, rules.effort * float(eng.top[i]) * seconds)
+        clean, effort = False, rules.effort
+    else:
+        clean = x > LENGTH / 2 and bool(through.clean_through(
+            eng, here, np.zeros(1), men, theirs)[0])
+        way = eng.vel[i] * eng.attack_dir[team] / pace
+        goal = np.array([LENGTH - x, MID_Y - y])
+        goal /= max(float(norm(goal)), 1e-6)
+        lean = 0.75 if clean else 0.3
+        way = (1 - lean) * way + lean * goal
+        ahead = here[0] + way * (9.0 if clean else 1.3 * pace)
+        effort = min(0.8, pace / max(float(eng.top[i]), 1e-6))
+    spot = (clamp(ahead[0], 2.0, LENGTH - 2.0), clamp(ahead[1], 2.0, WIDTH - 2.0))
+    eng.carry_target = np.array(eng.to_pitch(team, *spot), dtype=np.float64)
+    eng.carry_urgent = clean
+    eng.carry_effort = effort
 
 
 def _countering(eng: "MatchEngine", team: int, bx: float) -> bool:
     """Is ``team`` on a counter (Phase E)? It won the ball in its own half within the counter
     window, and fewer than ``counter_unset`` outfield opponents are goal-side of the ball
     (tactics.yaml transition)."""
-    if not eng.possessions:
-        return False
-    poss = eng.possessions[-1]
+    start = eng.possession_start
     rules = eng.defs.tactics.transition
-    if (poss.team != team or poss.source not in COUNTER_SOURCES or poss.start_x >= LENGTH / 2
-            or eng.t - poss.start_t >= rules.counter_window):
+    if (start is None or start[0] != team or start[3] not in COUNTER_SOURCES
+            or start[2] >= LENGTH / 2 or eng.t - start[1] >= rules.counter_window):
         return False
     opps = eng.att_points(team, eng.pos[eng.outfield_indices(1 - team)])
     return int(np.sum(opps[:, 0] > bx)) < rules.counter_unset
@@ -153,22 +289,67 @@ def _counter_chance(eng: "MatchEngine", i: int) -> bool:
 
 def owner_tick(eng: "MatchEngine") -> None:
     i = eng.owner
-    if duels.contest(eng, i):
+    opps = eng.outfield_indices(1 - int(eng.team_of[i]))
+    gaps = norms(eng.pos[opps] - eng.pos[i], axis=1)
+    if duels.contest(eng, i, opps, gaps):
         return
-    team = int(eng.team_of[i])
-    opp = eng.team_indices(1 - team)
-    pressed = len(opp) and float(np.min(norms(eng.pos[opp] - eng.pos[i], axis=1))) < 1.8
-    if eng.t >= eng.decide_at or (pressed and eng.t >= eng.decide_at - 0.25):
+    _turn(eng, i, int(eng.team_of[i]))
+    if eng.t >= eng.decide_at or (
+            eng.t >= eng.act_from and not eng.taking_on and _hurried(eng, i, opps, gaps)):
         decide(eng, i)
+    elif eng.t >= eng.look_at:
+        decide(eng, i, look=True)
+
+
+def _hurried(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> bool:
+    """Is an opponent about to get to the man on the ball? Then he moves it on before he does."""
+    rules = eng.defs.duels.pressed
+    near = np.flatnonzero(gaps < rules.within)
+    if not len(near):
+        return False
+    who = opps[near]
+    away = gaps[near]
+    closing = ((eng.pos[i] - eng.pos[who]) * (eng.vel[who] - eng.vel[i])).sum(axis=1) \
+        / np.maximum(away, 1e-6)
+    rash, calm = rules.contact
+    waits = rash + (calm - rash) * eng.a(i, "composure") / 100
+    return bool(np.any(away - 1.0 < waits * np.maximum(closing, 0.8)))
+
+
+def sees(eng: "MatchEngine", i: int, runner: int) -> bool:
+    """Has the man on the ball, ``i``, seen ``runner`` go? He gets one chance at each run, better
+    the better his vision, and worse while he's busy with the ball or an opponent (attack.yaml
+    seeing)."""
+    run = eng.run_no[runner]
+    found = eng.seen.get((i, runner))
+    if found is None or found[0] != run:
+        rules = eng.defs.attack.seeing
+        chance = rules.base + rules.vision * eng.a(i, "vision") / 100
+        opps = eng.outfield_indices(1 - int(eng.team_of[i]))
+        if eng.t < eng.act_from or float(np.min(norms(eng.pos[opps] - eng.pos[i], axis=1),
+                                                initial=99.0)) < 2.0:
+            chance *= rules.busy
+        found = eng.seen[(i, runner)] = (run, bool(eng.rng.random() < chance))
+    return found[1]
+
+
+def call_for_it(eng: "MatchEngine", i: int, runner: int, soon: float) -> None:
+    """``runner`` has set off, and wants the ball in ``soon`` seconds. If the man on the ball
+    sees him go, he looks for that pass then, whatever else he was about to do."""
+    if sees(eng, i, runner):
+        eng.look_at = min(eng.look_at, eng.t + soon)
 
 
 # --- decisions -------------------------------------------------------------------------
 
 
-def decide(eng: "MatchEngine", i: int, mode: str | None = None) -> None:
-    """Choose and start the owner's next action. ``mode`` restricts options at restarts."""
+def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = False) -> None:
+    """Choose and start the owner's next action. ``mode`` restricts options at restarts. With
+    ``look`` he's only looking for a run he has seen (call_for_it): unless that ball, or a shot,
+    is what he picks, he carries on as he was."""
+    eng.look_at = math.inf
+    first, eng.first_time = eng.first_time, False
     team = int(eng.team_of[i])
-    role = eng.role[i]
     pts = eng.att_points(team, eng.pos)
     vel = eng.vel * eng.attack_dir[team]
     bx, by = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
@@ -176,55 +357,57 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None) -> None:
     mates = [int(j) for j in eng.team_indices(team) if j != i]
     opps = eng.team_indices(1 - team)
     opp_pts = pts[opps]
+    rules = eng.defs.choosing
     nearest = float(np.min(norms(opp_pts - ball, axis=1))) if len(opps) else 99.0
-    pressure = clamp((3.2 - nearest) / 3.2, 0, 1)
+    pressure = clamp((rules.presses - nearest) / rules.presses, 0, 1)
     line = offside_line(opp_pts, bx)
+    unit = _unit(eng, i, team, pressure)
     options: list[Option] = []
 
-    # Shooting: an option whenever the chance is one real players take (shooting.yaml).
-    if mode in (None, "free_kick") and bx > 66:
-        distance = math.hypot(LENGTH - bx, MID_Y - by)
+    facing = eng.facing if eng.attack_dir[team] > 0 else _angle(eng.facing + math.pi)
+    faces_goal = abs(_angle(math.atan2(MID_Y - by, LENGTH - bx) - facing)) < math.radians(
+        eng.defs.duels.facing.shoots)
+    if mode == "free_kick" or (mode is None and bx > 66 and faces_goal):
         # He sees the chance as the shot will play it: the place, the man closing him down,
         # and the bodies between him and the goal (start_shot).
         xg = shot_chance(eng, i, team, bx, by).xg
-        preference = (1.0 + 0.6 * role.on_ball.shoot_bias
-                      + eng.effect(team, "mentality").shoot_preference)
-        if 18 < distance < 30:  # from range, his long shots decide how keen he is
-            preference *= 0.45 + eng.a(i, "long_shots") / 140
-        shooting = eng.defs.shooting
-        if xg >= shooting.min_xg or mode == "free_kick":
-            # A shot that doesn't go in gives the ball up (a save, a miss, a block), as a pass
-            # that fails does. What it's worth against keeping the ball is shooting.yaml's value.
-            utility = xg * preference * shooting.value - (1 - xg) * float(loss_cost(bx, by))
-            options.append((utility, "shot", None))
+        if xg >= rules.shots.least:
+            options.append((_shot_pull(eng, i, team, bx, by, xg), "shot", None))
 
-    # Passing: every teammate, plus balls into the path of forward runners.
-    if mode != "shoot":
-        options += _pass_options(eng, i, team, mates, pts, vel, ball, opps, opp_pts, pressure,
-                                 line, mode)
+    passes = _pass_options(eng, i, team, mates, pts, vel, ball, opps, opp_pts, pressure, line,
+                           mode, unit, first)
+    if mode is None:  # not one that's behind him
+        sees = math.radians(eng.defs.duels.facing.passes)
+        passes = [o for o in passes if isinstance(o[2], PassOption) and abs(_angle(math.atan2(
+            o[2].target[1] - by, o[2].target[0] - bx) - facing)) < sees]
+    options += passes
 
-    # Carrying the ball.
-    if mode is None:
-        options += _carry_options(eng, i, team, ball, pressure)
+    if mode is None and first:  # nothing on first time: he takes a touch
+        options.append((rules.first_time.touch, "touch", None))
+    elif mode is None:
+        options += _carry_options(eng, i, team, ball, pressure, unit)
 
     if not options:
         return
-    decisions = eng.a(i, "decisions")
-    temperature = (0.004 + 0.010 * (1 - decisions / 100) + 0.004 * (1 - float(eng.stamina[i]))
-                   + max(0.0, eng.effect(team, "tempo").care))
-    temperature *= eng.venue_bias(team, eng.defs.home_advantage.crowd.decisions * eng.crowd
-                                  * pressure)
-    utilities = np.array([u for u, _, _ in options])
-    weights = np.exp((utilities - utilities.max()) / temperature)
+    pulls = np.array([pull for pull, _, _ in options])
+    weights = np.exp(pulls - pulls.max())
     choice = options[int(eng.rng.choice(len(options), p=weights / weights.sum()))]
+    if look and choice[1] != "shot" and getattr(choice[2], "seconds", None) is None:
+        return
     if eng.debug:
-        eng.decision_debug = _decision_debug(eng, i, team, options, utilities, choice)
+        eng.decision_debug = _decision_debug(eng, i, team, options, pulls, choice)
     _, kind, payload = choice
     if kind == "shot":
         start_shot(eng, i)
+    elif kind == "touch":
+        _settles(eng, i)
+        delay = _takes(eng, i, team, "touch")
+        eng.decide_at = eng.t + delay
+        _takes_it_on(eng, i, team, delay)
     elif isinstance(payload, PassOption):
         start_pass(eng, i, payload.receiver, payload.target, payload.lofted,
-                   "throw" if mode == "throw" else kind, pressure, payload.estimate)
+                   "throw" if mode == "throw" else kind, pressure, payload.estimate,
+                   payload.seconds, first=first)
     elif isinstance(payload, CarryOption):
         if payload.target != (float(bx), float(by)):  # shielding isn't a carry
             eng.emit("carry", team, i, urgent=payload.urgent, xa=round(float(bx), 1),
@@ -232,9 +415,39 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None) -> None:
         carry = np.array(eng.to_pitch(team, *payload.target), dtype=np.float64)
         eng.carry_target = carry
         eng.carry_urgent = payload.urgent
+        eng.carry_effort = payload.effort
+        eng.taking_on = payload.at_a_man
+        eng.act_from = eng.t + 0.4
         eng.target[i] = carry
         eng.urgent[i] = payload.urgent
+        eng.effort[i] = payload.effort
         eng.decide_at = eng.t + (0.9 if payload.urgent else 1.1)
+
+
+def _unit(eng: "MatchEngine", i: int, team: int, pressure: float) -> float:
+    """How many goals of worth add 1 to a pull for player ``i`` now: fewer for a better
+    decision-maker, who is then surer to go for the better ball."""
+    rules = eng.defs.choosing
+    poor, sharp = rules.worth
+    unit = (poor + (sharp - poor) * eng.a(i, "decisions") / 100
+            + rules.tired * (1 - float(eng.stamina[i]))
+            + max(0.0, eng.effect(team, "tempo").care))
+    crowd = eng.defs.home_advantage.crowd.decisions * eng.crowd * pressure
+    return float(unit * eng.venue_bias(team, crowd))
+
+
+def _shot_pull(eng: "MatchEngine", i: int, team: int, bx: float, by: float, xg: float) -> float:
+    """How much player ``i`` fancies a shot from (bx, by) with this chance of scoring."""
+    rules = eng.defs.choosing
+    shots, leans = rules.shots, rules.leanings
+    poor, sharp = shots.per_log
+    per_log = poor + (sharp - poor) * eng.a(i, "decisions") / 100
+    pull = shots.tenth + per_log * math.log(10 * xg) - shots.wide * abs(by - MID_Y)
+    pull += leans.shoots * (eng.role[i].on_ball.shoot_bias
+                            + eng.effect(team, "mentality").shoot_preference)
+    if math.hypot(LENGTH - bx, MID_Y - by) > 18.0:
+        pull += leans.long_shots * (eng.a(i, "long_shots") - 65.0)
+    return float(pull)
 
 
 def _decision_debug(eng: "MatchEngine", i: int, team: int, options: list[Option],
@@ -255,9 +468,13 @@ def _decision_debug(eng: "MatchEngine", i: int, team: int, options: list[Option]
 
 def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: np.ndarray,
                   vel: np.ndarray, ball: np.ndarray, opps: np.ndarray, opp_pts: np.ndarray,
-                  pressure: float, line: float, mode: str | None) -> list[Option]:
+                  pressure: float, line: float, mode: str | None, unit: float,
+                  first: bool) -> list[Option]:
     bx, by = ball
     directness = eng.effect(team, "passing").directness
+    crossing = eng.defs.passing.cross
+    from_wide = (mode in (None, "corner", "long_throw") and abs(by - MID_Y) > crossing.wide
+                 and bx > (crossing.set_piece if mode else crossing.start))
     receivers: list[int] = []
     points: list[tuple[float, float]] = []
     kinds: list[str] = []
@@ -271,24 +488,18 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
             continue
         if eng.group[j] is PositionGroup.GK and distance > 30:
             continue  # no long back-passes to the keeper
-        if distance > 32 and jx < bx - 5:
+        if distance > LONG and jx < bx - 5:
             continue  # nobody chips a long ball back towards his own goal
         lead = min(1.0, distance / 18) * 0.6
         receivers.append(j)
         points.append((jx + vel[j, 0] * lead, jy + vel[j, 1] * lead))
         kinds.append("pass")
-        group = eng.group[j]
-        if mode is None and (eng.running[j] or group in (PositionGroup.ST, PositionGroup.W)) \
-                and jx > bx + 4 and jx > 45:
-            receivers.append(j)
-            points.append((min(jx + 7.0, LENGTH - 3), jy + vel[j, 1] * 0.8))
-            kinds.append("through")
-        if mode in (None, "corner", "long_throw") and bx > (70 if mode else 78) and \
-                abs(by - MID_Y) > 12 and \
-                jx > LENGTH - 17 and abs(jy - MID_Y) < 14:
-            receivers.append(j)
-            points.append((jx, jy))
-            kinds.append("cross")
+        if from_wide:
+            aim = _cross_to(eng, j, float(jx), float(jy), mode is None)
+            if aim is not None:
+                receivers.append(j)
+                points.append(aim)
+                kinds.append("cross")
     if mode in ("corner", "long_throw"):
         keep = [k for k, kind in enumerate(kinds) if kind == "cross"]
         if not keep:
@@ -296,76 +507,137 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
         receivers = [receivers[k] for k in keep]
         points = [points[k] for k in keep]
         kinds = ["cross"] * len(keep)
-    if not receivers:
+    # Balls for a man to run on to: whoever is going forward, if the man on the ball has seen him.
+    balls: list[through.Ball] = []
+    if mode is None:
+        going = [j for j in mates if eng.intent[j].forward and sees(eng, i, j)]
+        if going:
+            balls = through.best_balls(eng, i, team, going, pts, vel, ball, opps, opp_pts,
+                                       pressure)
+    if not receivers and not balls:
         return []
 
-    target = np.array(points)
-    delta = target - ball
-    length = np.maximum(norms(delta, axis=1), 1e-6)
-    to_keeper = np.array([eng.group[j] is PositionGroup.GK for j in receivers])
-    lofted = (np.array([k == "cross" for k in kinds]) | (length > 32)) & ~to_keeper
-    if eng.defs.passing.estimate.honest:  # Step 2.3c, work in progress: off until accepted
-        success = _estimate_success(eng, i, team, receivers, kinds, target, length, lofted,
-                                    ball, opps, opp_pts, pts, pressure, mode)
-    else:
-        success = _heuristic_success(eng, i, receivers, kinds, target, length, lofted, ball,
-                                     opp_pts, pts, pressure)
-
-    value = threat(target[:, 0], target[:, 1])
-    value = np.where(np.array(kinds) == "cross", value * 1.1, value)
-    # A pass that fails is lost where it fails, not at the passer's feet: a ball in the air
-    # where it comes down (or out of play beyond it), a ground pass on its way or at the man.
-    # So a long ball out of trouble risks the ball far from our goal. How far the cost moves
-    # there is ``loss_where_lost`` (1: all the way), while defences can't yet deal with long
-    # balls as real ones do (Phase D).
-    lost_at = np.where(lofted[:, None], target, (target + ball) / 2)
-    w = eng.defs.passing.loss_where_lost
-    lost_at = w * lost_at + (1 - w) * ball[None, :]
-    loss = loss_cost(lost_at[:, 0], lost_at[:, 1])
-    here = float(loss_cost(bx, by))
-    utility = success * (value + RETAIN) - (1 - success) * loss
-    forward = target[:, 0] - bx
-    utility += 0.004 * directness * forward / 10
-    if directness < 0:
-        utility -= 0.012 * (length > 25)
-    utility += 0.01 * eng.role[i].on_ball.pass_risk * (value - float(threat(bx, by)))
     countering = mode is None and _countering(eng, team, bx)
-    if countering:  # the defence isn't set: get it forward while it's on
-        utility += eng.defs.tactics.transition.counter_forward * np.maximum(forward, 0.0) / 10
+    rules = eng.defs.choosing
+    leans, reply = rules.leanings, eng.defs.worth.reply
+    theirs = eng.att_points(team, eng.pos[eng.outfield_indices(1 - team)])[:, 0]
+    now = float(threat(eng.defs.worth, bx, by, theirs))
+    near = rules.passes.near * (1 - leans.longer * directness)
+    if mode is not None:
+        near *= rules.passes.restarts.get(mode, 1.0)
     # Offside (Law 11) is judged on where the receiver is when the ball is played. The passer
     # notices anyone offside by more than his blind spot, which good decision-makers keep
     # small: only marginal ones slip past him (and the assistant referee flags them). None from
     # a throw-in, a goal kick or a corner.
     restart_free = mode in ("throw", "long_throw", "corner", "goal_kick")
     blind = eng.defs.passing.offside_blind_spot * (1 - eng.a(i, "decisions") / 100)
-    decisions = eng.a(i, "decisions")
-    in_behind = (target[:, 0] > line + 0.3) & (target[:, 0] > bx) & (target[:, 0] > 52.5)
+
+    def offside(j: int) -> bool:
+        x = pts[j][0]
+        return bool(not restart_free and x > line + 0.3 + blind and x > bx and x > 52.5)
+
+    def pull(success: np.ndarray, value: np.ndarray, target: np.ndarray, length: np.ndarray,
+             lofted: np.ndarray, room: np.ndarray | float = 1.0) -> np.ndarray:
+        # A pass that fails is lost where it fails, not at the passer's feet: a ball in the air
+        # where it comes down, a ground pass on its way. So a long ball out of trouble risks the
+        # ball far from our goal.
+        lost_at = np.where(lofted[:, None], target, (target + ball) / 2)
+        loss = loss_cost(eng.defs.worth, lost_at[:, 0], lost_at[:, 1])
+        gains = success * (value * room - reply) - (1 - success) * loss
+        gains += leans.risk * eng.role[i].on_ball.pass_risk * (value - now)
+        forward = (target[:, 0] - bx) / 10
+        result: np.ndarray = (gains / unit + rules.passes.safe * success
+                              - near * np.minimum(length, rules.passes.far) / 10
+                              + rules.passes.high * (lofted & (length > LONG))
+                              + leans.forward * directness * forward)
+        if countering:  # the defence isn't set: get it forward while it's on
+            result += eng.defs.tactics.transition.counter_forward * np.maximum(forward, 0.0)
+        return result
+
     options: list[Option] = []
-    for k, j in enumerate(receivers):
-        receiver_x = pts[j][0]
-        if (not restart_free and receiver_x > line + 0.3 + blind and receiver_x > bx
-                and receiver_x > 52.5):
-            continue  # he sees the offside and doesn't play it
-        # A stopgap until defenders track runners (Phase D): in settled play a ball in behind
-        # the line is played only now and then. Without it, through balls are close to free
-        # goals. On a counter the defence isn't set, and that ball is the counter (Phase E).
-        if (kinds[k] == "through" and in_behind[k] and not countering
-                and eng.rng.random() < 0.3 + 0.65 * decisions / 100):
-            continue
-        options.append((float(utility[k]), kinds[k],
-                        PassOption(j, (float(target[k, 0]), float(target[k, 1])),
-                                   bool(lofted[k]), float(success[k]))))
-    # A clearance is the last resort: heavy pressure close to our own goal.
+    if receivers:
+        target = np.array(points)
+        length = np.maximum(norms(target - ball, axis=1), 1e-6)
+        to_keeper = np.array([eng.group[j] is PositionGroup.GK for j in receivers])
+        lofted = (np.array([k == "cross" for k in kinds]) | (length > LONG)) & ~to_keeper
+        success = estimate(eng, i, team, receivers, kinds, target, length, lofted,
+                           ball, opps, opp_pts, pts, pressure, mode, first)
+        value = threat(eng.defs.worth, target[:, 0], target[:, 1], theirs)
+        crosses = np.array(kinds) == "cross"
+        value = np.where(crosses, value * crossing.value, value)
+        room = np.where(crosses, 1.0, _room(eng, target, opp_pts))
+        pulls = pull(success, value, target, length, lofted, room)
+        if mode is None and crosses.any():
+            # Whether he puts one in at all, and then which of them he aims for.
+            among = pulls[crosses] - pulls[crosses].max()
+            men = rules.crosses.per_man * int(crosses.sum())
+            pulls[crosses] = (rules.crosses.base + rules.crosses.per_10m * (bx - 90.0) / 10 + men
+                              + among - math.log(float(np.exp(among).sum())))
+        for k, j in enumerate(receivers):
+            if offside(j):
+                continue  # he sees the offside and doesn't play it
+            options.append((float(pulls[k]), kinds[k],
+                            PassOption(j, (float(target[k, 0]), float(target[k, 1])),
+                                       bool(lofted[k]), float(success[k]))))
+    if balls:
+        target = np.array([b.target for b in balls])
+        pulls = pull(np.array([b.success for b in balls]),
+                     np.array([b.value for b in balls]) + reply, target,
+                     norms(target - ball, axis=1), np.array([b.lofted for b in balls]))
+        for k, b in enumerate(balls):
+            if not offside(b.runner):
+                # Only a ball past their last line is a through ball.
+                kind = "through" if b.target[0] > line - 1.0 else "pass"
+                options.append((float(pulls[k]), kind,
+                                PassOption(b.runner, b.target, b.lofted, b.success, b.seconds)))
+    # A clearance is the last resort: heavy pressure close to our own goal. They'll have it back
+    # more often than not, but a long way from there.
     if mode is None and bx < 25 and pressure > 0.6:
         clear_to = (min(bx + 45, 80.0), clamp(by + eng.rng.normal(0, 12), 4, 64))
-        clear_utility = 0.005 + 0.12 * pressure**2 * here
-        options.append((clear_utility, "clearance", PassOption(-1, clear_to, True, 0.3)))
+        kept = 0.3
+        gains = kept * (float(threat(eng.defs.worth, *clear_to)) - reply) \
+            - (1 - kept) * float(loss_cost(eng.defs.worth, *clear_to))
+        options.append((gains / unit + rules.passes.safe * kept + rules.carries.clears,
+                        "clearance", PassOption(-1, clear_to, True, kept)))
     return options
 
 
+def _cross_to(eng: "MatchEngine", j: int, x: float, y: float,
+              open_play: bool) -> tuple[float, float] | None:
+    """Where a cross for ``j`` would be aimed (attacking frame), if he's one to aim for: at the
+    spot he's going for in the box, as far towards it as he'll get in time."""
+    if open_play and eng.intent[j] is Intent.BOX:
+        sx, sy = eng.spot[j].tolist()
+        gap = math.hypot(sx - x, sy - y)
+        share = min(1.0, float(run_distance(eng, j, 1.5)) / max(gap, 1e-6))
+        x, y = x + share * (sx - x), y + share * (sy - y)
+    if x > LENGTH - 17 and abs(y - MID_Y) < 14:
+        return x, y
+    return None
+
+
+def _room(eng: "MatchEngine", points: np.ndarray, opp_pts: np.ndarray,
+          most: float = math.inf) -> np.ndarray:
+    """How much of the worth of having the ball at each of ``points`` is left with their nearest
+    opponent as close as he is, or ``most`` m away if that's closer (passing.yaml room)."""
+    rules = eng.defs.passing.room
+    if not len(opp_pts):
+        return np.ones(len(points))
+    rel = points[:, None, :] - opp_pts[None, :, :]
+    gaps = np.minimum(np.sqrt((rel * rel).sum(axis=2)).min(axis=1), most)
+    result: np.ndarray = rules.tight + (1 - rules.tight) * np.minimum(gaps / rules.clear, 1.0)
+    return result
+
+
+_WAYS = np.radians(np.array([0.0, 20.0, -20.0, 45.0, -45.0, 80.0, -80.0]))  # round his line to goal
+
+
 def _carry_options(eng: "MatchEngine", i: int, team: int, ball: np.ndarray,
-                   pressure: float) -> list[Option]:
-    bx, by = ball
+                   pressure: float, unit: float) -> list[Option]:
+    """Running with it: the best few ways he could go, from straight on to almost square, and
+    standing over it. A way with room is almost free; one with a man in it is worth what the duel
+    with him would be. Clean through, he keeps going until he's close enough to shoot."""
+    bx, by = float(ball[0]), float(ball[1])
     role = eng.role[i]
     options: list[Option] = []
     toward_goal = by + (MID_Y - by) * (0.35 if bx > 70 else 0.1)
@@ -373,36 +645,70 @@ def _carry_options(eng: "MatchEngine", i: int, team: int, ball: np.ndarray,
     opps = eng.outfield_indices(1 - team)
     opp_pts = eng.att_points(team, eng.pos[opps])
     dribble = duels.dribble_score(eng, i)
-    for dy in (-6.0, 0.0, 6.0):
-        aim = np.array([min(bx + 8.0, LENGTH - 2), clamp(toward_goal + dy, 3, 65)])
-        step = aim - ball
-        step /= max(norm(step), 1e-6)
-        probe = ball + step * 4.0
-        gaps = norms(opp_pts - probe, axis=1) if len(opp_pts) else np.full(1, 20.0)
-        blocker = float(np.min(gaps))
-        free = blocker > 7.0
-        if free:
-            p_keep = 0.97  # open grass is almost free
-        else:
+    angles = math.atan2(toward_goal - by, 8.0) + _WAYS
+    aims = np.column_stack((clip(bx + 8.0 * np.cos(angles), 2.0, LENGTH - 2.0),
+                            clip(by + 8.0 * np.sin(angles), 3.0, WIDTH - 3.0)))
+    steps = aims - ball
+    steps /= np.maximum(norms(steps, axis=1), 1e-6)[:, None]
+    probes = ball + steps * 4.0
+    rules = eng.defs.duels.carrying
+    choosing = eng.defs.choosing
+    carries, safe = choosing.carries, choosing.passes.safe
+    clean = np.zeros(len(aims), dtype=bool)
+    # What it gets him before he decides again, a second or so on, with whoever's near him now
+    # still there.
+    away = norms(opp_pts - ball, axis=1)
+    near = float(np.min(away, initial=99.0))
+    others = max(0, duels.crowd(eng, away))
+    gets = ball + steps * rules.gains
+    room = _room(eng, gets, opp_pts, near + 1.0)
+    value = threat(eng.defs.worth, gets[:, 0], gets[:, 1], opp_pts[:, 0]) * room
+    if bx > LENGTH / 2:
+        clean = through.clean_through(eng, aims, norms(aims - ball, axis=1) / through.WITH_BALL,
+                                      opps, opp_pts, ball)
+        value = np.where(clean, np.maximum(value, through.prospect(eng, aims)), value)
+    if len(opps):
+        gaps = np.sqrt(((probes[:, None, :] - opp_pts[None, :, :]) ** 2).sum(axis=2))
+        nearest = gaps.argmin(axis=1).tolist()
+        blockers = gaps.min(axis=1).tolist()
+    else:
+        nearest, blockers = [0] * len(aims), [20.0] * len(aims)
+    cost = float(loss_cost(eng.defs.worth, bx, by))
+    reply = eng.defs.worth.reply
+    # With somebody at his shoulder he can lose it whichever way he goes.
+    keeps = rules.keeps - rules.shadowed * (1 + others) * clamp(
+        (rules.within - near) / (0.5 * rules.within), 0.0, 1.0)
+    for n, blocker in enumerate(blockers):
+        free = blocker > rules.clear
+        p_keep = keeps  # open grass is almost free
+        if not free:
             # Running at a defender: his chance of getting past, as the duel would settle it
-            # (his dribbling against the defender's tackling), and better the further away
-            # the defender is.
-            k = int(opps[int(np.argmin(gaps))])
-            tackle = duels.tackle_score(eng, k, near_own_goal=probe[0] > LENGTH - 35)
-            p_keep = float(_sigmoid((dribble - tackle) / 12 - eng.defs.duels.take_on_edge
-                                    + (blocker - 4.0) * 0.7))
-        value = float(threat(aim[0], aim[1]))
-        utility = p_keep * (value + RETAIN * 0.8) - (1 - p_keep) * float(loss_cost(bx, by))
-        utility += 0.012 * role.on_ball.dribble_bias + (0.004 if free else 0.0)
-        options.append((utility, "carry",
-                        CarryOption((float(aim[0]), float(aim[1])), not free or bx > 60)))
+            # (his dribbling against the defender's tackling), if he's right there, and more
+            # like open grass the further he is from the way he's going.
+            k = int(opps[nearest[n]])
+            tackle = duels.tackle_score(eng, k, near_own_goal=probes[n, 0] > LENGTH - 35)
+            past = float(_sigmoid((dribble - tackle) / 12 - eng.defs.duels.take_on_edge
+                                  - eng.defs.duels.crowd.edge * others))
+            wide_of = clamp((blocker - rules.met) / (rules.clear - rules.met), 0.0, 1.0)
+            p_keep = past + (p_keep - past) * wide_of
+        gains = p_keep * (float(value[n]) - reply) - (1 - p_keep) * cost
+        at_him = blocker < rules.met
+        pull = (gains / unit + safe * p_keep + carries.runs + carries.at_a_man * at_him
+                + choosing.leanings.dribble * role.on_ball.dribble_bias)
+        options.append((pull, "carry", CarryOption(
+            (float(aims[n, 0]), float(aims[n, 1])), at_him or bool(clean[n]), at_him,
+            rules.effort if free else rules.quicker)))
+    options.sort(key=lambda option: -option[0])
+    del options[3:]
     # Shielding: keep the ball and wait for support (not an option in the final third,
     # where standing still just lets the defence organise).
     if bx < 70:
         keep = 1 - 0.7 * pressure
-        utility = (keep * (0.8 * float(threat(bx, by)) + RETAIN)
-                   - (1 - keep) * float(loss_cost(bx, by)))
-        options.append((utility, "carry", CarryOption((float(bx), float(by)), False)))
+        here = float(threat(eng.defs.worth, bx, by, opp_pts[:, 0])) * float(
+            _room(eng, ball[None, :], opp_pts)[0]) - reply
+        gains = keep * here - (1 - keep) * cost
+        options.append((gains / unit + safe * keep + carries.waits, "carry",
+                        CarryOption((bx, by), False)))
     return options
 
 
@@ -410,12 +716,13 @@ def _carry_options(eng: "MatchEngine", i: int, team: int, ball: np.ndarray,
 
 
 def pass_error(eng: "MatchEngine", team: int, skill: Any, pressure: float, fatigue: float,
-               distance: Any, lofted: Any, composure: float, crowd: bool = True
-               ) -> tuple[Any, Any]:
+               distance: Any, lofted: Any, composure: float, crowd: bool = True,
+               first_touch: float | None = None) -> tuple[Any, Any]:
     """How far a pass can go astray: the spread of its direction (radians) and of its length
     (a fraction of it), from the passer's skill, pressure (and his composure under it),
     fatigue, the distance, the ball's flight, the tempo and the crowd (passing.yaml
-    ``execution``). A ball in the air goes astray more with distance than one on the ground.
+    ``execution``). A ball in the air goes astray more with distance than one on the ground, and
+    one played first time (``first_touch``: his rating for it) more than one he has controlled.
     One model for the pass itself and for the passer's estimate of it (which leaves out the
     crowd: that's stress he doesn't allow for). Works on single passes and on arrays alike."""
     ex = eng.defs.passing.execution
@@ -425,6 +732,8 @@ def pass_error(eng: "MatchEngine", team: int, skill: Any, pressure: float, fatig
               + ex.fatigue * fatigue + (ex.per_metre + ex.lofted_per_metre * lofted) * beyond
               + ex.lofted * lofted)
     spread = spread * (1 + eng.effect(team, "tempo").hurry)  # hurried passes go astray more
+    if first_touch is not None:
+        spread = spread * (1 + ex.first_time * (1.7 - first_touch / 100))
     if crowd:
         home = eng.defs.home_advantage
         spread = spread * eng.venue_bias(team, home.crowd.execution * eng.crowd * pressure)
@@ -435,15 +744,53 @@ def pass_error(eng: "MatchEngine", team: int, skill: Any, pressure: float, fatig
     return spread, length_spread
 
 
+def pass_skill(eng: "MatchEngine", i: int, kind: str, distance: float) -> float:
+    """The rating that decides how well player ``i`` strikes a ball of this ``kind``."""
+    if kind == "throw":
+        return 85.0
+    if kind == "cross":
+        return eng.a(i, "crossing")
+    if distance > 25 and eng.group[i] is PositionGroup.GK:
+        return eng.a(i, "gk_kicking")
+    skill = eng.a(i, "long_passing" if distance > 25 else "short_passing")
+    if kind == "through":  # the weight of it is judgement as much as technique
+        skill = 0.65 * skill + 0.35 * eng.a(i, "vision")
+    return skill
+
+
+def ground_pace(eng: "MatchEngine", target_x: Any, ball_x: float, distance: Any) -> Any:
+    """m/s a pass along the ground reaches its man at. Towards our own goal it's played softly;
+    further out, longer passes are struck to arrive with more pace (passing.yaml ``pace``)."""
+    pace = eng.defs.passing.pace
+    return np.where((target_x < pace.back_zone) & (target_x < ball_x), pace.arrive_back,
+                    pace.arrive + pace.arrive_per_metre * distance)
+
+
+def flight_time(distance: Any) -> Any:
+    """Seconds a ball played in the air over ``distance`` takes to come down."""
+    return clip(0.9 + distance / 25, 1.1, 2.8)
+
+
 def _take_chance(eng: "MatchEngine", interceptions: Any, anticipation: Any, closeness: Any,
-                 speed: Any, lofted: Any) -> Any:
+                 speed: Any, lofted: Any, scale: float | None = None) -> Any:
     """An opponent's chance of taking a pass within his reach: his interceptions and
-    anticipation, how close he is to its path, its pace, and whether it's in the air. One model
-    for the ball (resolve_loose_or_pass) and the passer's estimate."""
+    anticipation, how close he is to its path, its pace, and whether it's in the air. A ball
+    going slowly past him is his more often than not. ``scale`` is how readily: intercept_scale,
+    or more for the man who has gone to cut it out. One model for the ball
+    (resolve_loose_or_pass) and the passer's estimate."""
     p = (0.18 + 0.4 * interceptions / 100 + 0.1 * anticipation / 100) * closeness
-    p = p * eng.defs.passing.intercept_scale
+    p = p * (eng.defs.passing.intercept_scale if scale is None else scale)
     p = p * clip(1.2 - speed / 25, 0.4, 1.0)
+    slow = eng.defs.passing.slow_ball
+    share = clip((slow.fast - speed) / (slow.fast - slow.slow), 0.0, 1.0)
+    p = p + share * np.maximum(0.0, slow.takes * closeness - p)
     return np.where(lofted, p * 0.7, p)
+
+
+def average_take(eng: "MatchEngine", speed: np.ndarray, scale: float) -> np.ndarray:
+    """An average defender's chance of taking a ball that comes right to him at ``speed``."""
+    result: np.ndarray = _take_chance(eng, 65.0, 65.0, 1.0, speed, False, scale)
+    return result
 
 
 def _claim_chance(eng: "MatchEngine", keeper: int) -> float:
@@ -451,414 +798,79 @@ def _claim_chance(eng: "MatchEngine", keeper: int) -> float:
     return 0.3 + 0.45 * eng.a(keeper, "gk_command_of_area") / 100
 
 
-def _ground_arrival(eng: "MatchEngine", recv: np.ndarray, length: np.ndarray,
-                    spread: np.ndarray, length_spread: np.ndarray, arrive: np.ndarray,
-                    read: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """For ground passes: the chance the ball comes within the receiver's reach, and the pace
-    factor on his first touch when it does, averaged over the pass's angle and length errors
-    (start_pass's, at Gauss-Hermite nodes). A ball struck off line passes him at a distance
-    he must cover after reading it (``estimate.adjust`` of his running, fitted); one
-    struck too softly stops short and he must come to it before it's lost; one struck too hard
-    gets there sooner and faster."""
+def estimate(eng: "MatchEngine", i: int, team: int, receivers: list[int], kinds: list[str],
+             target: np.ndarray, length: np.ndarray, lofted: np.ndarray, ball: np.ndarray,
+             opps: np.ndarray, opp_pts: np.ndarray, pts: np.ndarray, pressure: float,
+             mode: str | None = None, first: bool = False) -> np.ndarray:
+    """The passer's estimate of each pass: nobody cuts it out on the way (lanes.taken, as it
+    will be played) or gets up under one in the air, he strikes it well enough, and the man it's
+    for gets to it and gets it under control with whoever is closing him down."""
+    rules, control = eng.defs.passing, eng.defs.passing.control
+    unit = (target - ball) / length[:, None]
     friction = eng.roll_friction
-    # Axes: option, angle node, length node, and where along its path he meets it.
-    angle = spread[:, None, None, None] * _NODES[None, :, None, None]
-    factor = clip(1 + length_spread[:, None, None, None] * _NODES[None, None, :, None],
-                     0.5, 1.6)
-    distance = length[:, None, None, None]
-    v0 = np.sqrt(arrive[:, None, None, None] ** 2 + 2 * friction * factor * distance)
-    stops = v0**2 / (2 * friction)  # how far it rolls
-    along = distance * np.cos(angle)  # level with where he was meant to take it...
-    perp = distance * np.abs(np.sin(angle))  # ...and this far to its side
-    # He may take it where it passes nearest, or further on as it rolls (a runner chasing a
-    # ball going his way): a few points along its path, up to where it stops.
-    meet = np.minimum(along + _FURTHER[None, None, None, :], stops)
-    v_meet = np.sqrt(np.maximum(v0**2 - 2 * friction * meet, 0.0))
-    t_meet = (v0 - v_meet) / friction
-    need = np.hypot(perp, meet - along)
-    run = eng.defs.passing.estimate.adjust * run_distance(
-        eng, recv[:, None, None, None], t_meet - read[:, None, None, None])
-    can = run + CONTROL_RADIUS >= need
-    first = np.argmax(can, axis=3)  # the earliest point he can make
-    reached = can.any(axis=3).astype(float)
-    v_first = np.take_along_axis(v_meet, first[..., None], axis=3)[..., 0]
-    weight = _WEIGHTS[None, :, None] * _WEIGHTS[None, None, :]
-    p_arrive = (reached * weight).sum(axis=(1, 2))
-    pace = np.where(reached > 0, 1 - np.maximum(0.0, v_first - 15) / 30, 0.0)
-    mean_pace = (pace * weight).sum(axis=(1, 2)) / np.maximum(p_arrive, 1e-9)
-    return p_arrive, np.where(p_arrive > 0, mean_pace, 1.0)
-
-
-def _low_flight(length: np.ndarray, flight: np.ndarray) -> np.ndarray:
-    """How far from the passer a lofted ball is still low enough to touch (start_pass's
-    flight: it rises at g * flight / 2)."""
-    vz = 9.81 * flight / 2
-    disc = vz**2 - 2 * 9.81 * TOUCH_HEIGHT
-    t_low = np.where(disc > 0, (vz - np.sqrt(np.maximum(disc, 0.0))) / 9.81, flight)
-    result: np.ndarray = t_low * length / flight
-    return result
-
-
-def _landing_chance(eng: "MatchEngine", j: int, point: np.ndarray, flight: float, cross: bool,
-                    opps: np.ndarray, opp_pts: np.ndarray, secure: float,
-                    regather: float) -> float:
-    """Where a lofted ball comes down, as _aerial (crosses) and _long_ball_contest (long balls)
-    play it: the keeper may claim a cross; an opponent who can get there in time contests the
-    header; otherwise the receiver takes it like any pass."""
-    passing = eng.defs.passing
-    dist = norms(opp_pts - point, axis=1)
-    there = dist - run_distance(eng, opps, flight)  # how close each can get by the landing
-    claim = 0.0
-    if cross and point[0] > LENGTH - 7:
-        for k, o in enumerate(opps):
-            if eng.group[int(o)] is PositionGroup.GK and there[k] < 5.0:
-                claim = _claim_chance(eng, int(o))
-    radius = 3.0 if cross else passing.aerial_contest_radius
-    outfield = [k for k, o in enumerate(opps) if eng.group[int(o)] is not PositionGroup.GK]
-    # Defenders already there contest it, and so does the one quickest to get there: the
-    # defending side sends one man to a dropping ball, not everyone.
-    rivals = [int(opps[k]) for k in outfield if dist[k] < radius]
-    if outfield:
-        chaser = min(outfield, key=lambda k: float(there[k]))
-        if there[chaser] < radius and int(opps[chaser]) not in rivals:
-            rivals.append(int(opps[chaser]))
-    if not rivals:
-        return (1 - claim) * secure
-    best = max(_aerial_strength(eng, r) for r in rivals)
-    win = float(_sigmoid((_aerial_strength(eng, j) - best) / 8))
-    clean = 1 - eng.defs.duels.aerial_foul_chance
-    if cross:
-        return (1 - claim) * clean * win
-    keep = passing.header_to_feet + (1 - passing.header_to_feet) * regather
-    return clean * win * keep
-
-
-def _cross_landing(eng: "MatchEngine", i: int, j: int, team: int, ball: np.ndarray,
-                   target: np.ndarray, spread: float, length_spread: float, read: float,
-                   opps: np.ndarray, opp_pts: np.ndarray, pts: np.ndarray) -> tuple[float, float]:
-    """A cross, as _aerial plays it, averaged over its angle and length errors (start_pass's,
-    at the Gauss-Hermite nodes). Where it drops it may be out of play or claimed by the keeper;
-    otherwise any attacker who gets within 3 m of it can win the header, not only the man it
-    was aimed at, outright if no defender is there and against the best one if one is. Returns
-    the chance it drops where an attacker can contest it, and the chance his side then wins it.
-    A ball that drops with nobody there runs loose, counted as lost."""
-    delta = target - ball
-    distance = max(float(norm(delta)), 0.5)
-    heading = math.atan2(float(delta[1]), float(delta[0]))
-    angles = heading + spread * _NODES[:, None]
-    reach = distance * clip(1 + length_spread * _NODES[None, :], 0.5, 1.6)
-    land = np.stack([ball[0] + np.cos(angles) * reach, ball[1] + np.sin(angles) * reach], axis=-1)
-    flight = np.broadcast_to(clip(0.9 + reach / 25, 1.1, 2.8), land.shape[:2])
-    in_play = ((land[..., 0] >= 0) & (land[..., 0] <= LENGTH)
-               & (land[..., 1] >= 0) & (land[..., 1] <= WIDTH))
-    est = eng.defs.passing.estimate
-    mates = np.array([m for m in eng.team_indices(team) if m != i
-                      and eng.group[int(m)] is not PositionGroup.GK], dtype=int)
-    # The man it's aimed at runs for where it was meant to drop, then adjusts once he has read
-    # it; the others are making their own runs into the box, and only drift towards it.
-    gap = norms(pts[mates] - target, axis=1)
-    covered = run_distance(eng, mates, flight[..., None])
-    slack = np.where(mates == j, est.adjust * np.maximum(
-        0.0, covered - np.maximum(gap, run_distance(eng, mates, np.full(1, read)))),
-        est.closing * covered)
-    aimed = np.where((mates == j)[:, None], target[None, :], pts[mates])
-    short = np.where(mates == j, np.maximum(0.0, gap - covered), 0.0)  # not even there in time
-    att_dist = norms(land[..., None, :] - aimed[None, None, :, :], axis=3) + short
-    att_there = att_dist - slack < 3.0
-    outfield = np.array([k for k, o in enumerate(opps)
-                         if eng.group[int(o)] is not PositionGroup.GK], dtype=int)
-    keeper = [k for k, o in enumerate(opps) if eng.group[int(o)] is PositionGroup.GK]
-    strength = {int(m): _aerial_strength(eng, int(m)) for m in mates}
-    clean = 1 - eng.defs.duels.aerial_foul_chance
-    arrive = win_given = 0.0
-    weights = _WEIGHTS[:, None] * _WEIGHTS[None, :]
-    for a in range(len(_NODES)):
-        for b in range(len(_NODES)):
-            if not in_play[a, b] or not att_there[a, b].any():
-                continue
-            point, time = land[a, b], float(flight[a, b])
-            dist = norms(opp_pts - point, axis=1)
-            there = dist - run_distance(eng, opps, time)
-            claim = 0.0
-            if point[0] > LENGTH - 7:
-                for k in keeper:
-                    if there[k] < 5.0:
-                        claim = _claim_chance(eng, int(opps[k]))
-            rivals = [int(opps[k]) for k in outfield if dist[k] < 3.0]
-            if len(outfield):
-                chaser = int(outfield[int(np.argmin(there[outfield]))])
-                if there[chaser] < 3.0 and int(opps[chaser]) not in rivals:
-                    rivals.append(int(opps[chaser]))
-            best = max(strength[int(m)] for m in mates[att_there[a, b]])
-            if rivals:
-                rival = max(_aerial_strength(eng, r) for r in rivals)
-                won = clean * float(_sigmoid((best - rival) / 8))
-            else:
-                won = 1.0
-            arrive += weights[a, b]
-            win_given += weights[a, b] * (1 - claim) * won
-    return arrive, (win_given / arrive if arrive > 0 else 0.0)
-
-
-def _long_landing(eng: "MatchEngine", j: int, ball: np.ndarray, target: np.ndarray,
-                  pos_j: np.ndarray, spread: float, length_spread: float, read: float,
-                  secure: float, regather: float, opps: np.ndarray, opp_pts: np.ndarray
-                  ) -> tuple[float, float]:
-    """A long ball in the air, as the physics plays it, averaged over its angle and length
-    errors (start_pass's, at the Gauss-Hermite nodes). Where it drops it may be out of play.
-    The receiver runs for where it was meant to go until he reads it, then for where it's
-    really dropping; the nearest opponents go for it from the kick. If both get there, a header
-    decides it (_long_ball_contest); if he gets there alone he takes it as any pass; otherwise
-    it's a race for the loose ball, which the side closer to it usually wins. Returns the chance
-    it drops in play, and the chance his side then has it."""
-    passing, est = eng.defs.passing, eng.defs.passing.estimate
-    delta = target - ball
-    distance = max(float(norm(delta)), 0.5)
-    heading = math.atan2(float(delta[1]), float(delta[0]))
-    angles = heading + spread * _NODES[:, None]
-    reach = distance * clip(1 + length_spread * _NODES[None, :], 0.5, 1.6)
-    land = np.stack([ball[0] + np.cos(angles) * reach, ball[1] + np.sin(angles) * reach], axis=-1)
-    flight = np.broadcast_to(clip(0.9 + reach / 25, 1.1, 2.8), land.shape[:2])
-    in_play = ((land[..., 0] >= 0) & (land[..., 0] <= LENGTH)
-               & (land[..., 1] >= 0) & (land[..., 1] <= WIDTH))
-    recv = np.array([j])
-    gap = float(norm(target - pos_j))
-    early = float(run_distance(eng, recv, np.full(1, read))[0])
-    toward = (target - pos_j) / max(gap, 1e-6)
-    at_read = pos_j + toward * min(early, gap)  # where he is once he has read it
-    radius = passing.aerial_contest_radius
-    outfield = np.array([k for k, o in enumerate(opps)
-                         if eng.group[int(o)] is not PositionGroup.GK], dtype=int)
-    clean = 1 - eng.defs.duels.aerial_foul_chance
-    keep = passing.header_to_feet + (1 - passing.header_to_feet) * regather
-    mine = _aerial_strength(eng, j)
-    weights = _WEIGHTS[:, None] * _WEIGHTS[None, :]
-    landed = ours = 0.0
-    for a in range(len(_NODES)):
-        for b in range(len(_NODES)):
-            if not in_play[a, b]:
-                continue
-            point, time = land[a, b], float(flight[a, b])
-            run = float(run_distance(eng, recv, np.full(1, time))[0])
-            margin = max(0.0, run - early) - float(norm(point - at_read))
-            if len(outfield):
-                dist = norms(opp_pts[outfield] - point, axis=1)
-                theirs = run_distance(eng, opps[outfield], time - est.opponent_reaction) - dist
-                best = float(theirs.max())
-            else:
-                theirs, best = np.zeros(0), -99.0
-            if margin >= -radius and best >= -radius:
-                rival = max(_aerial_strength(eng, int(opps[outfield[k]]))
-                            for k in np.flatnonzero(theirs >= -radius))
-                p = clean * float(_sigmoid((mine - rival) / 8)) * keep
-            elif margin >= -CONTROL_RADIUS:
-                p = secure
-            else:
-                p = float(_sigmoid((margin - best) / est.reach_scale)) * secure
-            landed += weights[a, b]
-            ours += weights[a, b] * p
-    return landed, (ours / landed if landed > 0 else 0.0)
-
-
-def _heuristic_success(eng: "MatchEngine", i: int, receivers: list[int], kinds: list[str],
-                       target: np.ndarray, length: np.ndarray, lofted: np.ndarray,
-                       ball: np.ndarray, opp_pts: np.ndarray, pts: np.ndarray,
-                       pressure: float) -> np.ndarray:
-    """The pre-2.3c estimate, kept while the honest one is finished (see progress.md, 2.3c).
-    Measured in 2.3a: it underrates short and medium passes and overrates crosses."""
-    delta = target - ball
-    unit = delta / length[:, None]
-    ground_speed = clip(10 + 0.35 * length, 12, 26)
-    flight = clip(0.9 + length / 25, 1.1, 2.8)
-    speed = np.where(lofted, length / flight, ground_speed)
-    rel = opp_pts[None, :, :] - ball[None, None, :]
-    along = np.einsum("pkd,pd->pk", rel, unit)
-    perp = norms(rel - along[..., None] * unit[:, None, :], axis=2)
-    t_ball = np.maximum(along, 0) / speed[:, None]
-    t_opp = np.maximum(perp - 1.0, 0) / 6.5 + 0.35
-    valid = (along > 1.0) & (along < length[:, None] + 1.5)
-    risk = np.where(valid, _sigmoid((t_ball - t_opp) * 4.0), 0.0)
-    landing = along > length[:, None] - 4.0
-    risk = np.where(lofted[:, None] & ~landing, risk * 0.25, risk)
-    p_lane = np.prod(1 - 0.82 * eng.defs.passing.intercept_scale * risk, axis=1)
-    marker = norms(target[:, None, :] - opp_pts[None, :, :], axis=2).min(axis=1) \
-        if len(opp_pts) else np.full(len(target), 20.0)
+    arrives = ground_pace(eng, target[:, 0], float(ball[0]), length)
+    struck = np.sqrt(arrives**2 + 2 * friction * length)
+    flight = flight_time(length)
+    seconds = np.where(lofted, flight, (struck - arrives) / friction)
+    cross = np.array([kind == "cross" for kind in kinds])
+    clear = np.ones(len(target))
+    marker = closes = np.full(len(target), 20.0)
+    if len(opps):
+        ground, raised = np.flatnonzero(~lofted), np.flatnonzero(lofted)
+        if len(ground):
+            slows = (struck[ground, None] ** 2
+                     - 2 * friction * length[ground, None] * _LANE[None, :])
+            times = (struck[ground, None] - np.sqrt(slows)) / friction
+            clear[ground] = np.prod(1 - lanes.taken(
+                eng, team, ball, unit[ground], struck[ground], times, opps, opp_pts), axis=1)
+        if len(raised):
+            clear[raised] = np.prod(1 - lanes.blocked(
+                eng, ball, unit[raised], length[raised] / flight[raised], opps, opp_pts), axis=1)
+        gaps = norms(target[:, None, :] - opp_pts[None, :, :], axis=2)
+        runs = run_distance(eng, opps[None, :], seconds[:, None] - eng.reads_pass[opps][None, :])
+        marker = gaps.min(axis=1)
+        closes = np.maximum(0.0, gaps - rules.estimate.closing * runs).min(axis=1)
+        for k in np.flatnonzero(lofted & ~cross):  # somebody under it too: it's a header
+            there = _sigmoid((runs[k] + rules.aerial_contest_radius - 0.6 - gaps[k])
+                             / rules.through.scale)
+            clear[k] *= 1 - float(np.max(there)) * (1 - rules.through.header)
     touch = np.array([eng.a(j, "first_touch") for j in receivers])
-    p_receive = (0.55 + 0.45 * _sigmoid((marker - 1.8) * 1.3)) * (0.82 + 0.18 * touch / 100)
-    skill = np.array([
-        eng.a(i, "crossing") if kind == "cross" else
-        eng.a(i, "long_passing") if dist > 25 else eng.a(i, "short_passing")
-        for kind, dist in zip(kinds, length, strict=True)])
-    p_exec = 1 - (0.015 + (length / 48) ** 2 * 0.45 * (1.25 - skill / 100)) * (1 + 0.8 * pressure)
-    recv_pts = np.array([pts[j] for j in receivers])
-    recv_speed = np.array([eng.max_speed[j] for j in receivers]) * 0.9
-    arrival = np.where(lofted, flight, length / ground_speed)
-    recv_gap = norms(recv_pts - target, axis=1)
-    p_reach = np.exp(-np.maximum(0.0, recv_gap - recv_speed * arrival) / 2.5)
-    contest = _sigmoid((marker - recv_gap + 1.0) * 0.8)
-    success: np.ndarray = clip(
-        p_lane * p_receive * p_exec * p_reach * (0.5 + 0.5 * contest), 0.02, 0.98)
+    close = clip(1 - closes / control.pressure_radius, 0.0, 1.0)
+    keeps = ((1 - slips(eng, touch))
+             * (1 - control.pressure_penalty * close * (1.7 - touch / 100)))
+    free, pressed = rules.estimate.regather  # a heavy touch he gets back
+    keeps = keeps + (1 - keeps) * (free + (pressed - free) * close)
+    skill = np.array([pass_skill(eng, i, "throw" if mode == "throw" else kind, float(far))
+                      for kind, far in zip(kinds, length, strict=True)])
+    spread, length_spread = pass_error(
+        eng, team, skill, pressure, 1 - float(eng.stamina[i]), length, lofted,
+        eng.a(i, "composure"), crowd=False,
+        first_touch=eng.a(i, "first_touch") if first else None)
+    aside = CONTROL_RADIUS + rules.estimate.bends * seconds
+    along = CONTROL_RADIUS + rules.estimate.adjusts * seconds
+    struck_right = (erf(aside / (SQRT2 * np.maximum(length * spread, 1e-6)))
+                    * erf(along / (SQRT2 * np.maximum(length * length_spread, 1e-6))))
+    speed = np.array([eng.max_speed[j] for j in receivers]) * 0.9
+    gap = norms(np.array([pts[j] for j in receivers]) - target, axis=1)
+    reaches = np.exp(-np.maximum(0.0, gap - speed * seconds) / 2.5)
+    # A cross is a fight for it in the box.
+    contest = np.where(cross, 0.5 + 0.5 * _sigmoid((marker - gap + 1.0) * 0.8), 1.0)
+    success: np.ndarray = clip(clear * keeps * struck_right * reaches * contest, 0.02, 0.98)
     return success
 
 
-@dataclass
-class EstimateParts:
-    """The passer's estimate of each pass option, part by part (_estimate_parts)."""
-
-    path: np.ndarray  # no opponent picks it up on the way
-    reach: np.ndarray  # the receiver gets to where it's going
-    arrive: np.ndarray  # it comes within his reach, given the slack his run leaves him
-    secure: np.ndarray  # he keeps it: his first touch, or the contest where a lofted ball lands
-
-    def success(self) -> np.ndarray:
-        result: np.ndarray = clip(self.path * self.reach * self.arrive * self.secure,
-                                     0.02, 0.98)
-        return result
-
-
-def _estimate_success(eng: "MatchEngine", i: int, team: int, receivers: list[int],
-                      kinds: list[str], target: np.ndarray, length: np.ndarray,
-                      lofted: np.ndarray, ball: np.ndarray, opps: np.ndarray,
-                      opp_pts: np.ndarray, pts: np.ndarray, pressure: float,
-                      mode: str | None = None) -> np.ndarray:
-    return _estimate_parts(eng, i, team, receivers, kinds, target, length, lofted, ball, opps,
-                           opp_pts, pts, pressure, mode).success()
-
-
-def _estimate_parts(eng: "MatchEngine", i: int, team: int, receivers: list[int],
-                    kinds: list[str], target: np.ndarray, length: np.ndarray,
-                    lofted: np.ndarray, ball: np.ndarray, opps: np.ndarray,
-                    opp_pts: np.ndarray, pts: np.ndarray, pressure: float,
-                    mode: str | None = None) -> EstimateParts:
-    """The passer's estimate of each pass succeeding, from the models the pass is then played
-    with: his execution spread (pass_error), the ball's pace (passing.yaml ``pace``), opponents
-    picking it up on the way (_take_chance), the receiver getting there and reading it
-    (_read_delay), his first touch (``control``), and the contest where a lofted ball lands.
-    Honest by construction: how well a player chooses is left to his decisions (the softmax)."""
-    passing = eng.defs.passing
-    pace, control, est = passing.pace, passing.control, passing.estimate
-    recv = np.array(receivers)
-    cross = np.array([kind == "cross" for kind in kinds])
-    skill = np.array([85.0 if mode == "throw" else  # a throw-in is thrown as start_pass plays it
-                      eng.a(i, "crossing") if kind == "cross" else
-                      eng.a(i, "long_passing") if dist > 25 else eng.a(i, "short_passing")
-                      for kind, dist in zip(kinds, length, strict=True)])
-    spread, length_spread = pass_error(eng, team, skill, pressure, 1 - float(eng.stamina[i]),
-                                       length, lofted, eng.a(i, "composure"), crowd=False)
-    # When it gets there: the ball's pace (a lofted ball's flight as start_pass plays it).
-    friction = eng.roll_friction
-    back = (target[:, 0] < pace.back_zone) & (target[:, 0] < float(ball[0]))
-    arrive = np.where(back, pace.arrive_back, pace.arrive + pace.arrive_per_metre * length)
-    v0 = np.sqrt(arrive**2 + 2 * friction * length)
-    flight = clip(0.9 + length / 25, 1.1, 2.8)
-    t_arrive = np.where(lofted, flight, (v0 - arrive) / friction)
-    # Can the receiver get there, and still adjust once he has read where it's really going?
-    # Until then he runs for where it was meant to go; the ground he covers beyond that is
-    # his slack for a pass that's off.
-    gap = norms(pts[recv] - target, axis=1)
-    covered = run_distance(eng, recv, t_arrive)
-    p_reach = np.exp(-np.maximum(0.0, gap - covered) / est.reach_scale)
-    read = np.array([_read_delay(eng, int(j)) for j in receivers])
-    # The running he has to spare once he has read it goes into adjusting to a pass that's off
-    # (``estimate.adjust`` of it, fitted to how receivers do in the physics).
-    slack = CONTROL_RADIUS + est.adjust * np.maximum(
-        0.0, covered - np.maximum(gap, run_distance(eng, recv, read)))
-    # A lofted ball lands off by its angle and length errors; he gets there if it's within his
-    # slack. A ground ball is followed through its errors as the physics plays it.
-    p_arrive = (erf(slack / (SQRT2 * np.maximum(length * spread, 1e-6)))
-                * erf(slack / (SQRT2 * np.maximum(length * length_spread, 1e-6))))
-    ground_arrive, ground_pace = _ground_arrival(eng, recv, length, spread, length_spread,
-                                                 arrive, read)
-    p_arrive = np.where(lofted, p_arrive, ground_arrive)
-    # Opponents picking it up on the way: anywhere short of the receiver for a ground pass, and
-    # only while a lofted ball is still low near the passer (where it lands is contested below).
-    p_path = np.ones(len(recv))
-    if len(opps):
-        unit = (target - ball) / length[:, None]
-        rel = opp_pts[None, :, :] - ball[None, None, :]
-        along = np.einsum("pkd,pd->pk", rel, unit)
-        perp = norms(rel - along[..., None] * unit[:, None, :], axis=2)
-        s = clip(along, 0.0, length[:, None])
-        v_s = np.sqrt(np.maximum(v0[:, None] ** 2 - 2 * friction * s, arrive[:, None] ** 2))
-        t_ball = np.where(lofted[:, None], s * (flight / length)[:, None],
-                          (v0[:, None] - v_s) / friction)
-        speed = np.where(lofted[:, None], (length / flight)[:, None], v_s)
-        closing = est.closing * run_distance(eng, opps[None, :], t_ball - est.opponent_reaction)
-        off_line = np.maximum(0.0, perp - closing)
-        low = _low_flight(length, flight)
-        # A ground ball can be taken anywhere up to the receiver, including by a man just
-        # beyond him who steps across it.
-        touchable = (along > 0.0) & np.where(lofted[:, None], along < low[:, None],
-                                             along < length[:, None] + CONTROL_RADIUS)
-        # A keeper in his own box reaches further and gathers almost everything (as
-        # resolve_loose_or_pass plays him).
-        near = ball[None, None, :] + unit[:, None, :] * s[..., None]
-        in_box = ((near[..., 0] >= LENGTH - BOX_DEPTH)
-                  & (np.abs(near[..., 1] - MID_Y) <= BOX_HALF))
-        keeper = np.array([eng.group[int(o)] is PositionGroup.GK for o in opps])[None, :] & in_box
-        reach = np.where(keeper, KEEPER_REACH, CONTROL_RADIUS)
-        closeness = np.sqrt(clip(1 - off_line / reach, 0.0, 1.0))
-        take = _take_chance(eng, eng.attr[opps, ATTR_INDEX["interceptions"]][None, :],
-                            eng.attr[opps, ATTR_INDEX["anticipation"]][None, :], closeness,
-                            speed, lofted[:, None])
-        take = np.maximum(TAKE_FLOOR * passing.intercept_scale, take)
-        gather = 0.93 + 0.06 * eng.attr[opps, ATTR_INDEX["gk_handling"]][None, :] / 100
-        take = np.where(keeper, gather, take)
-        take = np.where(touchable & (off_line < reach), take, 0.0)
-        p_path = np.prod(1 - take, axis=1)
-    # Securing it: his first touch under pressure, and a heavy touch won back or not. The
-    # pressure is the nearest opponent's when the ball gets there, after he has closed in.
-    outfield = np.array([eng.group[int(o)] is not PositionGroup.GK for o in opps], dtype=bool)
-    if outfield.any():
-        markers, marker_pts = opps[outfield], opp_pts[outfield]
-        to_target = norms(target[:, None, :] - marker_pts[None, :, :], axis=2)
-        closed = est.closing * run_distance(eng, markers[None, :],
-                                             t_arrive[:, None] - est.opponent_reaction)
-        after = np.maximum(0.0, to_target - closed)
-        marker = after.min(axis=1)
-        quality = _marker_factor(eng, markers[np.argmin(after, axis=1)])
-    else:
-        marker = np.full(len(recv), 20.0)
-        quality = np.ones(len(recv))
-    close = clip((control.pressure_radius - marker) / control.pressure_radius, 0.0, 1.0)
-    close = close * quality  # a better marker puts him off more (as _touch_pressure)
-    touch = eng.attr[recv, ATTR_INDEX["first_touch"]]
-    w = control.touch_skill
-    pace_factor = np.where(lofted, 1 - np.maximum(0.0, length / flight - 15) / 30, ground_pace)
-    first_touch = (control.receiver * ((1 - w) + w * touch / 100) * pace_factor
-                   * (1 - control.pressure_penalty * close * (1 - touch / 100)))
-    free, pressed = est.regather
-    regather = clip(free - (free - pressed) * close, 0.0, 1.0)  # a top marker: below pressed
-    secure = first_touch + (1 - first_touch) * regather
-    # A long ball is whoever's who gets to where it drops, as the physics plays it.
-    for k in np.flatnonzero(lofted & ~cross):
-        p_reach[k] = 1.0
-        p_arrive[k], secure[k] = _long_landing(
-            eng, int(recv[k]), ball, target[k], pts[int(recv[k])], float(spread[k]),
-            float(length_spread[k]), float(read[k]), float(secure[k]), float(regather[k]),
-            opps, opp_pts)
-    # A cross is anyone's in the box who gets to it, as _aerial plays it.
-    for k in np.flatnonzero(cross):
-        p_reach[k] = 1.0
-        p_arrive[k], secure[k] = _cross_landing(
-            eng, i, int(recv[k]), team, ball, target[k], float(spread[k]),
-            float(length_spread[k]), float(read[k]), opps, opp_pts, pts)
-    return EstimateParts(p_path, p_reach, p_arrive, secure)
-
-
 def start_pass(eng: "MatchEngine", i: int, j: int, target: tuple[float, float], lofted: bool,
-               kind: str, pressure: float = 0.0, estimate: float = 1.0) -> None:
+               kind: str, pressure: float = 0.0, estimate: float = 1.0,
+               seconds: float | None = None, first: bool = False) -> None:
     team = int(eng.team_of[i])
     bx, by = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
     tx, ty = target
     distance = max(math.hypot(tx - bx, ty - by), 0.5)
-    skill = (eng.a(i, "crossing") if kind == "cross" else eng.a(i, "long_passing")
-             if distance > 25 else eng.a(i, "short_passing"))
-    if kind == "throw":
-        skill = 85.0
+    skill = pass_skill(eng, i, kind if seconds is None else "through", distance)
     fatigue = 1 - float(eng.stamina[i])
-    spread, length_spread = pass_error(eng, team, skill, pressure, fatigue, distance, lofted,
-                                       eng.a(i, "composure"))
+    spread, length_spread = pass_error(
+        eng, team, skill, pressure, fatigue, distance, lofted, eng.a(i, "composure"),
+        first_touch=eng.a(i, "first_touch") if first else None)
     angle_error = eng.rng.normal(0, spread)
     length_error = clamp(eng.rng.normal(1.0, length_spread), 0.5, 1.6)
     angle = math.atan2(ty - by, tx - bx) + angle_error
@@ -868,17 +880,16 @@ def start_pass(eng: "MatchEngine", i: int, j: int, target: tuple[float, float], 
     direction = aim - eng.ball
     direction /= max(float(norm(direction)), 1e-6)
     if lofted:
-        flight = clamp(0.9 + reach / 25, 1.1, 2.8)
+        flight = float(flight_time(reach))
         eng.ball_v = direction * reach / flight
         eng.ball_vz = 9.81 * flight / 2
         eng.ball_z = 0.1
     else:
-        # Towards our own goal the ball is played softly, to arrive gently at the man; further
-        # out, longer passes are struck to arrive with more pace (passing.yaml ``pace``).
-        pace = eng.defs.passing.pace
-        arrive = (pace.arrive_back if (tx < pace.back_zone and tx < bx)
-                  else pace.arrive + pace.arrive_per_metre * distance)
-        eng.ball_v = direction * math.sqrt(arrive**2 + 2 * eng.roll_friction * reach)
+        # One for a man to run on to is weighted to get there when he does.
+        arrive = float(ground_pace(eng, tx, bx, distance))
+        eng.ball_v = direction * (
+            math.sqrt(arrive**2 + 2 * eng.roll_friction * reach) if seconds is None
+            else reach / seconds + eng.roll_friction * seconds / 2)
         eng.ball_vz = 0.0
         eng.ball_z = 0.0
     eng.owner = -1
@@ -889,9 +900,11 @@ def start_pass(eng: "MatchEngine", i: int, j: int, target: tuple[float, float], 
     read_at = eng.t + (_read_delay(eng, j) if j >= 0 else 0.0)
     eng.pass_info = PassInfo(i, j, (float(aim[0]), float(aim[1])), lofted, kind, tried={i},
                              estimate=estimate, restart=eng.taking_restart,
-                             intended=(float(intended[0]), float(intended[1])), read_at=read_at)
+                             intended=(float(intended[0]), float(intended[1])), read_at=read_at,
+                             run_on=seconds is not None, at=eng.t)
     eng.emit("pass", team, i, kind=kind, lofted=lofted, estimate=round(estimate, 3),
-             length=round(distance, 1), xa=round(bx, 1), receiver=j, restart=eng.taking_restart)
+             length=round(distance, 1), xa=round(bx, 1), receiver=j, restart=eng.taking_restart,
+             first=first)
     if kind != "clearance":
         eng.stats[team].passes += 1
         eng.lines[eng.players[i].player_id].passes += 1
@@ -905,12 +918,57 @@ def start_pass(eng: "MatchEngine", i: int, j: int, target: tuple[float, float], 
         eng.commentate(team, f"{passer} whips a cross into the box", gap=2.0)
     elif kind == "clearance":
         eng.commentate(team, f"{passer} clears the danger", gap=4.0)
+    if kind == "cross" and eng.taking_restart is None and _cross_blocked(eng, team, direction):
+        return
     if j >= 0:
         # He sets off for where the pass was meant to go; he reads its real path only after
         # his read delay (behaviours._meet_ball).
         eng.target[j] = intended
         eng.urgent[j] = True
         _check_offside(eng, i, j, team, bx)
+
+
+def _cross_blocked(eng: "MatchEngine", team: int, direction: np.ndarray) -> bool:
+    """A defender close to a cross's line as it's struck may get something on it: behind for a
+    corner, out for a throw-in, or loose."""
+    rules = eng.defs.defending.cross_block
+    opps = eng.outfield_indices(1 - team)
+    if not len(opps):
+        return False
+    rel = eng.pos[opps] - eng.ball
+    along = rel @ direction
+    across = np.abs(rel[:, 0] * direction[1] - rel[:, 1] * direction[0])
+    near = np.flatnonzero((along > 0.2) & (along < rules.within) & (across < rules.reach))
+    if not len(near):
+        return False
+    k = int(opps[near[np.argmin(along[near])]])
+    chance = rules.chance + rules.per_point * (eng.a(k, "def_positioning") - 60.0)
+    if eng.rng.random() >= chance:
+        return False
+    roll = float(eng.rng.random())
+    how = "corner" if roll < rules.corner else "throw" if roll < rules.corner + rules.throw \
+        else "loose"
+    eng.emit("cross_block", 1 - team, k, how=how)
+    eng.pass_info = None
+    eng.last_touch = k
+    x, y = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
+    if how == "corner":
+        eng.stats[team].corners += 1
+        eng._announce("corner", team, f"{eng.players[k].player.short_name} blocks the cross: "
+                                      f"corner to {eng.sheets[team].name}")
+        eng.award_restart("corner", team, eng.to_pitch(
+            team, LENGTH, 0.0 if y < MID_Y else WIDTH))
+        return True
+    if how == "throw":
+        eng.award_restart("throw_in", team, eng.to_pitch(
+            team, min(x, LENGTH - 1.0), 0.0 if y < MID_Y else WIDTH))
+        return True
+    angle = math.atan2(-float(direction[1]), -float(direction[0])) + float(eng.rng.normal(0, 0.9))
+    eng.ball_v = np.array([math.cos(angle), math.sin(angle)]) * float(eng.rng.uniform(3, 8))
+    eng.ball_vz = float(eng.rng.uniform(0, 3))
+    eng.ball_z = 0.1
+    eng.state = "loose"
+    return True
 
 
 def _read_delay(eng: "MatchEngine", j: int) -> float:
@@ -932,7 +990,7 @@ def _check_offside(eng: "MatchEngine", i: int, j: int, team: int, ball_x: float)
         # Measurement only: which pass, from which restart, to a runner or a man standing there.
         eng.emit("offside", team, j, pass_kind=info.kind if info is not None else None,
                  restart=info.restart if info is not None else None,
-                 running=bool(eng.running[j]), margin=round(rx - line, 2))
+                 running=eng.intent[j].forward, margin=round(rx - line, 2))
         eng._announce("offside", team, f"Offside: {eng.players[j].player.name}")
         eng.award_restart("free_kick", 1 - team, (float(eng.pos[j, 0]), float(eng.pos[j, 1])),
                           "offside")
@@ -954,6 +1012,12 @@ def resolve_loose_or_pass(eng: "MatchEngine") -> None:
         if keeper is not None and in_own_box(*eng.to_att(side, float(eng.ball[0]),
                                                           float(eng.ball[1]))):
             reach[keeper] = KEEPER_REACH
+    unread = np.zeros(len(path), dtype=bool)
+    if info is not None:  # an opponent who hasn't read it yet only has it hit him
+        unread = (eng.team_of != eng.team_of[info.passer]) & (
+            eng.t - info.at < eng.reads_pass)
+        ahead = (eng.pos - eng.prev_ball) @ eng.ball_v > 0.1 * float(norm(eng.ball_v))
+        reach[unread] = np.where(ahead[unread], eng.defs.passing.blocked.reach, 0.0)
     # A player whose heavy touch has just got away from him can't touch it again yet.
     near = np.flatnonzero(eng.active & (path < reach) & (eng.touch_ready <= eng.t))
     if len(near):
@@ -962,6 +1026,14 @@ def resolve_loose_or_pass(eng: "MatchEngine") -> None:
         for c in (int(x) for x in order):
             closeness = float(np.sqrt(max(0.0, 1 - path[c] / reach[c])))
             if info is not None and c in info.tried:
+                continue
+            if info is not None and unread[c]:
+                if info.kind == "cross":
+                    continue  # blocked as it was struck, or not at all (_cross_blocked)
+                info.tried.add(c)
+                if eng.rng.random() < eng.defs.passing.blocked.chance:
+                    _blocked(eng, c)
+                    return
                 continue
             floor = TAKE_FLOOR  # everyone in reach has some chance of getting to the ball
             keeper_home = eng.group[c] is PositionGroup.GK and in_own_box(
@@ -977,15 +1049,15 @@ def resolve_loose_or_pass(eng: "MatchEngine") -> None:
                         return
                     continue
                 if same:
-                    control = eng.defs.passing.control
-                    base = control.receiver if c == info.receiver else control.teammate
-                    touch = control.touch_skill
-                    p = base * ((1 - touch) + touch * eng.a(c, "first_touch") / 100)
+                    touch = eng.a(c, "first_touch")
+                    p = 1 - float(slips(eng, touch))
+                    if c != info.receiver:
+                        p *= eng.defs.passing.control.teammate
                     familiar = eng.defs.home_advantage.familiarity.control
                     if familiar:  # at home a little surer, away a little less (2 - the bias)
                         p *= 2 - eng.venue_bias(int(eng.team_of[c]), familiar)
                     p *= 1 - max(0.0, speed - 15) / 30
-                    p *= 1 - _touch_pressure(eng, c) * (1 - eng.a(c, "first_touch") / 100)
+                    p *= 1 - _touch_pressure(eng, c) * (1.7 - touch / 100)
                     info.tried.add(c)  # one touch: a miscontrol leaves the ball loose
                     if eng.rng.random() < max(0.05, p):
                         _take(eng, c, info)
@@ -993,9 +1065,11 @@ def resolve_loose_or_pass(eng: "MatchEngine") -> None:
                         _heavy_touch(eng, c, info)
                     return
                 else:
-                    p = float(_take_chance(eng, eng.a(c, "interceptions"),
-                                           eng.a(c, "anticipation"), closeness, speed,
-                                           info.lofted))
+                    rules = eng.defs.passing
+                    goes = c == eng.shapes[int(eng.team_of[c])].presser
+                    p = float(_take_chance(
+                        eng, eng.a(c, "interceptions"), eng.a(c, "anticipation"), closeness,
+                        speed, info.lofted, rules.goes_for_it if goes else rules.intercept_scale))
                     floor *= eng.defs.passing.intercept_scale  # the scale covers it too
             else:
                 same = False
@@ -1011,9 +1085,27 @@ def resolve_loose_or_pass(eng: "MatchEngine") -> None:
         eng.pass_info = None
 
 
+def slips(eng: "MatchEngine", first_touch: Any) -> Any:
+    """How often a player with this first touch miscontrols a ball with nobody near him."""
+    return eng.defs.passing.control.slips * ((120.0 - first_touch) / 50.0) ** 2
+
+
+def _blocked(eng: "MatchEngine", c: int) -> None:
+    """A pass struck straight at opponent ``c`` comes off him, back or to one side."""
+    back = math.atan2(-float(eng.ball_v[1]), -float(eng.ball_v[0]))
+    angle = back + float(eng.rng.normal(0, 1.0))
+    eng.ball_v = np.array([math.cos(angle), math.sin(angle)]) * float(
+        eng.rng.uniform(*eng.defs.passing.blocked.comes_off))
+    eng.ball_vz = 0.0
+    eng.last_touch = c
+    eng.state = "loose"
+    eng.pass_info = None
+    eng.emit("pass_block", int(eng.team_of[c]), c)
+
+
 def _touch_pressure(eng: "MatchEngine", c: int) -> float:
-    """0-1: how close the nearest opponent is to a player taking the ball, scaled so an
-    opponent on top of him costs the full control penalty."""
+    """How much the nearest opponent puts a player taking the ball off: the full control penalty
+    for one right on him."""
     control = eng.defs.passing.control
     # Outfield opponents: a keeper near the ball in his own box comes for it himself, with his
     # handling (resolve_loose_or_pass), rather than putting the receiver off.
@@ -1255,7 +1347,15 @@ def _clear(eng: "MatchEngine", k: int, headed: bool = False, with_head: bool = F
     """``k`` clears it. ``headed`` balls don't go as far; ``with_head`` only says so in the log,
     for a cross headed away at a kick's pace."""
     team = int(eng.team_of[k])
-    if eng.rng.random() < eng.defs.passing.clearance_wide_share:  # put it out wide
+    rules = eng.defs.defending.clearances
+    x, y = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
+    behind = x < rules.behind_within and eng.rng.random() < rules.behind
+    if behind:  # nothing else on: behind for a corner, wide of his own goal
+        side = 1.0 if y >= MID_Y else -1.0
+        out = np.array(eng.to_pitch(team, -1.0, MID_Y + side * float(
+            eng.rng.uniform(GOAL_HALF + 3.0, 22.0)))) - eng.ball
+        angle = math.atan2(float(out[1]), float(out[0]) * eng.attack_dir[team])
+    elif eng.rng.random() < eng.defs.passing.clearance_wide_share:  # put it out wide
         angle = float(eng.rng.uniform(0.7, 1.2)) * (1.0 if eng.rng.random() < 0.5 else -1.0)
     else:
         angle = float(eng.rng.normal(0, 0.5))
@@ -1460,14 +1560,19 @@ def _save_window(eng: "MatchEngine", team: int, keeper: int | None, bx: float,
     if keeper is None:
         return None
     kx, ky = eng.to_att(team, float(eng.pos[keeper, 0]), float(eng.pos[keeper, 1]))
-    depth = kx - bx
-    if depth < 0.5:  # he's level with the shooter, or behind him
+    if kx < bx + 0.5:  # he's level with the shooter, or behind him
         return None
-    scale = (LENGTH + 0.5 - bx) / depth  # his depth to the goal line, along lines from the ball
-    centre = by + (ky - by) * scale
-    low = max(MID_Y - GOAL_HALF + 0.3, centre - KEEPER_DIVE * scale)
-    high = min(MID_Y + GOAL_HALF - 0.3, centre + KEEPER_DIVE * scale)
-    return (low, high) if low <= high else None
+    # As bearings from the ball: the shots that pass within his dive of where he is, and those
+    # between the posts. (Measured across the pitch instead, a keeper on his near post for a
+    # shot from the byline counted as beaten, with the ball coming past his chest.)
+    ahead = LENGTH + 0.5 - bx
+    him = math.atan2(ky - by, kx - bx)
+    either_side = math.asin(min(1.0, KEEPER_DIVE / math.hypot(kx - bx, ky - by)))
+    low = max(math.atan2(MID_Y - GOAL_HALF + 0.3 - by, ahead), him - either_side)
+    high = min(math.atan2(MID_Y + GOAL_HALF - 0.3 - by, ahead), him + either_side)
+    if low > high:
+        return None
+    return by + math.tan(low) * ahead, by + math.tan(high) * ahead
 
 
 def _defenders_in_cone(bx: float, by: float, pts: np.ndarray) -> int:

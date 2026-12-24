@@ -33,15 +33,6 @@ reference:
 finishing: {base: 0.7, slope: 0.35}
 keeping: {base: 1.3, slope: 0.6}
 
-# When a player goes for goal (actions.decide). A shot is an option from the xG real players
-# shoot from: .015 is the 5th percentile of the fitted xG of the Premier League's open-play shots
-# (the median is .06), with no room needed (real long shots are struck with a defender about
-# 2.7 m away). Whether he takes it is his choice among his options, where a shot is worth its
-# xG times ``value`` against keeping the ball: shots also win corners and rebounds, and end
-# moves that aren't going anywhere. Calibrated on where shots come from (16 matches a value,
-# equal sides of quality 78, 6 Oct): at 0.95 14% of open-play shots were from 16.5 m or
-# more, at 2.0 53% (real .51, every distance band within a few points) with xG per shot
-# .105 (real .094), at 3.0 74%.
-min_xg: 0.015
-value: 2.0
+# When a player with the ball goes for goal is choosing.yaml's shots. A header is decided as it's
+# met:
 header_xg: 0.04       # a header this good goes for goal; otherwise it's knocked down

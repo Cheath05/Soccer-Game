@@ -1,0 +1,25 @@
+# What having the ball is worth from place to place, in goals, and what losing it costs. The man
+# on the ball weighs every pass, run and shot up in these (match/engine/pitch.py threat and
+# loss_cost, actions.decide).
+#
+# Before the match overhaul the worth was guessed. Now it's what real sides go on to get: for
+# 153,000 spells a player had on the ball in open play (StatsBomb open data, 160 Premier League
+# matches of 2015/16), the expected goals his side made in the next 20 things done with the ball,
+# less the other side's. 60 matches from 2020 to 2024 gave the same map to within a tenth. The
+# net worth is nothing by our own goal, .011 at halfway, .025 30 m out in front of theirs (.018
+# out wide), .05 at 20 m, .10 at 12 m and .20 in front of it. Losing the ball costs what the
+# other side then has: the same map, from their end.
+ball:
+  base: 0.0035             # by our own goal...
+  forward: 0.031           # ...plus this much more by theirs, in proportion on the way...
+  near_goal: 0.62          # ...and this right in front of it,
+  falls: 6.2               # falling by 1/e for every this many metres away...
+  across: 1.35             # ...where a metre out to the side counts as this many
+reply: 0.0075              # less this, wherever it is: what the other side makes in the same time
+opened:                    # getting it past some of them: it's worth more with fewer of their
+  each: 0.09               # outfield players between it and their goal than there usually are, by
+                           # about this much (x) for each one fewer (measured: .05 to .10)...
+  most: 7.8                # ...usually this many, and near their goal...
+  by_goal: 1.2             # ...this many plus...
+  per_metre: 0.20          # ...this for every metre from it
+after_shot: 0.019          # a shot that doesn't go in: corners and rebounds, less what they make of it

@@ -18,7 +18,7 @@ index (-1: nobody) and the place in pitch metres. Kinds and what else they carry
   shot      header, penalty, free_kick, outcome (goal|saved|off|blocked), aim ([y, z] where it
             crosses the goal line's plane), xg
   save      how (catch|tip|parry), z
-  block     how (cleared|corner|loose)
+  block     how: a shot or a cross (cleared|corner|throw|loose), or a pass (pass)
   goal      team, own_goal, penalty, assist (engine index or None)
   offside
   restart   kind, variant, team: play has stopped, and this is how it will start again
@@ -79,8 +79,10 @@ def _action(event: EngineEvent) -> tuple[str, int | None, Action] | None:
                                                    "aim", "xg")}
         case "save":
             return "save", who, {"how": d["how"], "z": d["z"]}
-        case "block":
+        case "block" | "cross_block":
             return "block", who, {"how": d["how"]}
+        case "pass_block":
+            return "block", who, {"how": "pass"}
         case "goal":
             return "goal", who, {"team": event.team, "own_goal": d["own_goal"],
                                  "penalty": d["penalty"], "assist": d["assist"]}

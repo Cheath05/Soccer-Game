@@ -148,6 +148,9 @@ def tick(eng: "MatchEngine") -> None:
              box_attackers=box_count(eng, restart.team, restart.team, taker) if corner else None,
              box_defenders=box_count(eng, 1 - restart.team, restart.team, None)
              if corner else None)
+    if corner or restart.variant == "dangerous_free_kick":
+        eng.box_team = restart.team
+        eng.box_until = eng.t + eng.defs.restarts.second_phase
     take(eng, restart, taker)
 
 

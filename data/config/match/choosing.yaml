@@ -1,0 +1,61 @@
+# What the man on the ball does with it, and how soon (match/engine/actions.py decide).
+#
+# Each thing he could do has a pull, and he does each with odds e^pull. The pulls are how real
+# players choose. For 25,000 open-play passes with everyone's position (StatsBomb open data: the
+# 60 matches in shape.yaml), each pass was weighed against every other one that was on: by what
+# it's worth (worth.yaml), by how likely it is to come off, and by how far it has to go. Players
+# mostly pick a safe ball to somebody near. What it would lead to counts for less than they'd
+# tell you, and that's where a better decision-maker does better. The passes this picks go as
+# far, as far forward, as wide and to men as free as the real ones, on average. Until the match
+# overhaul everyone went for the ball that was worth most, so nearly every pass was a hard one
+# through the middle.
+worth: [0.047, 0.017]    # goals of worth that add 1 to a pull, decisions 0 to 100 (.025 fits those
+                         # players): the smaller, the more often he finds the better ball...
+tired: 0.010             # ...and this much more with nothing left in his legs
+passes:
+  safe: 3.65             # added for a ball that's sure to come off, over one that's sure not to
+  near: 1.42             # taken off for every 10 m it has to go...
+  far: 26.0              # ...up to this many...
+  restarts: {goal_kick: 0.35, free_kick: 0.7, throw: 1.0, kickoff: 1.0}  # ...x this from a restart
+  high: 1.4              # added for a long one in the air. One open-play pass in eleven goes over
+                         # 30 m (from a side's own box, one in four)
+shots:                   # against the passes that were on, in the same matches. At 8 to 12 m 69% of
+                         # the balls played are shots, at 12 to 16.5 m 44%, to 20 m 32%, to 25 m
+                         # 17%, to 30 m 5%
+  tenth: 5.4             # pull of a chance of scoring of one in ten, straight in front...
+  per_log: [1.4, 2.2]    # ...and this much more for each time that chance goes up 2.7 times,
+                         # decisions 0 to 100: a poor judge shoots from anywhere...
+  wide: 0.19             # ...less this for every metre to the side of the goal's middle
+  least: 0.012           # no chance smaller than this is worth a shot
+crosses:                 # from 70 m up and 12 m out (passing.yaml cross), all of them together
+  base: 0.55             # with the ball 90 m up...
+  per_10m: 1.2           # ...more for each 10 m further...
+  per_man: 0.37          # ...and for each team-mate there to aim for
+carries:
+  runs: -2.5             # going on a run with it (each way there is to go)
+  at_a_man: 0.5          # more for going at a man to beat him
+  waits: -3.5            # standing over it with nothing on
+  clears: 1.0            # getting it away, under pressure near our own goal
+leanings:                # what instructions and roles add
+  forward: 0.15          # for each 10 m a ball goes forward, x the side's directness...
+  longer: 0.25           # ...which takes this share off the cost of its length (or adds it)
+  risk: 0.15             # share of the worth a ball gains or gives up, x the role's pass_risk
+  dribble: 0.5           # for running with it, x the role's dribble_bias
+  shoots: 0.8            # for shooting, x the role's shoot_bias and the side's mentality...
+  long_shots: 0.02       # ...and from 18 m, for each point of long_shots above 65
+
+# How soon. Real players have the ball for 1.2 s (the median of 57,000 spells on it: a quarter of
+# them for less than .5 s and a quarter for more than 2.2), and the free ones longer: 1.5 s with
+# nobody within 7 m, .5 s with somebody 2 to 4 m away. The rest of it is the side's tempo
+# (tactics.yaml): how long he takes over a ball he controls, and how often he plays it first time.
+first_time:
+  most: 0.62             # share of balls he plays first time with an opponent on him...
+  per_metre: 0.075       # ...less this for every metre away the nearest is...
+  least: 0.06            # ...and at least this
+  touch: 2.0             # pull of taking a touch after all, if there's nothing on
+spread: 0.6              # how much the time he takes varies (e^this either way: about 2 in 3)
+presses: 4.5             # m: an opponent this close starts to press him, all of it on top of him
+strolls:                 # while he looks up he takes it into the room there is
+  effort: 0.36           # share of his top speed
+  furthest: 6.0          # m
+  room: 4.0              # m from the nearest opponent there has to be

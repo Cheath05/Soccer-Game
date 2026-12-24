@@ -11,6 +11,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from footsim.defs.match import WorthDef
+
 LENGTH = 105.0
 WIDTH = 68.0
 MID_X = LENGTH / 2
@@ -32,17 +34,47 @@ def goal_angle(x: float, y: float) -> float:
     return abs(math.atan2(MID_Y + GOAL_HALF - y, dx) - math.atan2(MID_Y - GOAL_HALF - y, dx))
 
 
-def threat(x: Array | float, y: Array | float) -> Array:
-    """Value of having the ball at (x, y): mostly driven by closeness to the opponent goal."""
-    distance = np.hypot(LENGTH - np.asarray(x), MID_Y - np.asarray(y))
-    progress = np.asarray(x) / LENGTH
-    result: Array = 0.004 + 0.30 * np.exp(-distance / 12.0) + 0.03 * progress**2
+def threat(worth: WorthDef, x: Array | float, y: Array | float,
+           theirs: Array | None = None) -> Array:
+    """The goals a side can expect to make from having the ball at (x, y): how close to their
+    goal it is and, given the x of their outfield players (``theirs``), how few of them are still
+    between it and the goal. What the other side makes in the same time (``worth.reply``) isn't
+    taken off."""
+    ball, opened = worth.ball, worth.opened
+    x = np.asarray(x, dtype=float)
+    away = np.hypot(LENGTH - x, ball.across * (MID_Y - np.asarray(y)))
+    result: Array = (ball.base + ball.forward / LENGTH * x
+                     + ball.near_goal * np.exp(-away / ball.falls))
+    if theirs is not None:
+        between = np.count_nonzero(theirs > x[..., None] + 0.5, axis=-1)
+        usual = np.minimum(opened.by_goal + opened.per_metre * (LENGTH - x), opened.most)
+        result = result * np.exp(opened.each * (usual - between))
     return result
 
 
-def loss_cost(x: Array | float, y: Array | float) -> Array:
-    """How costly losing the ball at (x, y) is: large near our own goal."""
-    result: Array = 0.02 + 0.32 * np.exp(-np.hypot(np.asarray(x), np.asarray(y) - MID_Y) / 16.0)
+def loss_cost(worth: WorthDef, x: Array | float, y: Array | float) -> Array:
+    """What losing the ball at (x, y) costs: what having it there is worth to them."""
+    result: Array = threat(worth, LENGTH - np.asarray(x), WIDTH - np.asarray(y)) - worth.reply
+    return result
+
+
+def offside_line(opp_pts: Array, ball_x: float) -> float:
+    """x of the second-last opponent in the attacking frame (never inside our own half)."""
+    if len(opp_pts) < 2:
+        return LENGTH
+    second_last = float(np.partition(opp_pts[:, 0], -2)[-2])
+    return max(second_last, ball_x, MID_X)
+
+
+def lane_clearance(ball: Array, points: Array, opp_pts: Array) -> Array:
+    """Distance of the nearest opponent to each passing lane from the ball."""
+    d = points - ball
+    length = np.maximum(np.sqrt(d[:, 0] ** 2 + d[:, 1] ** 2), 1e-6)
+    ux, uy = (d[:, 0] / length)[:, None], (d[:, 1] / length)[:, None]
+    rx, ry = (opp_pts[:, 0] - ball[0])[None, :], (opp_pts[:, 1] - ball[1])[None, :]
+    s = clip(rx * ux + ry * uy, 0.0, length[:, None])
+    dx, dy = rx - s * ux, ry - s * uy
+    result: Array = np.sqrt((dx * dx + dy * dy).min(axis=1))
     return result
 
 

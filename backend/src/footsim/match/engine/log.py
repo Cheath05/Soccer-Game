@@ -9,6 +9,8 @@ Event kinds and their data:
   restart_taken  kind, wait, teleported, box_attackers, box_defenders (corners)
   pass           kind, lofted, estimate, length, xa  (xa: passer's x in his attacking frame)
   pass_result    result (complete|intercepted|recovered), kind, xa
+  pass_block     a pass struck straight at an opponent comes off him
+  cross_block    how (corner|throw|loose)
   aerial         won (attack|defence|keeper), rival (the man beaten to it, or None)
   clearance      headed
   duel           outcome (won|beaten|foul), carrier, xa (tackler's attacking frame)

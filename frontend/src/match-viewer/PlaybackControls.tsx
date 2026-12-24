@@ -1,4 +1,5 @@
 import { Box, Button, SegmentedControl, Tooltip } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import type { ReactNode } from 'react'
 
 import { useDevice } from '../lib/device'
@@ -21,6 +22,8 @@ interface Props {
 export default function PlaybackControls({ match, view, layout, replay, onPanel }: Props) {
   const { live, ended, send } = match
   const { touch } = useDevice()
+  // the smallest phones on their side: which view it is goes in with the other choices
+  const tight = !!useMediaQuery('(max-width: 739px)', false, { getInitialValueInEffect: false }) && layout === 'side'
   const big = touch || layout !== 'desk' // tap targets of at least 44px
   const h = big ? 44 : 34
   const over = !live || !!ended || live.finished
@@ -76,8 +79,19 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
       ]}
     />
   )
-  const finish = (
-    <Button key="finish" variant="default" radius="xl" h={h} px={big ? 'md' : 'sm'} disabled={over} onClick={() => send({ type: 'finish' })}>
+  const finish = (close?: () => void) => (
+    <Button
+      key="finish"
+      variant="default"
+      radius="xl"
+      h={h}
+      px={big ? 'md' : 'sm'}
+      disabled={over}
+      onClick={() => {
+        send({ type: 'finish' })
+        close?.()
+      }}
+    >
       Instant result
     </Button>
   )
@@ -85,9 +99,7 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
     <Box key="icons" style={{ display: 'flex', gap: 8, marginLeft: layout === 'phone' ? undefined : 'auto' }}>
       {replay}
       <SoundButton size={h} />
-      <WatchOptions view={view} size={h}>
-        {layout === 'side' && [mode, finish]}
-      </WatchOptions>
+      <WatchOptions view={view} size={h} more={layout === 'side' ? (close) => [tight && camera, mode, finish(close)] : undefined} />
     </Box>
   )
   if (layout === 'side') {
@@ -95,7 +107,7 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
       <div className="fs-live-controls">
         {play}
         {speed}
-        {camera}
+        {!tight && camera}
         {icons}
         <Button variant="default" radius="xl" h={h} px="sm" onClick={onPanel}>
           Match
@@ -103,5 +115,5 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
       </div>
     )
   }
-  return <div className="fs-live-controls">{layout === 'phone' ? [play, speed, camera, icons, mode, finish] : [play, speed, camera, mode, icons, finish]}</div>
+  return <div className="fs-live-controls">{layout === 'phone' ? [play, speed, camera, icons, mode, finish()] : [play, speed, camera, mode, icons, finish()]}</div>
 }

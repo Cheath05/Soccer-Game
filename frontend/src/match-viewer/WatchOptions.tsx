@@ -22,18 +22,19 @@ export function SoundButton({ size }: { size: number }) {
 }
 
 /** How the match is shown and heard on this device: names, the radar, the volume, vibration.
- * ``children``: controls the bar has no room for. */
-export default function WatchOptions({ view, size, children }: { view: ViewChoice; size: number; children?: ReactNode }) {
+ * ``more``: controls the bar has no room for, given a way to put this away. */
+export default function WatchOptions({ view, size, more }: { view: ViewChoice; size: number; more?: (close: () => void) => ReactNode }) {
   const settings = useSettings()
   const { touch } = useDevice()
+  const [opened, setOpened] = useState(false)
   const [volume, setVolume] = useState<number | null>(null) // while the thumb is held
   const { names } = settings
   const row = { body: { justifyContent: 'space-between', width: '100%' }, labelWrapper: { flex: 1 } } as const
   const toggle = { size: touch ? 'md' : 'sm', labelPosition: 'left', styles: row } as const
   return (
-    <Popover position="top-end" width={270} shadow="md" radius="lg" trapFocus zIndex={320}>
+    <Popover opened={opened} onChange={setOpened} position="top-end" width={270} shadow="md" radius="lg" trapFocus zIndex={320}>
       <Popover.Target>
-        <ActionIcon variant="default" radius="xl" size={size} aria-label="Picture and sound">
+        <ActionIcon variant="default" radius="xl" size={size} aria-label="Picture and sound" onClick={() => setOpened((o) => !o)}>
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" {...line}>
             <path d="M4 7h9M18 7h2M4 17h2M11 17h9" />
             <circle cx="15.500" cy="7" r="2.500" />
@@ -43,7 +44,7 @@ export default function WatchOptions({ view, size, children }: { view: ViewChoic
       </Popover.Target>
       <Popover.Dropdown>
         <Stack gap={touch ? 'md' : 'sm'} mah="min(70vh, 420px)" style={{ overflowY: 'auto' }}>
-          {children}
+          {more?.(() => setOpened(false))}
           <Switch {...toggle} label="Everyone's name" checked={names[view]} onChange={(e) => setSettings({ names: { ...names, [view]: e.currentTarget.checked } })} />
           {view === 'broadcast' && <Switch {...toggle} label="Radar" checked={settings.radar} onChange={(e) => setSettings({ radar: e.currentTarget.checked })} />}
           <Switch {...toggle} label="Sound" checked={settings.sound} onChange={(e) => setSettings({ sound: e.currentTarget.checked })} />

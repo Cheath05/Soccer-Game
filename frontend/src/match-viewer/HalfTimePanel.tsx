@@ -5,8 +5,9 @@ import StatsPanel from './StatsPanel'
 import type { LiveMatch } from './useLiveMatch'
 
 // Shown over the pitch at half-time (and the breaks around extra time). Changes made in the
-// Tactics and Subs tabs now take effect when the next period starts.
-export default function HalfTimePanel({ match, sheet = false }: { match: LiveMatch; sheet?: boolean }) {
+// Tactics and Subs tabs now take effect when the next period starts. ``sheet``: a phone held upright.
+// ``low``: a phone on its side, under a bar that already has the score, with the tabs a button away.
+export default function HalfTimePanel({ match, sheet = false, low = false }: { match: LiveMatch; sheet?: boolean; low?: boolean }) {
   const { live, send } = match
   const [away, setAway] = useState(false) // phone: the sheet is put aside to use the tabs
   if (!live) return null
@@ -16,12 +17,14 @@ export default function HalfTimePanel({ match, sheet = false }: { match: LiveMat
   const best = [...mine].sort((a, b) => b.rating - a.rating).slice(0, 3)
   const body = (
     <Stack gap="sm">
-      <Group justify="space-between">
-        <Title order={3}>{live.clock.period === 1 ? 'Half-time' : 'Break'}</Title>
-        <Title order={3}>
-          {live.score[0]} – {live.score[1]}
-        </Title>
-      </Group>
+      {!low && (
+        <Group justify="space-between">
+          <Title order={3}>{live.clock.period === 1 ? 'Half-time' : 'Break'}</Title>
+          <Title order={3}>
+            {live.score[0]} – {live.score[1]}
+          </Title>
+        </Group>
+      )}
       <StatsPanel stats={live.stats} kits={live.kits} />
       <SimpleGrid cols={2}>
         <Stack gap={2}>
@@ -46,7 +49,7 @@ export default function HalfTimePanel({ match, sheet = false }: { match: LiveMat
         </Stack>
       </SimpleGrid>
       <Text size="xs" c="dimmed">
-        Make any changes in the Tactics and Subs tabs before the restart.
+        {low ? 'Match opens the Tactics and Subs tabs. Make any changes there before the restart.' : 'Make any changes in the Tactics and Subs tabs before the restart.'}
       </Text>
     </Stack>
   )

@@ -33,7 +33,7 @@ interface Props {
 function Team({ name, color, side, layout }: { name: string; color: string; side: 'home' | 'away'; layout: LiveLayout }) {
   const bar = <Box w={layout === 'side' ? 8 : 12} h={layout === 'side' ? 20 : 28} style={{ background: color, borderRadius: 3, flex: 'none', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.28)' }} />
   return (
-    <Box style={{ display: 'flex', alignItems: 'center', gap: layout === 'desk' ? 10 : 8, minWidth: 0, maxWidth: layout === 'side' ? 128 : undefined, justifyContent: side === 'home' ? 'flex-end' : 'flex-start' }}>
+    <Box style={{ display: 'flex', alignItems: 'center', gap: layout === 'desk' ? 10 : 8, minWidth: 0, maxWidth: layout === 'side' ? 'min(200px, 20vw)' : undefined, justifyContent: side === 'home' ? 'flex-end' : 'flex-start' }}>
       {side === 'away' && bar}
       {/* a phone has room for "Mansfield Town" on two lines, not on one */}
       <Text fw={700} c="white" lineClamp={layout === 'phone' ? 2 : 1} ta={side === 'home' ? 'right' : 'left'} style={{ fontSize: layout === 'desk' ? 'clamp(0.95rem, 2vw, 1.3rem)' : layout === 'phone' ? 14.5 : 13.5, lineHeight: 1.15, letterSpacing: 0.2 }}>

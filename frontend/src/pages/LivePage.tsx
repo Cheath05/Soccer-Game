@@ -165,8 +165,8 @@ export default function LivePage() {
           )}
           {live?.atBreak && !live.finished && !replay && layout === 'phone' && <HalfTimePanel match={match} sheet />}
           {live?.atBreak && !live.finished && !replay && layout !== 'phone' && (
-            <Box pos="absolute" top={0} left={0} right={0} bottom={0} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <HalfTimePanel match={match} />
+            <Box pos="absolute" top={layout === 'side' ? 46 : 0} left={0} right={0} bottom={0} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <HalfTimePanel match={match} low={layout === 'side'} />
             </Box>
           )}
         </div>

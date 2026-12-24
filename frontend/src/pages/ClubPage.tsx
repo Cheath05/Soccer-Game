@@ -1,8 +1,7 @@
-import { Badge, Button, Card, Grid, Group, Loader, SegmentedControl, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
+import { Badge, Card, Grid, Group, Loader, SegmentedControl, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
-import { MLS_LEAGUE } from '../api/americas'
 import { useClub, useClubPlayers } from '../api/hooks'
 import BackButton from '../components/BackButton'
 import type { ClubOverview, ClubPlayer, CollegeSeasonRecord, Fixture } from '../api/types'
@@ -46,31 +45,20 @@ const STATUS: Record<ClubPlayer['status'], { label: string; color: string } | nu
 const PHONE_HIDDEN: SortKey[] = ['age', 'form', 'appearances', 'goals', 'contract_end']
 
 export default function ClubPage() {
-  const { phone } = useDevice()
   const { clubId } = useParams({ from: '/clubs/$clubId' })
   const id = Number(clubId)
   const club = useClub(id)
-  const players = useClubPlayers(id)
-  const navigate = useNavigate()
-  const [group, setGroup] = useUrlState('group', 'All')
-  const [sort, setSort] = useUrlState<{ key: SortKey; desc: boolean }>('sort', { key: 'position', desc: false })
-
-  const rows = useMemo(() => {
-    const list = (players.data ?? []).filter((p) => group === 'All' || GROUPS[group].includes(p.position))
-    if (sort.key === 'position') return sort.desc ? [...list].reverse() : list
-    const sorted = [...list].sort((a, b) => compare(a, b, sort.key))
-    return sort.desc ? sorted.reverse() : sorted
-  }, [players.data, group, sort])
-
   if (club.isPending) return <Loader />
   if (!club.data) return <Text c="red">{club.error?.message}</Text>
   const c = club.data
 
   return (
     <Stack>
-      <Group>
-        <BackButton fallback="/league" />
-      </Group>
+      {!c.own_club && (
+        <Group>
+          <BackButton fallback="/league" />
+        </Group>
+      )}
       <Group justify="space-between" align="start">
         <div>
           <Group gap="xs">
@@ -83,18 +71,6 @@ export default function ClubPage() {
               .join(' · ')}
           </Text>
         </div>
-        {c.own_club && (
-          <Group gap="xs">
-            {c.competition?.key === MLS_LEAGUE && (
-              <Button variant="light" onClick={() => void navigate({ to: '/mls-roster' })}>
-                MLS roster
-              </Button>
-            )}
-            <Button variant="light" onClick={() => void navigate({ to: '/squad' })}>
-              Manage your squad
-            </Button>
-          </Group>
-        )}
       </Group>
 
       {c.national ? (
@@ -135,6 +111,29 @@ export default function ClubPage() {
 
       <ClubHistoryCard clubId={id} />
 
+      {/* Your own squad has a page of its own, with more in it. */}
+      {(!c.own_club || !!c.national) && <Squad clubId={id} />}
+    </Stack>
+  )
+}
+
+/** The club's players, seen from outside. */
+function Squad({ clubId }: { clubId: number }) {
+  const { phone } = useDevice()
+  const players = useClubPlayers(clubId)
+  const navigate = useNavigate()
+  const [group, setGroup] = useUrlState('group', 'All')
+  const [sort, setSort] = useUrlState<{ key: SortKey; desc: boolean }>('sort', { key: 'position', desc: false })
+
+  const rows = useMemo(() => {
+    const list = (players.data ?? []).filter((p) => group === 'All' || GROUPS[group].includes(p.position))
+    if (sort.key === 'position') return sort.desc ? [...list].reverse() : list
+    const sorted = [...list].sort((a, b) => compare(a, b, sort.key))
+    return sort.desc ? sorted.reverse() : sorted
+  }, [players.data, group, sort])
+
+  return (
+    <>
       <Group justify="space-between">
         <Title order={3}>Squad</Title>
         <SegmentedControl value={group} onChange={setGroup} data={Object.keys(GROUPS)} />
@@ -195,7 +194,7 @@ export default function ClubPage() {
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
-    </Stack>
+    </>
   )
 }
 

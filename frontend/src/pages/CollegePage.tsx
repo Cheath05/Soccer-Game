@@ -18,10 +18,10 @@ import { useUrlState } from '../lib/urlState'
 // MLS's SuperDraft.
 
 const TABS = [
-  { value: 'tables', label: 'Conferences' },
-  { value: 'rpi', label: 'RPI' },
-  { value: 'ncaa', label: 'NCAA' },
-  { value: 'draft', label: 'Draft pool' },
+  { value: 'tables', label: 'Conferences', title: 'Conferences' },
+  { value: 'rpi', label: 'RPI', title: 'National rankings' },
+  { value: 'ncaa', label: 'NCAA', title: 'NCAA tournament' },
+  { value: 'draft', label: 'Draft pool', title: 'MLS draft pool' },
 ]
 
 const GROUPS: Record<string, string[]> = {
@@ -39,9 +39,9 @@ const DIVISIONS = [
 ]
 
 const LOWER_TABS = [
-  { value: 'tables', label: 'Conferences' },
-  { value: 'rpi', label: 'RPI' },
-  { value: 'ncaa', label: 'National tournament' },
+  { value: 'tables', label: 'Conferences', title: 'Conferences' },
+  { value: 'rpi', label: 'RPI', title: 'National rankings' },
+  { value: 'ncaa', label: 'National tournament', title: 'National tournament' },
 ]
 
 const PHONE_LABELS: Record<string, string> = { tables: 'Tables', draft: 'Draft', ncaa: 'NCAA', adt: 'All-Div' }
@@ -57,22 +57,27 @@ export default function CollegePage() {
   const adt = useAllDivision(true)
   const { phone } = useDevice()
   // On a phone the labels are shortened so every tab fits.
-  const tabs = [...(lower ? LOWER_TABS : TABS), ...(adt.data ? [{ value: 'adt', label: 'All-Division' }] : [])].map((t) =>
+  const tabs = [...(lower ? LOWER_TABS : TABS), ...(adt.data ? [{ value: 'adt', label: 'All-Division', title: 'All-Division Tournament' }] : [])].map((t) =>
     phone ? { ...t, label: PHONE_LABELS[t.value] ?? t.label } : t,
   )
   const shown = tabs.some((t) => t.value === tab) ? tab : 'tables'
 
+  // A college coach's menu has these views as entries of their own (lib/nav.ts); for anyone else
+  // they're this page's tabs.
+  const coach = !!useCareer().data?.college
+  const title = !coach ? 'College soccer' : shown === 'tables' ? 'Conference' : (tabs.find((t) => t.value === shown)?.title ?? 'College soccer')
+
   return (
     <Stack gap="sm">
-      <div>
-        <Title order={2}>College soccer</Title>
+      <Group justify="space-between" gap="xs">
+        <Title order={2}>{title}</Title>
+        <SegmentedControl size={phone ? 'sm' : 'xs'} value={div} onChange={setDiv} data={DIVISIONS} aria-label="Division" />
+      </Group>
+      {lower && (
         <Text size="sm" c="dimmed">
-          {lower
-            ? `NCAA Division ${division === 2 ? 'II' : 'III'} men’s soccer: where the players D-I didn’t sign go on developing. Their best enter the transfer portal in December.`
-            : 'NCAA Division I men’s soccer: where MLS’s SuperDraft finds its players'}
+          Where the players D-I didn’t sign go on developing. Their best enter the transfer portal in December.
         </Text>
-      </div>
-      <SegmentedControl value={div} onChange={setDiv} data={DIVISIONS} aria-label="Division" />
+      )}
       {conferences.isPending ? (
         <Loader />
       ) : missing ? (
@@ -84,10 +89,10 @@ export default function CollegePage() {
         <Text c="red">{conferences.error?.message}</Text>
       ) : (
         <>
-          <SegmentedControl fullWidth value={shown} onChange={setTab} data={tabs} aria-label="College view" />
+          {!coach && <SegmentedControl fullWidth value={shown} onChange={setTab} data={tabs.map(({ value, label }) => ({ value, label }))} aria-label="College view" />}
           {shown === 'tables' && <Conferences key={div} list={conferences.data} />}
           {shown === 'rpi' && <Rankings division={division} />}
-          {shown === 'ncaa' && (lower ? <LowerBracket division={division} /> : <NcaaBracket />)}
+          {shown === 'ncaa' && (lower ? <LowerBracket division={division} /> : <NcaaBracket named={!coach} />)}
           {shown === 'draft' && <DraftPool />}
           {shown === 'adt' && adt.data && <AllDivisionPanel />}
         </>
@@ -137,17 +142,12 @@ function Conferences({ list }: { list: Conference[] }) {
           />
         )}
       </Group>
-      <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
-        <Fact label="Regular season" value={conf.regular_season_champion} />
-        {hasTournament && <Fact label="Tournament" value={conf.tournament_champion} />}
-        <Card withBorder padding="sm" visibleFrom="sm">
-          <span className="fs-label">Format</span>
-          <Text fw={600}>{conf.rows.length} teams</Text>
-          <Text size="xs" c="dimmed">
-            {hasTournament ? `Top ${conf.tournament} go to the ${conf.short_name} Tournament` : 'The table’s winner takes the automatic bid'}
-          </Text>
-        </Card>
-      </SimpleGrid>
+      {(conf.regular_season_champion || conf.tournament_champion) && (
+        <SimpleGrid cols={{ base: 2 }} spacing="sm">
+          <Fact label="Regular season" value={conf.regular_season_champion} />
+          {hasTournament && <Fact label="Tournament" value={conf.tournament_champion} />}
+        </SimpleGrid>
+      )}
       {showBracket ? (
         bracket.data ? (
           <CollegeBracket bracket={bracket.data} empty={`The ${conf.short_name} Tournament starts in November, with the table’s top ${conf.tournament}.`} />
@@ -158,12 +158,10 @@ function Conferences({ list }: { list: Conference[] }) {
         )
       ) : (
         <Card withBorder padding={phone ? 'xs' : 'sm'}>
-          <Text fw={600} mb={4} px={4}>
-            {conf.name}
-          </Text>
+          <Group justify="space-between" mb={6} px={4} gap="xs">
+          <Text fw={600}>{conf.name}</Text>
           <SegmentedControl
             size="xs"
-            mb={6}
             value={record}
             onChange={setRecord}
             data={[
@@ -172,6 +170,7 @@ function Conferences({ list }: { list: Conference[] }) {
             ]}
             aria-label="Record"
           />
+          </Group>
           <Table highlightOnHover verticalSpacing={5}>
             <Table.Thead>
               <Table.Tr>
@@ -219,7 +218,7 @@ function Conferences({ list }: { list: Conference[] }) {
             </Table.Tbody>
           </Table>
           <Text size="xs" c="dimmed" mt={6} px={4}>
-            Conference games only. {hasTournament ? `The marked places go to the ${conf.short_name} Tournament; its winner gets the NCAA’s automatic bid.` : 'The top place takes the NCAA’s automatic bid.'}
+            {overall ? 'Ordered by conference games.' : 'Conference games only.'} {hasTournament ? `The top ${conf.tournament} go to the ${conf.short_name} Tournament; its winner gets the NCAA’s automatic bid.` : 'The top place takes the NCAA’s automatic bid.'}
           </Text>
         </Card>
       )}
@@ -285,7 +284,7 @@ function Rankings({ division }: { division: number }) {
   )
 }
 
-function NcaaBracket() {
+function NcaaBracket({ named }: { named: boolean }) {
   const bracket = useBracket('NCAA', true)
   if (bracket.isPending) return <Loader />
   if (!bracket.data) return <Text c="red">{bracket.error?.message}</Text>
@@ -296,7 +295,7 @@ function NcaaBracket() {
     <Stack gap="sm">
       <Group justify="space-between" align="baseline">
         <Title order={3}>
-          {b.name}{' '}
+          {named && `${b.name} `}
           <Text span c="dimmed" fz="md">
             {b.season}
           </Text>

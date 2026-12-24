@@ -27,7 +27,7 @@ export default function RoundCard({ round, userId, series }: { round: CupRound; 
           {series ? ` · best of ${series}` : ''}
         </Text>
       </Group>
-      <Table.ScrollContainer minWidth={520}>
+      <Table.ScrollContainer minWidth={0}>
         <Table highlightOnHover>
           <Table.Tbody>
             {ties.map((t) => {
@@ -73,7 +73,7 @@ function Side({ tie, side }: { tie: CupTie; side: 'home' | 'away' }) {
   return (
     <Group gap={6} wrap="nowrap" justify={side === 'home' ? 'flex-end' : 'flex-start'}>
       {side === 'away' && won && (
-        <Badge size="xs" color="teal" variant="light">
+        <Badge size="xs" color="teal" variant="light" visibleFrom="sm">
           Through
         </Badge>
       )}
@@ -81,7 +81,7 @@ function Side({ tie, side }: { tie: CupTie; side: 'home' | 'away' }) {
         <ClubLink club={club} />
       </Text>
       {side === 'home' && won && (
-        <Badge size="xs" color="teal" variant="light">
+        <Badge size="xs" color="teal" variant="light" visibleFrom="sm">
           Through
         </Badge>
       )}

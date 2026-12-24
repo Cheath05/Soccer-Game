@@ -31,31 +31,37 @@ await page.getByRole('button', { name: /^Start with/ }).click()
 await page.getByRole('progressbar', { name: 'Career setup progress' }).waitFor({ timeout: 10000 })
 await page.getByText(/ \(\d of \d\)$/).waitFor({ timeout: 10000 })
 await shot('01b-starting')
-await page.getByText('Dashboard', { exact: true }).first().waitFor({ timeout: 90000 })
+await page.getByText('Next match', { exact: true }).first().waitFor({ timeout: 90000 })
 await shot('02-dashboard')
 await toMatchDay(page)
 await shot('03-matchday')
 await page.getByRole('button', { name: 'Instant result' }).click()
 await page.getByText('Statistics').waitFor({ timeout: 60000 })
 await shot('04-report')
-for (const [label, name] of [['Squad', '05-squad'], ['Tactics', '06-tactics'], ['League', '07-league'], ['Fixtures', '08-fixtures'], ['Cups', '08b-cups']]) {
-  await page.getByRole('navigation').getByText(label, { exact: true }).click()
+// The menu's entries, and the tabs above the page of an entry that holds several.
+const open = async (entry, tab) => {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: entry, exact: true }).click()
+  if (tab) await page.getByRole('navigation', { name: entry }).getByRole('link', { name: tab, exact: true }).click()
+}
+for (const [entry, tab, name] of [['Squad', null, '05-squad'], ['Tactics', null, '06-tactics'], ['Competitions', 'League', '07-league'], ['Schedule', 'Fixtures', '08-fixtures'], ['Competitions', 'Cups', '08b-cups']]) {
+  await open(entry, tab)
   await page.waitForTimeout(1200)
   await shot(name)
 }
-await page.getByRole('navigation').getByText('Squad', { exact: true }).click()
+await open('Squad')
 await page.waitForTimeout(800)
 await page.locator('tbody tr').first().click()
 await page.getByText('Best roles').waitFor()
 await shot('09-player')
 
 // Another club: League -> club page -> one of their players.
-await page.getByRole('navigation').getByText('League', { exact: true }).click()
+await open('Competitions', 'League')
 await page.getByRole('link', { name: 'Chelsea', exact: true }).click()
 await page.getByText('Budget', { exact: true }).waitFor()
 await page.getByRole('heading', { name: 'Squad' }).waitFor()
 await shot('10-club')
-await page.locator('tbody tr').last().click()
+// The squad's rows, once loaded: until then the page's last row is the history's.
+await page.locator('table').last().locator('tbody tr').nth(10).click()
 await page.getByText('Best roles').waitFor()
 await shot('11-club-player')
 

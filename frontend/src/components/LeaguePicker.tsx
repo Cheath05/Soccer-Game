@@ -3,6 +3,7 @@ import { Group, SegmentedControl, Select, Stack } from '@mantine/core'
 import { useNations } from '../api/hooks'
 import { competitionNation, groupByNation } from '../lib/format'
 import NationPicker from './NationPicker'
+import OtherCountries from './OtherCountries'
 
 /** Picks a league in two parts, as two rows: its country, then one of that country's leagues in
  * tier order. Choosing another country jumps to its top league. The country is a NationPicker
@@ -14,11 +15,14 @@ export default function LeaguePicker({
   value,
   onChange,
   home,
+  folded = false,
 }: {
   leagues: { key: string; name: string; tier: number; nation?: string }[]
   value: string
   onChange: (key: string) => void
   home?: string
+  /** Only the leagues of the country shown, with the other countries behind a button. */
+  folded?: boolean
 }) {
   const nations = groupByNation(leagues, useNations().data)
   const nation = competitionNation(leagues.find((l) => l.key === value) ?? { key: value })
@@ -27,14 +31,25 @@ export default function LeaguePicker({
     const top = nations.find((n) => n.code === code)?.leagues[0]
     if (top) onChange(top.key)
   }
+  const countries = <NationPicker nations={nations} value={nation} onChange={pickNation} home={home} />
+  const tiers = leagueData.length > 1 && (
+    <>
+      <SegmentedControl aria-label="League" visibleFrom="sm" value={value} onChange={onChange} data={leagueData} />
+      <Select aria-label="League" hiddenFrom="sm" style={{ flex: 1 }} value={value} onChange={(key) => key && onChange(key)} allowDeselect={false} data={leagueData} />
+    </>
+  )
+  if (folded) {
+    return (
+      <OtherCountries open={nation !== home} countries={nations.length > 1 && countries}>
+        {tiers}
+      </OtherCountries>
+    )
+  }
 
   return (
     <Stack gap="xs">
-      <NationPicker nations={nations} value={nation} onChange={pickNation} home={home} />
-      <Group>
-        <SegmentedControl aria-label="League" visibleFrom="sm" value={value} onChange={onChange} data={leagueData} />
-        <Select aria-label="League" hiddenFrom="sm" w="100%" value={value} onChange={(key) => key && onChange(key)} allowDeselect={false} data={leagueData} />
-      </Group>
+      {countries}
+      <Group>{tiers}</Group>
     </Stack>
   )
 }

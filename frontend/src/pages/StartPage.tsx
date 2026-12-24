@@ -6,11 +6,20 @@ import { useCollegePrograms, useDeleteCareer, useLoadCareer, useNewCareer, useSa
 import LeaguePicker from '../components/LeaguePicker'
 import { tierStars } from '../lib/college'
 import SimulationPicker from '../components/SimulationPicker'
-import { Crest } from '../components/PhoneNav'
+import { Crest } from '../components/Crest'
+import { ICONS, type NavIcon } from '../components/NavIcons'
 import VersionTag from '../components/VersionTag'
 import { AccountFooter } from '../components/AuthGate'
 import type { SaveSlot, StartProgress } from '../api/types'
 import { CURRENCIES, type Currency, longDate, setCurrency, toEuros, useCurrency } from '../lib/format'
+
+type Kind = 'club' | 'college' | 'nation'
+// The three careers, and what each is like in a line: the first thing to choose.
+const KINDS: { value: Kind; title: string; about: string; icon: NavIcon }[] = [
+  { value: 'club', title: 'Club', about: 'Run a professional club: transfers, money, the league, cups and Europe.', icon: 'club' },
+  { value: 'college', title: 'NCAA college', about: 'Coach a US college program: recruit high-schoolers and chase the College Cup.', icon: 'college' },
+  { value: 'nation', title: 'Country', about: 'Pick a national team’s squad for every international window and the World Cup.', icon: 'europe' },
+]
 
 const MAX_BUDGET_EUR = 10_000_000_000 // the most the sandbox gives (the server's limit)
 
@@ -34,7 +43,7 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
   const [league, setLeague] = useState('ENG1')
   const [clubId, setClubId] = useState<number | null>(null)
   // A professional club, an NCAA program to coach (W9c), or only a country (no club).
-  const [kind, setKind] = useState<'club' | 'college' | 'nation'>('club')
+  const [kind, setKind] = useState<Kind>('club')
   const nations = useWorldNations()
   const [nationCode, setNationCode] = useState<string | null>(null)
   const country = kind === 'nation'
@@ -141,11 +150,11 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
                       </Button>
                     )}
                     {s.has_autosave && (
-                      <Button size="md" style={{ flex: 1 }} variant="default" onClick={() => void loadCareer.mutateAsync({ slot: s.slot, autosave: true }).then(goHome, ignore)}>
+                      <Button size="md" px="xs" style={{ flex: 1 }} variant="default" onClick={() => void loadCareer.mutateAsync({ slot: s.slot, autosave: true }).then(goHome, ignore)}>
                         Autosave
                       </Button>
                     )}
-                    <Button size="md" variant="subtle" color="red" onClick={() => setDeleting(s)} aria-label={`Delete the save in slot ${s.slot}`}>
+                    <Button size="md" px="sm" variant="subtle" color="red" onClick={() => setDeleting(s)} aria-label={`Delete the save in slot ${s.slot}`}>
                       Delete
                     </Button>
                   </Group>
@@ -168,46 +177,26 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
           </Group>
 
           <Card withBorder padding="md">
-            <Step n={1} title="You" />
-            <Stack gap="sm" mt="sm">
-              <TextInput size="md" label="Manager name" placeholder="Your name" value={manager} onChange={(e) => setManager(e.currentTarget.value)} />
-              <div>
-                <Text size="sm" fw={500} mb={4}>
-                  Save slot
-                </Text>
-                <SegmentedControl
-                  fullWidth
-                  value={slot}
-                  onChange={setSlot}
-                  data={['1', '2', '3'].map((n) => ({ value: n, label: `Slot ${n}${free.includes(Number(n)) || !saves.data ? '' : ' · used'}` }))}
-                />
-              </div>
-              {(slotInfo?.has_save || slotInfo?.has_autosave) && (
-                <Alert color="yellow" variant="light">
-                  Slot {slot} has your {slotInfo.club ?? 'career'} career{slotInfo.manager ? ` (${slotInfo.manager})` : ''}. Starting a new one replaces it.
-                </Alert>
-              )}
-            </Stack>
+            <Step n={1} title="What will you manage?" />
+            <div className="fs-choices" role="radiogroup" aria-label="What will you manage?">
+              {KINDS.map((k) => (
+                <label key={k.value} className="fs-choice" data-kind={k.value} data-picked={kind === k.value || undefined}>
+                  <input type="radio" name="kind" value={k.value} checked={kind === k.value} onChange={() => setKind(k.value)} />
+                  {ICONS[k.icon]}
+                  <span>
+                    <b>{k.title}</b>
+                    <small>{k.about}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
           </Card>
 
           <Card withBorder padding="md">
-            <Step n={2} title={college ? 'Your program' : country ? 'Your country' : 'Your club'} />
+            <Step n={2} title={college ? 'Pick your program' : country ? 'Pick your country' : 'Pick your club'} />
             <Stack gap="sm" mt="sm">
-              <SegmentedControl
-                fullWidth
-                value={kind}
-                onChange={(v) => setKind(v as 'club' | 'college' | 'nation')}
-                data={[
-                  { value: 'club', label: 'Pro club' },
-                  { value: 'college', label: 'NCAA college' },
-                  { value: 'nation', label: 'Country' },
-                ]}
-              />
               {country && (
                 <>
-                  <Text size="sm" c="dimmed">
-                    Manage a national team without a club: pick its squad for every international window and tournament, set its tactics and play its matches. Continue moves on from one window to the next. You can move to another country later, from International → My country.
-                  </Text>
                   {nations.error && <Alert color="red">{nations.error.message}</Alert>}
                   <PickSelect
                     label="Country"
@@ -220,9 +209,6 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
               )}
               {college && (
                 <>
-                  <Text size="sm" c="dimmed">
-                    Coach a US college soccer program: recruit high-school players with scholarship offers, play the conference season and chase the College Cup. Your best players go on to the MLS SuperDraft.
-                  </Text>
                   {colleges.error && <Alert color="red">{colleges.error.message}</Alert>}
                   {colleges.data && (
                     <Select
@@ -292,9 +278,32 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
           </Card>
 
           <Card withBorder padding="md">
+            <Step n={3} title="You" />
+            <Stack gap="sm" mt="sm">
+              <TextInput size="md" label="Manager name" placeholder="Your name" value={manager} onChange={(e) => setManager(e.currentTarget.value)} />
+              <div>
+                <Text size="sm" fw={500} mb={4}>
+                  Save slot
+                </Text>
+                <SegmentedControl
+                  fullWidth
+                  value={slot}
+                  onChange={setSlot}
+                  data={['1', '2', '3'].map((n) => ({ value: n, label: `Slot ${n}${free.includes(Number(n)) || !saves.data ? '' : ' · used'}` }))}
+                />
+              </div>
+              {(slotInfo?.has_save || slotInfo?.has_autosave) && (
+                <Alert color="yellow" variant="light">
+                  Slot {slot} has your {slotInfo.club ?? 'career'} career{slotInfo.manager ? ` (${slotInfo.manager})` : ''}. Starting a new one replaces it.
+                </Alert>
+              )}
+            </Stack>
+          </Card>
+
+          <Card withBorder padding="md">
             <UnstyledButton w="100%" onClick={() => setOptions((o) => !o)} aria-expanded={options}>
               <Group justify="space-between" wrap="nowrap">
-                <Step n={3} title="Options" />
+                <Step n={4} title="Options" />
                 <Text size="sm" c="dimmed">
                   {college ? 'College' : country ? 'Country' : board ? 'Board on' : 'No board'} · {CURRENCIES[currency].label}
                   {!noClub && budgetMillions !== '' ? ' · sandbox' : ''}

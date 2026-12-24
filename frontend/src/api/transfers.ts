@@ -141,7 +141,7 @@ export const useTerms = (playerId: number | null) =>
     enabled: playerId !== null,
   })
 
-export const useBids = () => useQuery({ queryKey: ['bids'], queryFn: () => api.get<Bid[]>('/transfers/bids') })
+export const useBids = (enabled = true) => useQuery({ queryKey: ['bids'], queryFn: () => api.get<Bid[]>('/transfers/bids'), enabled })
 
 export const useListed = () => useQuery({ queryKey: ['listed'], queryFn: () => api.get<number[]>('/transfers/listed') })
 
@@ -268,7 +268,7 @@ export interface Expiring {
   asks_by_years?: Record<string, number> // the wage he asks for each length
 }
 
-export const useExpiring = () => useQuery({ queryKey: ['expiring'], queryFn: () => api.get<Expiring[]>('/transfers/contracts') })
+export const useExpiring = (enabled = true) => useQuery({ queryKey: ['expiring'], queryFn: () => api.get<Expiring[]>('/transfers/contracts'), enabled })
 
 export function useRenew() {
   const invalidate = useInvalidate()

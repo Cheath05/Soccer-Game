@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 
 import { useCareer, usePlayInstant, useTactics } from '../api/hooks'
 import type { ClubRef } from '../api/types'
-import { Crest } from '../components/PhoneNav'
+import { Crest } from '../components/Crest'
 import { longDate, positionColor, stageLabel } from '../lib/format'
 import RankTag from '../components/RankTag'
 

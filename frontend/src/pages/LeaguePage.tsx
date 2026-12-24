@@ -5,6 +5,7 @@ import { MLS_LEAGUE } from '../api/americas'
 import { useCareer, useClubHistory, useCompetitions, usePlayoffs, useSeasons, useTable } from '../api/hooks'
 import type { LeaguePlayoff, TableRow } from '../api/types'
 import ClubLink from '../components/ClubLink'
+import Details from '../components/Details'
 import LeaguePicker from '../components/LeaguePicker'
 import RoundCard from '../components/RoundCard'
 import { EUROPE_COLOR } from '../lib/competitionColors'
@@ -102,6 +103,7 @@ export default function LeaguePage() {
       </Group>
       {competitions.data && (
         <LeaguePicker
+          folded
           leagues={competitions.data}
           value={active}
           onChange={(k) => {
@@ -201,11 +203,11 @@ export default function LeaguePage() {
               )
             })}
           </Group>
-          <Text size="xs" c="dimmed">
+          <Details label="How the places are decided" size="xs">
             {table.data?.europe_actual
               ? 'Marked: where each club went in Europe the next season.'
               : 'By finishing position. A club that earns two places takes the higher one, and its other place passes to the next club in the table not already in Europe (for example when the cup winners also finish high). The holders’ places and unused places can give a country more.'}
-          </Text>
+          </Details>
         </Stack>
       )}
       {brackets.map((p) => (

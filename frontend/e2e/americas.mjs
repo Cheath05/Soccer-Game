@@ -1,5 +1,5 @@
 // The Americas (W9a): an MLS career (Atlanta United, started through the API), its MLS roster
-// page reached from the Squad page (a designation changed, the roster model tried, the
+// page reached from the Squad page's tabs (a designation changed, the roster model tried, the
 // international-slot window opened), then the College page: a conference's table and tournament,
 // the RPI, the NCAA bracket and the draft pool. Then the same pages on a phone, which must not
 // scroll sideways. No browser errors.
@@ -42,7 +42,7 @@ watch(page, 'desktop')
 const shot = (name) => page.screenshot({ path: `${out}/${name}.png`, fullPage: true })
 await page.goto(new URL('/squad', base).href)
 await closeNews(page)
-await page.getByRole('button', { name: 'MLS roster' }).click()
+await page.getByRole('navigation', { name: 'Squad' }).getByRole('link', { name: 'MLS roster' }).click()
 await page.getByText('Salary budget left').waitFor()
 await shot('a01-mls-roster')
 
@@ -90,7 +90,8 @@ await page.screenshot({ path: `${out}/a03-mls-slot.png` })
 await page.keyboard.press('Escape')
 
 // The College page, from the menu.
-await page.getByRole('navigation').getByText('College', { exact: true }).click()
+await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Competitions' }).click()
+await page.getByRole('navigation', { name: 'Competitions' }).getByRole('link', { name: 'College' }).click()
 await page.getByText('College soccer', { exact: true }).waitFor()
 await page.getByText('Conference games only').waitFor()
 await shot('a04-college-table')
@@ -123,7 +124,8 @@ const more = async (label) => {
 await phone.goto(new URL('/', base).href)
 await phone.getByText('Next match', { exact: true }).first().waitFor()
 await closeNews(phone)
-await more('MLS roster')
+await phone.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Squad', exact: true }).tap()
+await phone.getByRole('navigation', { name: 'Squad' }).getByRole('link', { name: 'MLS roster' }).tap()
 await phone.getByText('Salary budget left').waitFor()
 await phone.screenshot({ path: `${out}/a08-phone-mls.png`, fullPage: true })
 await fits('MLS roster')

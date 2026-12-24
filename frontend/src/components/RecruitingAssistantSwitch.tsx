@@ -1,6 +1,7 @@
 import { Switch, Text } from '@mantine/core'
 
 import { useRecruitingAssistant, useSetRecruitingAssistant } from '../api/recruiting'
+import Details from './Details'
 
 const GROUP: Record<string, string> = { GK: 'keepers', CB: 'centre-backs', FB: 'full-backs', DM: 'defensive mids', CM: 'central mids', AM: 'attacking mids', W: 'wingers', ST: 'strikers' }
 
@@ -18,7 +19,7 @@ export default function RecruitingAssistantSwitch() {
     <div>
       <Switch
         label="Assistant recruits for next season's squad"
-        description="Each Monday from the day offers open until signing day (and now), your assistant compares next season's squad (the players staying and your committed class) with a balanced roster, position by position. Where it's short it makes the best realistic recruits Top targets and offers each the scholarship he hopes for (about one and a half offers a place, since some will say no), the biggest gaps first; where a position is covered it withdraws its own offers still open. It stops when your money or places run out, and leaves your own targets and offers alone."
+        description="Each Monday until signing day, your assistant finds and offers recruits where next season's squad is short."
         checked={a.auto}
         disabled={set.isPending}
         onChange={(e) => set.mutate(e.currentTarget.checked)}
@@ -29,6 +30,9 @@ export default function RecruitingAssistantSwitch() {
       <Text size="xs" mt={2}>
         Still needed next season: {needs.length ? needs.map(([g, n]) => `${n} ${GROUP[g] ?? g}`).join(', ') : 'nothing: every position is covered'}.
       </Text>
+      <Details label="How it chooses" size="xs">
+        It compares the players staying and your committed class with a balanced roster, position by position, the biggest gaps first. It makes the best realistic recruits Top targets and offers each the scholarship he hopes for, about one and a half offers a place, since some will say no. Where a position is covered it withdraws its own offers still open. It stops when your money or places run out, and leaves your own targets and offers alone.
+      </Details>
       {places !== null && short > 0 && places < short && (
         <Text size="xs" c="orange" mt={2}>
           Your roster has {Math.max(0, places)} place{places === 1 ? '' : 's'} left next season for {short} needed: the assistant can’t offer more than your places allow. Pull an offer, or a commitment at a position you have too many of, to make room.

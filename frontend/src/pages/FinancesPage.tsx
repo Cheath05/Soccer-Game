@@ -71,26 +71,7 @@ export default function FinancesPage() {
 
   return (
     <Stack>
-      <Group justify="space-between" align="end">
-        <div>
-          <Title order={2}>Finances</Title>
-          <Text c="dimmed">
-            {f.club.name} · {f.season}
-            {f.league ? ` · ${f.league}` : ''}
-          </Text>
-        </div>
-        <Group gap="xs">
-          <Text size="sm" c="dimmed">
-            Show money in
-          </Text>
-          <SegmentedControl
-            size="xs"
-            value={currency}
-            onChange={(v) => chooseCurrency(v as Currency)}
-            data={(Object.keys(CURRENCIES) as Currency[]).map((c) => ({ value: c, label: CURRENCIES[c].label }))}
-          />
-        </Group>
-      </Group>
+      <Title order={2}>Finances</Title>
 
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
         <Figure label="Balance" value={money(f.balance_eur)} color={f.balance_eur < 0 ? 'red.7' : undefined} note={f.balance_eur < 0 ? 'In debt: no budget at the next season’s start' : 'The club’s cash'} />
@@ -147,38 +128,15 @@ export default function FinancesPage() {
             </Text>
           </Card>
         </Grid.Col>
-        <Grid.Col span={{ base: 12, md: 6 }}>
-          <Card withBorder h="100%">
-            <Text fw={600}>Changes</Text>
-            <Stack gap={4} mt="xs">
-              {f.changes.length === 0 && (
-                <Text size="sm" c="dimmed">
-                  Nothing yet. A move up or down a division, or a new wage bill, shows here once.
-                </Text>
-              )}
-              {f.changes.map((c) => (
-                <Group key={`${c.date}-${c.label}`} justify="space-between" wrap="nowrap" align="start">
-                  <Text size="sm">
-                    <Text span c="dimmed">
-                      {monthYear(c.date)}:
-                    </Text>{' '}
-                    {c.label} {money(Math.abs(c.before_eur))} → {money(Math.abs(c.after_eur))} a month
-                  </Text>
-                  <Text size="sm" fw={600} c={c.after_eur < c.before_eur ? 'red.7' : 'green.7'}>
-                    {c.after_eur < c.before_eur ? '▼' : '▲'}
-                  </Text>
-                </Group>
-              ))}
-            </Stack>
-          </Card>
-        </Grid.Col>
+        {f.board && (
+          <Grid.Col span={{ base: 12, md: 6 }}>
+            <BoardCard board={f.board} />
+          </Grid.Col>
+        )}
       </Grid>
 
       <Card withBorder>
-        <Text fw={600}>Transactions</Text>
-        <Text size="xs" c="dimmed">
-          One-off money: transfers, prize money and the like
-        </Text>
+        <Text fw={600}>One-off money</Text>
         <Table mt="xs" verticalSpacing={4}>
           <Table.Tbody>
             {f.transactions.map((t, i) => (
@@ -196,29 +154,53 @@ export default function FinancesPage() {
         </Table>
       </Card>
 
-      <Grid>
-        {f.board && (
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <BoardCard board={f.board} />
-          </Grid.Col>
-        )}
-        <Grid.Col span={{ base: 12, md: f.board ? 6 : 12 }}>
-          <Card withBorder h="100%">
-            <Switch
-              label="Board expectations"
-              description="Off means no targets and no sacking, and your budget is all your cash."
-              checked={f.board_enabled}
-              disabled={setBoard.isPending}
-              onChange={(e) => setBoard.mutate(e.currentTarget.checked)}
+      {f.changes.length > 0 && (
+        <Card withBorder>
+          <Text fw={600}>What has changed</Text>
+          <Stack gap={4} mt="xs">
+            {f.changes.map((c) => (
+              <Group key={`${c.date}-${c.label}`} justify="space-between" wrap="nowrap" align="start">
+                <Text size="sm">
+                  <Text span c="dimmed">
+                    {monthYear(c.date)}:
+                  </Text>{' '}
+                  {c.label} {money(Math.abs(c.before_eur))} → {money(Math.abs(c.after_eur))} a month
+                </Text>
+                <Text size="sm" fw={600} c={c.after_eur < c.before_eur ? 'red.7' : 'green.7'}>
+                  {c.after_eur < c.before_eur ? '▼' : '▲'}
+                </Text>
+              </Group>
+            ))}
+          </Stack>
+        </Card>
+      )}
+
+      <Card withBorder>
+        <Group justify="space-between" align="center" gap="md">
+          <Switch
+            label="Board expectations"
+            description="Off means no targets and no sacking, and your budget is all your cash."
+            checked={f.board_enabled}
+            disabled={setBoard.isPending}
+            onChange={(e) => setBoard.mutate(e.currentTarget.checked)}
+          />
+          <Group gap="xs">
+            <Text size="sm">Show money in</Text>
+            <SegmentedControl
+              size="xs"
+              value={currency}
+              onChange={(v) => chooseCurrency(v as Currency)}
+              data={(Object.keys(CURRENCIES) as Currency[]).map((c) => ({ value: c, label: CURRENCIES[c].label }))}
+              aria-label="Currency"
             />
-            {setBoard.error && (
-              <Alert color="red" mt="sm">
-                {setBoard.error.message}
-              </Alert>
-            )}
-          </Card>
-        </Grid.Col>
-      </Grid>
+          </Group>
+        </Group>
+        {setBoard.error && (
+          <Alert color="red" mt="sm">
+            {setBoard.error.message}
+          </Alert>
+        )}
+      </Card>
     </Stack>
   )
 }

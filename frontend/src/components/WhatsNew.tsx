@@ -172,9 +172,9 @@ function Help({ maxHeight }: { maxHeight: string | undefined }) {
   )
 }
 
-function Body({ heading, version, details, mismatch, copy, copied, scrolls }: Omit<Props, 'opened' | 'onClose'> & { scrolls: boolean }) {
+function Body({ heading, version, details, mismatch, copy, copied, tab: first, scrolls }: Omit<Props, 'opened' | 'onClose'> & { scrolls: boolean }) {
   const { phone } = useDevice()
-  const [tab, setTab] = useState<string | null>('new')
+  const [tab, setTab] = useState<string | null>(first)
   const [showDetails, setShowDetails] = useState(false)
   // The part under the tab bar: the rest of the window, less what is above it. (On a screen too
   // short for that, the whole window scrolls instead.)
@@ -221,6 +221,8 @@ function Body({ heading, version, details, mismatch, copy, copied, scrolls }: Om
 
 interface Props {
   opened: boolean
+  /** The tab it opens on. */
+  tab: 'new' | 'help'
   onClose: () => void
   /** Where the player is, in a line: "You're on v1.53 · 14 Oct". */
   heading: string
@@ -235,7 +237,7 @@ interface Props {
   copied: boolean
 }
 
-// Opened from the version tag: what changed in each version (the one the server runs marked), and
+// Opened from the version tag and the menu's Help: what changed in each version (the one the server runs marked), and
 // help on what the game can do. The line to paste into a bug report is copied from here.
 export default function WhatsNew({ opened, onClose, ...body }: Props) {
   const { phone } = useDevice()

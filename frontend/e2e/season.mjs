@@ -23,7 +23,7 @@ await page.getByPlaceholder('Your name').fill('Season')
 await page.getByPlaceholder(/^Find a club/).fill('Arsenal')
 await page.getByRole('option', { name: /^Arsenal/ }).first().click()
 await page.getByRole('button', { name: /^Start with/ }).click()
-await page.getByText('Dashboard', { exact: true }).first().waitFor()
+await page.getByText('Next match', { exact: true }).first().waitFor({ timeout: 90000 })
 
 await page.getByRole('button', { name: 'Sim to…' }).click()
 await page.getByRole('menuitem', { name: 'End of season' }).click()

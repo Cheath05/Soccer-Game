@@ -1,8 +1,7 @@
-import { Badge, Button, Card, Group, NativeSelect, Progress, SegmentedControl, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
+import { Badge, Card, Group, NativeSelect, Progress, SegmentedControl, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
-import { MLS_LEAGUE } from '../api/americas'
 import { useCareer, useSquad, useTactics } from '../api/hooks'
 import type { SquadPlayer } from '../api/types'
 import { SeasonChange } from '../components/SeasonChange'
@@ -82,14 +81,9 @@ export default function SquadPage() {
     return map
   }, [tactics])
   const [group, setGroup] = useUrlState('group', 'All')
-  // An MLS club's roster rules (designations, the salary budget) are on a page of their own.
-  const mlsButton = career?.competition?.key === MLS_LEAGUE && (
-    <Button size="xs" variant="light" onClick={() => void navigate({ to: '/mls-roster' })}>
-      MLS roster
-    </Button>
-  )
   const [sort, setSort] = useUrlState<{ key: SortKey; desc: boolean }>('sort', { key: 'position', desc: false })
   const isCollege = !!career?.college
+  const title = isCollege ? 'Roster' : 'Squad'
   // A college coach also sees next season: who stays, leaves and joins.
   const [view, setView] = useUrlState('view', 'now')
   const viewSwitch = isCollege && (
@@ -115,7 +109,7 @@ export default function SquadPage() {
     return (
       <Stack gap="sm">
         <Group justify="space-between" align="center">
-          <Title order={2}>Squad</Title>
+          <Title order={2}>{title}</Title>
           {viewSwitch}
         </Group>
         <NextSeasonCard />
@@ -129,8 +123,7 @@ export default function SquadPage() {
     return (
       <Stack gap="sm">
         <Group justify="space-between" align="center" wrap="nowrap">
-          <Title order={2}>Squad</Title>
-          {mlsButton}
+          <Title order={2}>{title}</Title>
           <NativeSelect
             size="xs"
             aria-label="Sort by"
@@ -195,8 +188,7 @@ export default function SquadPage() {
     <Stack>
       <Group justify="space-between">
         <Group gap="sm">
-          <Title order={2}>Squad</Title>
-          {mlsButton}
+          <Title order={2}>{title}</Title>
           {viewSwitch}
         </Group>
         <SegmentedControl value={group} onChange={setGroup} data={Object.keys(GROUPS)} />

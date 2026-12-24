@@ -1,6 +1,5 @@
 import { Text, Tooltip, UnstyledButton } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import { useHealth } from '../api/hooks'
 import { useDevice } from '../lib/device'
@@ -56,12 +55,18 @@ function shown(version: string, commit: string): string {
 // date of its commit; if the page was built from another commit (the server was updated but the
 // frontend wasn't rebuilt, or the other way round) it shows both versions, in orange. Click it for
 // what changed in each version and help on the game (WhatsNew); the window also has the button
-// that copies a line to paste into a bug report.
-export default function VersionTag({ truncate = false }: { truncate?: boolean }) {
+// that copies a line to paste into a bug report. `help` draws the menu's Help button above it: the
+// same window, opened on its Help tab.
+export default function VersionTag({ truncate = false, help }: { truncate?: boolean; help?: (open: () => void) => ReactNode }) {
   const health = useHealth()
   const { touch } = useDevice()
   const [copied, setCopied] = useState(false)
-  const [opened, { open, close }] = useDisclosure(false)
+  const [opened, setOpened] = useState(false)
+  const [tab, setTab] = useState<'new' | 'help'>('new')
+  const open = (which: 'new' | 'help') => {
+    setTab(which)
+    setOpened(true)
+  }
 
   if (health.isPending) return null
   const data = health.data
@@ -114,6 +119,7 @@ export default function VersionTag({ truncate = false }: { truncate?: boolean })
 
   return (
     <>
+      {help?.(() => open('help'))}
       <Tooltip
         label={
           <div>
@@ -129,7 +135,7 @@ export default function VersionTag({ truncate = false }: { truncate?: boolean })
       >
         {/* On a touch screen the line of small text is padded out (without moving anything) to be easier to hit. */}
         <UnstyledButton
-          onClick={open}
+          onClick={() => open('new')}
           display="block"
           maw="100%"
           py={touch ? 8 : 0}
@@ -144,7 +150,8 @@ export default function VersionTag({ truncate = false }: { truncate?: boolean })
       </Tooltip>
       <WhatsNew
         opened={opened}
-        onClose={close}
+        tab={tab}
+        onClose={() => setOpened(false)}
         heading={heading}
         version={data && serverVersion !== UNKNOWN ? serverVersion : null}
         details={facts}

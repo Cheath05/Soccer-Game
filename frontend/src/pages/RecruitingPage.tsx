@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, Drawer, Group, Loader, NumberInput, Pagination, Progress, SegmentedControl, Select, SimpleGrid, Slider, Stack, Switch, Table, Text, TextInput, Title, UnstyledButton } from '@mantine/core'
+import { Alert, Badge, Button, Card, Collapse, Drawer, Group, Loader, NumberInput, Pagination, Progress, SegmentedControl, Select, SimpleGrid, Slider, Stack, Switch, Table, Text, TextInput, Title, UnstyledButton } from '@mantine/core'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
@@ -14,6 +14,7 @@ import {
   usePullOffer,
   useRecruit,
   useRecruiting,
+  useRecruitingAssistant,
   useRecruits,
   useSetTarget,
   useSetVisit,
@@ -60,19 +61,11 @@ export default function RecruitingPage() {
   return (
     <Stack gap="sm">
       <Group justify="space-between" align="center">
-        <div>
-          <Title order={2}>Recruiting</Title>
-          <Text size="sm" c="dimmed">
-            The high-school class that joins next season
-          </Text>
-        </div>
+        <Title order={2}>Recruiting</Title>
         <PhaseBadge s={s} />
       </Group>
-      <SummaryCards s={s} />
-      <Card withBorder padding="sm">
-        <RecruitingAssistantSwitch />
-      </Card>
-      <GodPlayerCard />
+      <Summary s={s} />
+      <StaffAndExtras />
       {phone ? (
         <Select aria-label="Show" value={tab} onChange={(v) => v && setTab(v)} allowDeselect={false} data={tabs} />
       ) : (
@@ -81,6 +74,37 @@ export default function RecruitingPage() {
       {tab === 'rankings' ? <ClassRankings /> : <RecruitList key={tab} view={tab as RecruitFilters['view']} onOpen={setOpen} />}
       <RecruitCard id={open} summary={s} onClose={() => setOpen(null)} />
     </Stack>
+  )
+}
+
+/** What isn't needed on every visit, behind a line that says how it stands: the assistant who can
+ * recruit for you, and the OP player. */
+function StaffAndExtras() {
+  const auto = useRecruitingAssistant().data?.auto
+  const special = useGodPlayer().data
+  const [open, setOpen] = useState(false)
+  return (
+    <Card withBorder padding={0}>
+      <UnstyledButton className="fs-fold" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span>
+          <b>Assistant</b> {auto ? 'recruiting for you' : 'off'}
+        </span>
+        {special && (
+          <span data-ready={special.available || undefined}>
+            <b>OP player</b> {special.available ? 'ready to sign' : special.next_season ? `next in ${special.next_season}` : 'signed'}
+          </span>
+        )}
+        <span aria-hidden className="fs-fold-mark">
+          {open ? '▴' : '▾'}
+        </span>
+      </UnstyledButton>
+      <Collapse expanded={open}>
+        <Stack gap="md" p="sm" pt={4}>
+          <RecruitingAssistantSwitch />
+          <GodPlayerCard />
+        </Stack>
+      </Collapse>
+    </Card>
   )
 }
 
@@ -122,7 +146,7 @@ function GodPlayerCard() {
             </Group>
           ) : (
             <Button color="yellow" variant="light" onClick={() => setSure(true)}>
-              Sign a OP player
+              Sign an OP player
             </Button>
           ))}
       </Group>
@@ -154,50 +178,33 @@ function PhaseBadge({ s }: { s: Recruiting }) {
   )
 }
 
-function SummaryCards({ s }: { s: Recruiting }) {
+/** What there is to spend on the class: money, places, the staff's week and visits. */
+function Summary({ s }: { s: Recruiting }) {
   const left = Math.max(0, s.funding - s.returning_money - s.class_money)
   const roster = s.returning + s.class_count
+  const facts = [
+    { label: 'Scholarships left', value: left.toFixed(2), note: `of ${s.funding} full${s.offered_money ? ` · ${s.offered_money.toFixed(2)} on offer` : ''}`, bar: (100 * (s.returning_money + s.class_money)) / s.funding, name: 'Scholarship money used' },
+    { label: 'Next season’s roster', value: `${roster} / ${s.places}`, note: `${s.returning} returning · ${s.class_count} signed or committed`, bar: (100 * roster) / s.places, name: 'Roster places used' },
+    { label: 'Staff effort a week', value: `${s.effort}`, note: s.targets ? `Per target: top ${s.per_target.top}, high ${s.per_target.high}, watch ${s.per_target.watch}` : 'Add targets to spend it' },
+    { label: 'Campus visits', value: `${s.visits_used} / ${s.visits}`, note: `Keen top targets with your offer · prestige ${s.prestige}` },
+  ]
   return (
-    <SimpleGrid cols={{ base: 2, md: 4 }} spacing="xs">
-      <Card withBorder padding="sm">
-        <span className="fs-label">Scholarships left</span>
-        <Text className="fs-num" fz={24}>
-          {left.toFixed(2)}
-        </Text>
-        <Text size="xs" c="dimmed">
-          of {s.funding} full · {s.offered_money.toFixed(2)} on offer
-        </Text>
-        <Progress mt={6} size={4} value={(100 * (s.returning_money + s.class_money)) / s.funding} aria-label="Scholarship money used" />
-      </Card>
-      <Card withBorder padding="sm">
-        <span className="fs-label">Next season’s roster</span>
-        <Text className="fs-num" fz={24}>
-          {roster} / {s.places}
-        </Text>
-        <Text size="xs" c="dimmed">
-          {s.returning} returning · {s.class_count} signed or committed
-        </Text>
-        <Progress mt={6} size={4} value={(100 * roster) / s.places} aria-label="Roster places used" />
-      </Card>
-      <Card withBorder padding="sm">
-        <span className="fs-label">Staff effort a week</span>
-        <Text className="fs-num" fz={24}>
-          {s.effort}
-        </Text>
-        <Text size="xs" c="dimmed">
-          {s.targets ? `Per target: top ${s.per_target.top}, high ${s.per_target.high}, watch ${s.per_target.watch}` : 'Add targets to spend it'}
-        </Text>
-      </Card>
-      <Card withBorder padding="sm">
-        <span className="fs-label">Campus visits</span>
-        <Text className="fs-num" fz={24}>
-          {s.visits_used} / {s.visits}
-        </Text>
-        <Text size="xs" c="dimmed">
-          Top targets with your offer visit when keen · prestige {s.prestige}
-        </Text>
-      </Card>
-    </SimpleGrid>
+    <Card withBorder padding="sm">
+      <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md">
+        {facts.map((f) => (
+          <div key={f.label}>
+            <span className="fs-label">{f.label}</span>
+            <Text className="fs-num" fz={24} lh={1.2}>
+              {f.value}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {f.note}
+            </Text>
+            {f.bar !== undefined && <Progress mt={6} size={4} value={f.bar} aria-label={f.name} />}
+          </div>
+        ))}
+      </SimpleGrid>
+    </Card>
   )
 }
 

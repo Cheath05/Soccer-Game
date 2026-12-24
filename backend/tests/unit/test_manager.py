@@ -103,7 +103,7 @@ def test_reads_a_high_line_from_the_pitch(world: World) -> None:
             for seed in seeds]
     usual = [_engine(world, seed, ai_manager=(True, False)) for seed in seeds]
     for engine in (*high, *usual):
-        engine.run(max_ticks=7200)  # past the ten-minute review: he needs enough looks first
+        engine.run(max_ticks=6010)  # just past the ten-minute review: he needs enough looks first
     p = world.defs.tactics.manager
     read = [e.managers[0].opponent_high_line(e.t, p) for e in (*high, *usual)]
     assert sum(read[:3]) >= 2 and sum(read[3:]) <= 1

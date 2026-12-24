@@ -28,6 +28,35 @@ PENALTY_SPOT = LENGTH - 11.0
 Array = npt.NDArray[np.float64]
 
 
+def goal_bearings(bx: float, by: float, edge: float = 0.0) -> tuple[float, float]:
+    """The posts as bearings from (bx, by) (attacking frame), ``edge`` m inside them."""
+    ahead = LENGTH - bx
+    return (math.atan2(MID_Y - GOAL_HALF + edge - by, ahead),
+            math.atan2(MID_Y + GOAL_HALF - edge - by, ahead))
+
+
+def within_his_dive(bx: float, by: float, kx: float, ky: float, dive: float, edge: float = 0.3
+                    ) -> tuple[float, float] | None:
+    """The bearings on which a shot from (bx, by) is on target (``edge`` m inside the posts) and
+    passes within ``dive`` m of a keeper at (kx, ky). None if there aren't any."""
+    if kx < bx + 0.5:  # he's level with the shooter, or behind him
+        return None
+    # As bearings from the ball: measured across the pitch instead, a keeper on his near post for
+    # a shot from the byline counted as beaten, with the ball coming past his chest.
+    left, right = goal_bearings(bx, by, edge)
+    him = math.atan2(ky - by, kx - bx)
+    either_side = math.asin(min(1.0, dive / math.hypot(kx - bx, ky - by)))
+    low, high = max(left, him - either_side), min(right, him + either_side)
+    return (low, high) if low <= high else None
+
+
+def goal_covered(bx: float, by: float, kx: float, ky: float, dive: float) -> float:
+    """The share of the goal mouth a keeper at (kx, ky) can reach for a shot from (bx, by)."""
+    found = within_his_dive(bx, by, kx, ky, dive)
+    left, right = goal_bearings(bx, by, 0.3)
+    return (found[1] - found[0]) / (right - left) if found is not None and right > left else 0.0
+
+
 def goal_angle(x: float, y: float) -> float:
     """Angle (radians) subtended by the goal posts from (x, y)."""
     dx = max(LENGTH - x, 0.05)

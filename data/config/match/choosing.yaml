@@ -35,6 +35,9 @@ passes:
   over_from: 20.0                          # ...20: they gain ground, whoever wins the header
   closest: 8.0           # one shorter than this (m) is no easier...
   cramped: 0.25          # ...and gets them nowhere: this much off for every metre
+  crowded: 1.6           # off for one to a man in the box in front of goal, where everybody's
+                         # marked and a shot is usually on instead: real sides play 14 a match there
+                         # that aren't crosses, 6 of them along the ground
   throws: 1.4            # near for a throw-in and a kick-off, wherever they are
   free: 0.22             # added for every metre of room its man has over the usual...
   room: {least: 3.0, usual: 7.0, most: 13.0}  # ...and taken off for every metre less
@@ -46,6 +49,7 @@ shots:                   # against the passes that were on, in the same matches.
                          # decisions 0 to 100: a poor judge shoots from anywhere...
   wide: 0.19             # ...less this for every metre to the side of the goal's middle
   least: 0.012           # no chance smaller than this is worth a shot
+  far: 18.0              # m from goal: from further out his long_shots counts too (leanings, below)
 crosses:                 # from 70 m up and 12 m out (passing.yaml cross), all of them together
   base: 1.1              # with the ball 90 m up...
   per_10m: 1.2           # ...more for each 10 m further...
@@ -55,16 +59,18 @@ carries:
   inside: 0.35           # more for coming in off the wing (actions._infield: 1.6 for the 5 m from 5 m
                          # inside the touchline, and nothing in the middle). Real players out wide
                          # carry it 1 to 2 m infield for every 2 m forward
+  central: 10.0          # m either side of the middle where nobody thinks of coming inside
   at_a_man: 1.8          # more for going at a man to beat him
   waits: -2.0            # standing over it with nothing on
-  clears: 1.7            # getting it away, under pressure near our own goal
+  clears: 1.7            # getting it away, under pressure near our own goal...
+  kept: 0.3              # ...which we keep this often
 leanings:                # what instructions and roles add
   forward: 0.15          # for each 10 m a ball goes forward, x the side's directness...
   longer: 0.3            # ...and this much less taken off for each 10 m of its length
   risk: 0.15             # share of the worth a ball gains or gives up, x the role's pass_risk
   dribble: 0.5           # for running with it, x the role's dribble_bias
   shoots: 0.8            # for shooting, x the role's shoot_bias and the side's mentality...
-  long_shots: 0.02       # ...and from 18 m, for each point of long_shots above 65
+  long_shots: 0.02       # ...and from far out (shots.far), for each point of long_shots above 65
 
 # How soon. Real players have the ball for 1.2 s (the median of 57,000 spells on it: a quarter of
 # them for less than .5 s and a quarter for more than 2.2), and the free ones longer: 1.5 s with

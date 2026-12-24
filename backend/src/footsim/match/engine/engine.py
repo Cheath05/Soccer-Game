@@ -422,7 +422,8 @@ class MatchEngine:
         self.distance += self.pace * DT
         if live:
             self.live_ticks += 1
-            self._track_possession()
+            if not self.ball_dead:  # (put down for a goal kick, it's in their box)
+                self._track_possession()
         team = self.possession_team()
         if team is not None and self.restart is None:
             self.possession_ticks[team] += 1
@@ -560,6 +561,9 @@ class MatchEngine:
             self.ball = self.pos[i] + ahead
             self.ball_v = v.copy()
             self.ball_z = 0.0
+            if self.in_hands:  # he doesn't carry it over his own line
+                self.ball = np.array([min(max(self.ball[0], 0.3), LENGTH - 0.3),
+                                      min(max(self.ball[1], 0.3), WIDTH - 0.3)])
             x, y = self.ball
             if not (0 <= x <= LENGTH and 0 <= y <= WIDTH):
                 self.owner = -1
@@ -600,14 +604,27 @@ class MatchEngine:
         x, y = self.ball
         if 0 <= x <= LENGTH and 0 <= y <= WIDTH:
             return False
-        if self.state == "shot" or (x < 0 or x > LENGTH):
-            goal_mouth = abs(y - MID_Y) <= GOAL_HALF and self.ball_z <= GOAL_HEIGHT
-            if goal_mouth and (x < 0 or x > LENGTH):
-                scoring = 0 if (x > LENGTH) == (self.attack_dir[0] > 0) else 1
+        if x < 0 or x > LENGTH:
+            # Where it crossed the line, not where it has got to since: a shot goes 3 m in a tick.
+            gone = float(x - self.prev_ball[0])
+            since = min(1.0, (x - (0.0 if x < 0 else LENGTH)) / gone) if abs(gone) > 1e-6 else 0.0
+            across = float(y - since * (y - self.prev_ball[1]))
+            high = self.ball_z - since * self.ball_vz * DT
+            scoring = 0 if (x > LENGTH) == (self.attack_dir[0] > 0) else 1
+            if (abs(across - MID_Y) <= GOAL_HALF and high <= GOAL_HEIGHT
+                    and self._can_score(scoring)):
                 self._goal(scoring)
                 return True
         self._out_of_play(float(x), float(y))
         return True
+
+    def _can_score(self, team: int) -> bool:
+        """Can this ball count as a goal for ``team``? Not straight from a throw-in (Law 15), nor
+        from their opponents' own restart."""
+        info = self.pass_info
+        if info is None or info.restart is None or self.last_touch != info.passer:
+            return True
+        return info.restart != "throw_in" and int(self.team_of[info.passer]) == team
 
     def _out_of_play(self, x: float, y: float) -> None:
         last = self.last_touch if self.last_touch >= 0 else 0

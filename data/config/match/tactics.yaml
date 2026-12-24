@@ -86,13 +86,12 @@ manager:
   late: 70                 # minute from which the score changes his approach
   very_late: 82            # minute from which a side behind also goes direct and presses high
   protect_from: 80         # minute from which a side one goal up also drops its line a step
-  high_line: 40.0          # opponent back line (m from their goal) he calls high
+  high_line: 0.68          # opponent back line he calls high: how far up it is, as a share of the way
+                           # from their goal to the ball
   press_zone: 40.0         # he judges their press while his side has the ball this near its goal
   press_radius: 10.0       # opponents this close to his ball carrier count as pressing him
-  high_press: 1.33         # average pressers he calls a high press. Re-measured 1 Oct over 8 seeds:
-                           # high press 1.38-1.58 (mean 1.45), normal 1.02-1.51 (mean 1.22)
-# Measured on 15-minute reads against 4-4-2, 4-3-3 and 4-2-3-1 opponents (synthetic 75 v 75,
-# 5 matches each, 29 Sep): back line deep 26.9, normal 34-36, high 43-47 m (a high press alone
-# lifts it to 37-40); pressers near our goal 0.77-0.81 on average against a normal press
-# (99th percentile 1.08), 1.16-1.20 against a high press (1st percentile 0.97). At 1.02 he
-# spots a high press 95% of the time and imagines one 3% of the time.
+  high_press: 1.75         # average pressers he calls a high press
+# Measured on 15-minute reads with his own side on the ball in its half (synthetic 75 v 75, 10 matches
+# each, 24 Dec), lowest/middle/highest: the back line deep 0.55/0.57/0.62, normal 0.62/0.64/0.69, high
+# 0.71/0.73/0.75 (a high press alone lifts it to 0.66/0.67/0.71: his answer to either is the same);
+# pressers near our goal with a normal press 0.9/1.0/1.5 (4 matches), with a high one 2.0/2.2/2.5.

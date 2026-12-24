@@ -100,6 +100,8 @@ box:                         # a ball into their box: every one of them throws h
   reach: 0.7                 # in place of blocked's
   chance: 0.75
   cuts: 0.7                  # in place of intercept_scale
+  marked: 0.7                # in place of control's pressure_penalty: with a man on him he seldom gets
+                             # it under control (real ones to the middle of it come off 4 times in 10)
 touchline:                   # a poor touch, a block or a cut-out near a touchline often runs out over it.
                              # Of real ones 36 to 54% do within 3 m of it, 19 to 30% from 6 to 10 m and
                              # 2 to 8% from 15 to 22 m (Premier League 2015/16): some of those roll out
@@ -119,6 +121,16 @@ air:                         # a ball to feet goes along the ground up to here (
   never: 22.0
   always: 40.0               # ...in the air from here, and whichever's better in between (real
                              # ones: 7-11% in the air at 20 to 25 m, half of them at 35 m)
+flight:                      # a ball in the air is up for base (s), and its length at pace (m/s)
+  base: 1.0
+  pace: 23.0
+  least: 1.2
+  most: 3.6
+ranges:                      # m: the longest ball anybody looks for
+  usual: 60.0
+  throw: 25.0
+  long_throw: 40.0
+  to_keeper: 30.0            # back to his keeper
 loose_ball:                  # bringing down a ball nobody has: anyone near it can at this pace or
   calm: 6.0                  # less (m/s), and hardly anyone (least) at this pace or more
   wild: 16.0
@@ -146,6 +158,11 @@ through:                     # a ball for a man to run on to (match/engine/throu
   header: 0.35               # he wins one in the air with a defender under it too
   clean: 0.32                # what being clean through is worth close to goal...
   fades: 26.0                # ...falling by 1/e for every this many metres further out
+  finish:                    # nobody can stop him before he...
+    runs: 6.8                # ...with the ball, at this pace (m/s)...
+    shoots: 14.0             # ...gets this close (m) to goal...
+    shot: 20.0               # ...and hits it (m/s)...
+    in_the_way: 1.5          # ...by getting this close (m) to its way there
 cross:
   start: 72.0                # m up the pitch a ball can be crossed from...
   wide: 12.0                 # ...and at least this far from the middle

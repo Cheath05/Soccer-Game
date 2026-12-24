@@ -64,6 +64,9 @@ class BehindDef(DefModel):
     margin: tuple[float, float]
     slip: float = Field(ge=0)
     release: float = Field(ge=0)
+    starts: float = Field(ge=0)
+    pace: float = Field(gt=0, le=1)
+    waits: float = Field(ge=0)
     outside: float = Field(gt=0)
 
 

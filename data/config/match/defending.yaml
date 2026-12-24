@@ -42,7 +42,7 @@ press:
                            # 25 m out, 3.7 m around halfway and 5 m in his own third (medians of
                            # the frames in shape.yaml)
   close: 0.7               # ...and when he goes in for it
-  commits: 0.15            # how often he goes in, a second (x the pressing instruction's
+  commits: 0.30            # how often he goes in, a second (x the pressing instruction's
                            # commitment and his aggression)...
   lasts: 1.2               # ...for this long (s)
   goes_up: 0.5             # s after the man a ball in the air is for that he can still get to it
@@ -55,17 +55,30 @@ reading:                   # s before an opponent sets off for a ball
   passes: [0.60, 0.20]     # a pass he has to read: anticipation 0 to 100
   loose: [0.6, 0.2]        # a loose ball: reactions 0 to 100
 squeeze: 0.18              # share of its width the side gives up with the ball at a touchline
-catch_up: [0.8, 3.0]       # s a man out of his place gives himself to get back to it (or to the man
-                           # he's marking): with the ball near our goal, and far from it
+catch_up:                  # s a man gives himself to run back to his place (or to the man he's marking)
+  near: 0.8                # ...with the ball near our goal...
+  far: 3.0                 # ...and far from it...
+  easy: 2.0                # ...and this many times that to go across to it, or back up the pitch
 keeper:
+  off_his_line:            # how far off it he stands (m), with the ball this far (m) from his goal:
+    ball: [0, 15, 25, 35, 45, 55, 70, 90]          # real ones' medians, up to 60 m (StatsBomb
+    out:  [1.5, 2.3, 3.5, 4.6, 6.0, 9.4, 13, 17]   # open data, the 60 matches in shape.yaml)
+  hands: 2.5               # m: he gets his hands to a ball this high in his own box
   sweeps: 34.0             # m from his goal he'll come out for a ball in behind
   sure: [0.7, 0.1]         # s sooner than an attacker he must get there, gk_rushing_out 0 to 100
+  outside: 8.0             # m further he'd rather go for it than meet it outside his box...
+  leaves: 0.5              # ...and in it a team-mate has to be there this much sooner (s) for him
+                           # to leave it
+  gets: [0.90, 0.99]       # how often he gets to one he comes out of his box for, gk_rushing_out
+                           # 0 to 100
   closes: 26.0             # m from goal he comes out to a man clean through on him...
   halfway: [0.25, 0.50]    # ...this share of the way to him, gk_one_on_ones 0 to 100
   holds: [3.5, 8.0]        # s he keeps the ball in his hands while his side gets up the pitch (the
                            # law allows eight; before 2025 they took 12 to 17)...
   quick: [0.8, 2.5]        # ...but he lets it go this soon...
   caught: 4                # ...with this many or fewer of them back in their own half
+  walks_out: 13.0          # m from his goal he walks to with it meanwhile
+  spills: [2.0, 5.0]       # m/s: one he can't hold drops this fast, away from his goal
 
 marking:
   # Ratings at which the values below are as they were before 2.3f: an average marker

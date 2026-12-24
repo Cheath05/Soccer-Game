@@ -44,8 +44,8 @@ shape:
     FB: {progression: 0.08, final_third: 0.20}
     CM: {progression: 0.06, final_third: 0.08}
     DM: {progression: 0.05, final_third: 0.08}
-  ease: 0.8                # s: how slowly places follow the ball
-  catch_up: 3.4            # s a man out of his place gives himself to get back to it
+  ease: 2.0                # s: how slowly places follow the ball
+  catch_up: 5.0            # s a man out of his place gives himself to get back to it
 
 space:                     # finding a yard round his place
   near: 38.0               # m from the ball within which a player looks for it
@@ -89,7 +89,12 @@ behind:                    # the run in behind
   beyond: 20.0             # m past the line he's running to
   margin: [2.4, 0.8]       # m short of the line he keeps himself, at off_ball 0 and 100...
   slip: 0.75               # ...give or take this (his timing), at off_ball 0
-  release: 1.6             # m short of the line where he wants the ball played
+  release: 1.6             # m short of the line where he wants the ball played. He reckons on
+                           # taking...
+  starts: 0.35             # ...this long (s) to get going...
+  pace: 0.75               # ...and running there at this much of his top speed: four times in five
+                           # he's onside (within half a metre) as he wants it
+  waits: 0.3               # s after that before he gives up on it and checks his run
   outside: 5.0             # m outside their widest defender: a channel too
 
 box:                       # who gets in the box for a cross or a cut-back

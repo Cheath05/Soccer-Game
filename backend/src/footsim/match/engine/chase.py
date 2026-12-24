@@ -24,27 +24,23 @@ TIMES = np.array([0.1, 0.25, 0.4, 0.6, 0.8, 1.0, 1.25, 1.5, 1.8, 2.1, 2.5, 3.0, 
 _EVERYONE = np.arange(22)[:, None]
 
 
-def path(eng: "MatchEngine") -> tuple[np.ndarray, np.ndarray]:
-    """How far along its way the ball will have gone at each of TIMES if nobody touches it, and
-    whether a player could play it then (it's low enough)."""
+def path(eng: "MatchEngine", times: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """How far along its way the ball will have gone at each of ``times`` (s from now) if nobody
+    touches it, and how high it will be then."""
     speed = float(norm(eng.ball_v))
     friction = eng.roll_friction
-    down = 0.0
-    playable = np.ones(len(TIMES), dtype=bool)
+    high = np.zeros(len(times))
     if eng.ball_z > 0 or eng.ball_vz > 0:
         z, vz = eng.ball_z, eng.ball_vz
         down = (vz + math.sqrt(vz * vz + 2 * G * z)) / G  # s until it lands
-        high = vz * vz + 2 * G * (z - HEAD)
-        if high > 0:  # between these times it's over everyone's head
-            root = math.sqrt(high)
-            playable = ((vz - root) / G >= TIMES) | ((vz + root) / G <= TIMES)
-        rolling = np.maximum(0.0, TIMES - down)
-        along = speed * np.minimum(TIMES, down)
+        high = np.where(times < down, z + vz * times - 0.5 * G * times * times, 0.0)
+        rolling = np.maximum(0.0, times - down)
+        along = speed * np.minimum(times, down)
         speed *= 0.75  # the bounce
     else:
-        rolling, along = TIMES, np.zeros(len(TIMES))
+        rolling, along = times, np.zeros(len(times))
     rolling = np.minimum(rolling, speed / friction)
-    return along + speed * rolling - 0.5 * friction * rolling * rolling, playable
+    return along + speed * rolling - 0.5 * friction * rolling * rolling, high
 
 
 def reckon(eng: "MatchEngine") -> None:
@@ -55,13 +51,14 @@ def reckon(eng: "MatchEngine") -> None:
         spots = np.repeat(eng.ball[None, :], len(TIMES), axis=0)
         playable = np.ones(len(TIMES), dtype=bool)
     else:
-        along, playable = path(eng)
+        along, high = path(eng, TIMES)
+        playable = high <= HEAD
         spots = eng.ball + (eng.ball_v / max(speed, 1e-6)) * along[:, None]
     dx = spots[None, :, 0] - eng.pos[:, 0, None]
     dy = spots[None, :, 1] - eng.pos[:, 1, None]
     need = np.sqrt(dx * dx + dy * dy)
     pace = (eng.vel[:, 0, None] * dx + eng.vel[:, 1, None] * dy) / np.maximum(need, 1e-6)
-    waits = np.maximum(0.0, _reaction(eng) - (eng.t - eng.free_since))
+    waits = np.maximum(0.0, reaction(eng) - (eng.t - eng.free_since))
     can = REACH + movement.run_distance(eng, _EVERYONE, TIMES[None, :] - waits[:, None], pace)
     there = playable[None, :] & (can >= need)
     first = np.argmax(there, axis=1)
@@ -73,7 +70,7 @@ def reckon(eng: "MatchEngine") -> None:
     eng.meet_spot = spots[first]
 
 
-def _reaction(eng: "MatchEngine") -> np.ndarray:
+def reaction(eng: "MatchEngine") -> np.ndarray:
     """Seconds before each player sets off for the ball once it has been struck (or has come
     loose). The man a pass is for knows it's coming."""
     if eng.state == "pass" and eng.pass_info is not None and eng.pass_info.receiver >= 0:

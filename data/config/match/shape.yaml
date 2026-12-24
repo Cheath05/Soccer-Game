@@ -29,7 +29,8 @@ defending:
                             # 4-5-1 and a 4-2-3-1 as a 4-4-1-1
   phases: {def_low: 18.0, def_mid: 46.0, def_high: 78.0}  # ball x (m from our goal) at which each
                             # of a formation's defending shapes is taken up in full
-  ease: 0.9                 # s: how slowly places follow the ball
+  ease: 0.9                 # s: how slowly places follow the ball, dropping back with it...
+  ease_up: 2.0              # ...and going across or back up the pitch
 # A tired side holds a looser shape (match-believability.md section J): its tiredness is 1 minus
 # its outfield players' mean stamina (0 at kick-off, about 0.2-0.3 late on). It presses from
 # closer in (its pressing trigger x (1 - press x tiredness)) and lets the gaps behind its

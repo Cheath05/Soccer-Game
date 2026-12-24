@@ -100,7 +100,7 @@ def _team(eng: "MatchEngine", team: int) -> None:
             attack.X_FRONT - attack.X_BACK)
         places[:, 1] = MID_Y + (form[:, 1] - 0.5) * width
         if layout.keeper >= 0:
-            places[layout.keeper] = defence.keeper_spot(bx, by)
+            places[layout.keeper] = defence.keeper_spot(eng, bx, by)
     elif attacking:
         places, (back, front), width = attack.places(eng, team, layout, bx, by)
     else:
@@ -121,15 +121,20 @@ def _team(eng: "MatchEngine", team: int) -> None:
     if restart is not None:
         if layout.keeper >= 0 and not kickoff:
             places[layout.keeper] = ((min(max(back - 18, 4.0), 18.0), MID_Y) if attacking
-                                     else defence.keeper_spot(bx, by))
+                                     else defence.keeper_spot(eng, bx, by))
         eng.place[idx] = eng.att_points(team, places)
         set_pieces.arrange(eng, team, idx, places, attacking)
         eng.target[idx] = eng.att_points(team, places)
         return
-    # Everyone's place follows the ball with a little lag, sooner without the ball than with it.
+    # Everyone's place follows the ball with a little lag: least when he has to drop back with it.
     settled = eng.att_points(team, eng.place[idx])
-    ease = eng.defs.attack.shape.ease if attacking else eng.defs.shape.defending.ease
-    settled += (places - settled) * (1 - math.exp(-UPDATE / ease))
+    if attacking:
+        settled += (places - settled) * (1 - math.exp(-UPDATE / eng.defs.attack.shape.ease))
+    else:
+        rules = eng.defs.shape.defending
+        ease = np.full_like(places, rules.ease_up)
+        ease[places[:, 0] < settled[:, 0], 0] = rules.ease
+        settled += (places - settled) * (1 - np.exp(-UPDATE / ease))
     eng.place[idx] = eng.att_points(team, settled)
 
     if eng.t < eng.box_until and _box_is_live(eng):
@@ -160,6 +165,13 @@ def _team(eng: "MatchEngine", team: int) -> None:
         if chaser is not None:
             eng.target[chaser] = eng.meet_spot[chaser]
             eng.urgent[chaser] = True
+    if attacking and layout.keeper >= 0 and receiver != int(idx[layout.keeper]):
+        # Off one of ours it can still be going into our goal, or running loose near it.
+        keeper = int(idx[layout.keeper])
+        fetches = defence.goes_for_it(eng, team, keeper)
+        if fetches is not None:
+            eng.target[keeper] = eng.to_pitch(team, *fetches)
+            eng.urgent[keeper] = True
 
 
 def _phase(eng: "MatchEngine", ball_x: float, attacking: bool) -> Phase:
@@ -253,9 +265,7 @@ def _stay_in_the_box(eng: "MatchEngine", team: int, idx: np.ndarray,
     if not attacking:
         defence._press(eng, team, idx.tolist(), layout, targets, own, *ball)
         if layout.keeper >= 0:
-            opps = eng.team_indices(1 - team)
-            defence._keeper(eng, team, idx.tolist(), layout, targets, own, opps,
-                            eng.att_points(team, eng.pos[opps]), *ball)
+            defence._keeper(eng, team, idx.tolist(), layout, targets, own, *ball)
     elif layout.keeper >= 0:
         targets[layout.keeper] = (15.0, MID_Y)
     return targets

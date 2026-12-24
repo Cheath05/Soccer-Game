@@ -346,9 +346,9 @@ def _set_off(eng: "MatchEngine", i: int, what: int, x: float, y: float, line: fl
         # When he'll be where he wants it: a little short of the line, at a run.
         away = max(0.0, line - r.release - x)
         lead = math.hypot(eng.spot[i, 0] - x, eng.spot[i, 1] - y) / max(eng.spot[i, 0] - x, 1.0)
-        until = 0.35 + away * min(lead, 1.6) / max(0.75 * float(eng.top[i]), 1.0)
+        until = r.starts + away * min(lead, 1.6) / max(r.pace * float(eng.top[i]), 1.0)
         lasts = max(lasts, until + 0.8)
-        eng.wants_it[i] = eng.t + until + 0.3
+        eng.wants_it[i] = eng.t + until + r.waits
         actions.call_for_it(eng, carrier, i, until)
     elif what == ARRIVE:
         eng.spot[i] = (LENGTH - 11.5, MID_Y - side * float(eng.rng.uniform(-3.0, 6.0)))

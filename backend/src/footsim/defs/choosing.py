@@ -27,6 +27,7 @@ class PassPullDef(DefModel):
     over_from: float = Field(ge=0)
     closest: float = Field(ge=0)
     cramped: float = Field(ge=0)
+    crowded: float = Field(ge=0)
     throws: float
     free: float = Field(ge=0)
     room: SpaceDef
@@ -46,6 +47,7 @@ class ShotPullDef(DefModel):
     per_log: tuple[float, float]
     wide: float = Field(ge=0)
     least: float = Field(ge=0, lt=1)
+    far: float = Field(gt=0)
 
 
 class CrossPullDef(DefModel):
@@ -57,9 +59,11 @@ class CrossPullDef(DefModel):
 class CarryPullDef(DefModel):
     runs: float
     inside: float
+    central: float = Field(ge=0)
     at_a_man: float
     waits: float
     clears: float
+    kept: float = Field(ge=0, le=1)
 
 
 class LeaningsDef(DefModel):

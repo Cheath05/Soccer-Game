@@ -138,8 +138,11 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
     from_behind = tackler_x > carrier_x + 0.5  # he's chasing, not goal-side
     foul = p.foul_chance * eng.a(k, "aggression") / 65
     foul *= (1.3 if sliding else 1.0) * (1.25 if from_behind else 1.0)
+    foul *= p.fouls_by_place.at(carrier_x)
     if in_own_box(carrier_x, carrier_y):
         foul *= p.box_foul_scale
+    elif denies_goal_chance(eng, k, i):  # he'd be sent off for it, and he knows it
+        foul *= p.dogso.care
     if eng.yellows[k]:
         # A booked player stays on his feet, whoever starts the duel. (It also cut how often he
         # tackled until 2.4: applied twice, it made second yellows almost impossible.)
@@ -287,12 +290,21 @@ def commit_foul(eng: "MatchEngine", fouler: int, victim: int, *, sliding: bool =
         eng.award_restart("free_kick", victim_team, at)
 
 
-def aerial_foul(eng: "MatchEngine", attacker: int, defender: int) -> None:
-    """A contested header ends in a foul: usually the attacker pushing."""
-    if eng.rng.random() < 0.7:
+def aerial_foul(eng: "MatchEngine", attacker: int, defender: int) -> bool:
+    """A push as two men go up for a header: usually the attacker's. False if the referee lets it
+    go, as he nearly always does a defender's in his own box."""
+    p = eng.defs.duels
+    ours = eng.rng.random() < p.aerial.pushes
+    if not ours and in_own_box(*eng.to_att(int(eng.team_of[defender]), float(eng.ball[0]),
+                                           float(eng.ball[1]))) \
+            and eng.rng.random() >= p.box_foul_scale:
+        return False
+    eng.pass_info = None
+    if ours:
         commit_foul(eng, attacker, defender, source="aerial")
     else:
         commit_foul(eng, defender, attacker, source="aerial")
+    return True
 
 
 def injure(eng: "MatchEngine", i: int) -> None:

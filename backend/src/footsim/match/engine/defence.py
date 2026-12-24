@@ -23,9 +23,21 @@ import numpy as np
 import numpy.typing as npt
 
 from footsim.defs.positions import PositionGroup
+from footsim.match.engine import chase
 from footsim.match.engine.attack import X_BACK, X_FRONT, phase_mix
 from footsim.match.engine.layout import Layout
-from footsim.match.engine.pitch import LENGTH, MID_Y, clamp, norm, norms
+from footsim.match.engine.movement import run_distance
+from footsim.match.engine.pitch import (
+    BOX_DEPTH,
+    BOX_HALF,
+    GOAL_HALF,
+    GOAL_HEIGHT,
+    LENGTH,
+    MID_Y,
+    clamp,
+    norm,
+    norms,
+)
 from footsim.match.engine.state import Intent
 
 if TYPE_CHECKING:
@@ -37,6 +49,7 @@ Array = npt.NDArray[np.float64]
 X_MID = 0.42  # formation x of the midfield line (central midfielders .40, wide ones .44)
 DANGER = 38.0  # m from our goal: the ball is always engaged this close, with a second man covering
 UPDATE = 0.3  # s between updates (engine.TARGET_EVERY ticks)
+_SOON = np.arange(0.1, 4.6, 0.1)  # s from now: where a keeper looks at the ball's path
 
 
 # --- the shape ---------------------------------------------------------------------------
@@ -107,7 +120,7 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
     _mark(eng, team, players, layout, targets, three, pressing, bx, by)
     _get_back(eng, players, layout, targets, own, bx)
     if layout.keeper >= 0:
-        _keeper(eng, team, players, layout, targets, own, opps, opp_pts, bx, by)
+        _keeper(eng, team, players, layout, targets, own, bx, by)
     return targets
 
 
@@ -387,12 +400,14 @@ def _cover(eng: "MatchEngine", players: list[int], outfield: list[int], targets:
 
 def _get_back(eng: "MatchEngine", players: list[int], layout: Layout, targets: Array, own: Array,
               bx: float) -> None:
-    """A man out of his place gets back to it, in a hurry when the ball's near our goal."""
-    near, far = eng.defs.defending.catch_up
-    seconds = near + (far - near) * clamp((bx - 25.0) / 40.0, 0.0, 1.0)
+    """A man out of his place gets back to it, in a hurry if it's behind him and the ball's near
+    our goal. Going across, or back up the pitch, he takes his time."""
+    rules = eng.defs.defending.catch_up
+    seconds = rules.near + (rules.far - rules.near) * clamp((bx - 25.0) / 40.0, 0.0, 1.0)
     idx = np.array(players)
-    gaps = norms(targets - own, axis=1)
-    pace = gaps / (seconds * eng.top[idx])
+    way = targets - own
+    gaps = norms(way, axis=1)
+    pace = gaps / (np.where(way[:, 0] < -0.5 * gaps, 1.0, rules.easy) * seconds * eng.top[idx])
     gaits = eng.defs.movement.gaits
     easy = np.minimum(gaits.jog, gaits.walk + gaits.per_metre * gaps)
     for k in np.flatnonzero(pace > easy).tolist():
@@ -409,7 +424,7 @@ def _get_back(eng: "MatchEngine", players: list[int], layout: Layout, targets: A
 
 
 def _keeper(eng: "MatchEngine", team: int, players: list[int], layout: Layout, targets: Array,
-            own: Array, opps: np.ndarray, opp_pts: Array, bx: float, by: float) -> None:
+            own: Array, bx: float, by: float) -> None:
     rules = eng.defs.defending.keeper
     k = layout.keeper
     i = players[k]
@@ -417,25 +432,14 @@ def _keeper(eng: "MatchEngine", team: int, players: list[int], layout: Layout, t
         if eng.shot_info is not None and eng.shot_info.keeper == i:  # going for the shot
             targets[k] = eng.to_att(team, *eng.target[i].tolist())
         else:
-            targets[k] = keeper_spot(bx, by)
+            targets[k] = keeper_spot(eng, bx, by)
         return
-    rolling = ball_to_goal(eng, team)
-    if rolling is not None:  # a ball rolling towards our goal: go and meet it
-        targets[k] = rolling
+    fetches = goes_for_it(eng, team, i)
+    if fetches is not None:
+        targets[k] = fetches
         eng.urgent[i] = True
         return
-    if eng.owner < 0 and eng.state in ("pass", "loose"):
-        x, y = eng.to_att(team, *eng.meet_spot[i].tolist())
-        slow, quick = rules.sure
-        sure = slow + (quick - slow) * eng.a(i, "gk_rushing_out") / 100
-        rivals = [int(o) for o in opps if eng.group[int(o)] is not PositionGroup.GK]
-        soonest = min((float(eng.meet_at[o]) for o in rivals), default=math.inf)
-        if (math.hypot(x, y - MID_Y) < rules.sweeps and float(eng.meet_at[i]) + sure < soonest
-                and x < bx + 1.0):
-            targets[k] = (x, y)
-            eng.urgent[i] = True
-            return
-    targets[k] = keeper_spot(bx, by)
+    targets[k] = keeper_spot(eng, bx, by)
     if eng.owner >= 0 and bx < rules.closes and abs(by - MID_Y) < 16.0:
         # Is he clean through? Nobody but the keeper between him and the goal.
         outfield = own[layout.outfield]
@@ -447,28 +451,55 @@ def _keeper(eng: "MatchEngine", team: int, players: list[int], layout: Layout, t
             eng.urgent[i] = True
 
 
-def ball_to_goal(eng: "MatchEngine", team: int) -> tuple[float, float] | None:
-    """Where a moving ball will cross our goal line inside the goal area, if it will, while
-    it isn't a shot (keepers deal with shots in the shot model)."""
-    if eng.state not in ("pass", "loose") or eng.restart is not None:
+def goes_for_it(eng: "MatchEngine", team: int, i: int) -> tuple[float, float] | None:
+    """Where ``team``'s keeper ``i`` goes for a ball nobody has, if he does: the handiest place on
+    its way that he's sure to be at before any of them, better in his own box, where he can use his
+    hands. He leaves it to a team-mate who's there first, but one on its way into our goal he goes
+    for whatever happens. None if he'd better stay where he is."""
+    if eng.owner >= 0 or eng.state not in ("pass", "loose") or eng.restart is not None:
         return None
-    x, y = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
-    vx = float(eng.ball_v[0]) * eng.attack_dir[team]
-    vy = float(eng.ball_v[1]) * eng.attack_dir[team]
-    if vx > -1.0 or x > 30:
+    rules = eng.defs.defending.keeper
+    speed = float(norm(eng.ball_v))
+    along, high = chase.path(eng, _SOON)
+    spots = eng.ball + eng.ball_v / max(speed, 1e-6) * along[:, None]
+    at = eng.att_points(team, spots)
+    over = np.flatnonzero(at[:, 0] <= 0.0)
+    going_in = bool(len(over)) and abs(float(at[over[0], 1]) - MID_Y) < GOAL_HALF + 0.5 \
+        and float(high[over[0]]) < GOAL_HEIGHT + 0.3
+    ours = eng.state == "pass" and eng.pass_info is not None \
+        and int(eng.team_of[eng.pass_info.passer]) == team
+    if ours and not going_in:
+        return None  # it's for somebody else
+    hands = (at[:, 0] < BOX_DEPTH) & (np.abs(at[:, 1] - MID_Y) < BOX_HALF)
+    way = spots - eng.pos[i]
+    need = norms(way, axis=1)
+    pace = (way @ eng.vel[i]) / np.maximum(need, 1e-6)
+    wait = max(0.0, float(chase.reaction(eng)[i]) - (eng.t - eng.free_since))
+    can = chase.REACH + run_distance(eng, i, _SOON - wait, pace)
+    there = ((at[:, 0] > 0.3) & (high <= np.where(hands, rules.hands, chase.HEAD))
+             & (np.hypot(at[:, 0], at[:, 1] - MID_Y) < rules.sweeps) & (can >= need))
+    rivals = eng.outfield_indices(1 - team)
+    slow, quick = rules.sure
+    sure = slow + (quick - slow) * eng.a(i, "gk_rushing_out") / 100
+    safe = there & (_SOON + sure < float(np.min(eng.meet_at[rivals], initial=math.inf)))
+    if safe.any():
+        n = int(np.argmin(np.where(safe, need + rules.outside * ~hands, np.inf)))
+        mates = eng.outfield_indices(team)
+        first = float(np.min(eng.meet_at[mates], initial=math.inf))
+        if not going_in and first < _SOON[n] - (rules.leaves if hands[n] else 0.0):
+            return None
+    elif going_in:  # he may not get there, but he has to try
+        n = int(np.argmax(there)) if there.any() else int(over[0])
+    else:
         return None
-    time_to_line = x / -vx
-    cross_y = y + vy * time_to_line
-    if abs(cross_y - MID_Y) > 9.0:
-        return None
-    meet = min(time_to_line, 0.6)  # meet it a little before it gets there
-    return max(0.6, x + vx * (time_to_line - meet)), y + vy * (time_to_line - meet)
+    return max(float(at[n, 0]), 0.5), float(at[n, 1])
 
 
-def keeper_spot(bx: float, by: float) -> tuple[float, float]:
+def keeper_spot(eng: "MatchEngine", bx: float, by: float) -> tuple[float, float]:
     """On the line from the ball to the middle of the goal, further off his line the further
     away the ball is."""
-    dx, dy = bx, by - MID_Y
+    dx, dy = max(bx, 0.0), by - MID_Y
     distance = max(math.hypot(dx, dy), 1.0)
-    depth = clamp(1.5 + distance * 0.06, 1.0, 7.0)
-    return depth * dx / distance + 0.5, MID_Y + depth * dy / distance
+    rules = eng.defs.defending.keeper.off_his_line
+    depth = float(np.interp(distance, rules.ball, rules.out))
+    return max(depth * dx / distance, 0.5), MID_Y + depth * dy / distance

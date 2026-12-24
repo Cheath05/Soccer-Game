@@ -69,7 +69,8 @@ def cross(eng: "MatchEngine", info: "PassInfo") -> bool:
     # It has come in low: whoever is closest, the defender goal-side of it having a start.
     us, them = _closest(eng, ours), _closest(eng, theirs)
     lead = (them[1] - rules.goal_side) - us[1]
-    if them[0] < 0 or (us[0] >= 0 and eng.rng.random() < float(actions._sigmoid(lead / 0.7))):
+    if them[0] < 0 or (us[0] >= 0 and eng.rng.random() < float(actions._sigmoid(
+            lead / rules.start))):
         actions.first_touch(eng, us[0], info)
     else:
         actions._take(eng, them[0], info)
@@ -134,9 +135,7 @@ def _goes_up(eng: "MatchEngine", info: "PassInfo", us: int, them: int) -> bool:
     rules = eng.defs.duels.aerial
     team = int(eng.team_of[info.passer])
     fought = us >= 0 and them >= 0
-    if fought and eng.rng.random() < rules.foul:
-        eng.pass_info = None
-        duels.aerial_foul(eng, us, them)
+    if fought and eng.rng.random() < rules.foul and duels.aerial_foul(eng, us, them):
         return True
     won = us >= 0 and (them < 0 or eng.rng.random() < float(actions._sigmoid(
         (strength(eng, us) - strength(eng, them)) / rules.scale - rules.facing)))
@@ -214,9 +213,11 @@ def _finds_somebody(eng: "MatchEngine", k: int, fought: bool) -> bool:
 
 def _drops_loose(eng: "MatchEngine", k: int) -> None:
     """He gets his head to it, but it goes to nobody."""
+    rules = eng.defs.duels.aerial.drops
     team = int(eng.team_of[k])
-    way = math.atan2(float(eng.ball_v[1]), float(eng.ball_v[0])) + float(eng.rng.normal(0, 1.2))
-    pace = float(eng.rng.uniform(4.0, 9.0))
+    way = (math.atan2(float(eng.ball_v[1]), float(eng.ball_v[0]))
+           + float(eng.rng.normal(0, rules.turns)))
+    pace = float(eng.rng.uniform(*rules.pace))
     actions.runs_loose(eng, k, np.array([math.cos(way), math.sin(way)]) * pace,
-                       up=float(eng.rng.uniform(0.5, 2.5)), height=1.9)
+                       up=float(eng.rng.uniform(*rules.lift)), height=rules.height)
     eng.emit("knock_down", team, k)

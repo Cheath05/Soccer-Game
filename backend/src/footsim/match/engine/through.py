@@ -37,10 +37,6 @@ if TYPE_CHECKING:
 Array = npt.NDArray[np.float64]
 
 _ON_THE_WAY = np.array([0.3, 0.55, 0.8, 1.0])  # shares of its travel at which it can be cut out
-FINISHING_RANGE = 14.0  # m from goal: a man clean through goes no closer before he shoots
-WITH_BALL = 6.8  # m/s he runs at with the ball
-SHOT_PACE = 20.0  # m/s
-IN_THE_WAY = 1.5  # m from his way to goal
 _FURTHER_ON = np.array([0.0, 3.0, 7.0])  # m
 
 
@@ -128,7 +124,7 @@ def prospect(eng: "MatchEngine", spots: Array) -> Array:
     away = np.hypot(LENGTH - spots[:, 0], MID_Y - spots[:, 1])
     square = clip(1.15 - np.abs(spots[:, 1] - MID_Y) / 40.0, 0.3, 1.0)
     result: Array = (rules.clean * square
-                     * np.exp(-np.maximum(0.0, away - FINISHING_RANGE) / rules.fades))
+                     * np.exp(-np.maximum(0.0, away - rules.finish.shoots) / rules.fades))
     return result
 
 
@@ -143,7 +139,7 @@ def clean_through(eng: "MatchEngine", spots: Array, seconds: Any, men: npt.NDArr
     away = np.hypot(LENGTH - spots[:, 0], MID_Y - spots[:, 1])
     begins = np.broadcast_to(np.asarray(seconds, dtype=float), len(spots))
     clean = ~_cut_off(eng, spots, np.array([[LENGTH, MID_Y]]), begins,
-                      np.maximum(away - FINISHING_RANGE, 0.0), men, theirs)
+                      np.maximum(away - eng.defs.passing.through.finish.shoots, 0.0), men, theirs)
     if ball is not None:
         clean &= ~_cut_off(eng, ball[None, :], spots, np.zeros(len(spots)),
                            np.full(len(spots), LENGTH), men, theirs)
@@ -167,10 +163,12 @@ def _cut_off(eng: "MatchEngine", start: Array, end: Array, begins: Array, runs: 
     on = np.clip(ahead, 0.0, far[:, None, None])
     need = np.sqrt((on - along) ** 2 + across**2)
     runs = runs[:, None, None]
-    time = (begins[:, None, None] + np.minimum(on, runs) / WITH_BALL
-            + np.maximum(on - runs, 0.0) / SHOT_PACE)
+    rules = eng.defs.passing.through.finish
+    time = (begins[:, None, None] + np.minimum(on, runs) / rules.runs
+            + np.maximum(on - runs, 0.0) / rules.shot)
     can = run_distance(eng, men[None, :, None], time - eng.reads_pass[men][None, :, None])
-    result: npt.NDArray[np.bool_] = ((ahead >= 0) & (can + IN_THE_WAY >= need)).any(axis=(1, 2))
+    result: npt.NDArray[np.bool_] = ((ahead >= 0) & (can + rules.in_the_way >= need)).any(
+        axis=(1, 2))
     return result
 
 
@@ -199,7 +197,7 @@ def _over_the_top(eng: "MatchEngine", i: int, team: int, spots: Array, distance:
     """The chance each ball, lifted over them to drop there, comes off: he has to be there as it
     comes down, and with a defender under it too it's a header."""
     rules = eng.defs.passing.through
-    flight = actions.flight_time(distance)
+    flight = actions.flight_time(eng, distance)
     late = seconds - flight
     meets = np.exp(-((late / rules.timing) ** 2))
     if not len(opps):

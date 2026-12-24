@@ -7,13 +7,15 @@
 # shot's xG. The choice to shoot, the header's choice to go for goal and the recorded xG all
 # use it. The shooter's finishing and the keeper then move the real chance around it.
 chance:
-  intercept: -0.0645
-  angle: 1.1768        # per radian the posts make from the ball
-  distance: -0.1195    # per metre to the goal's centre
-  header: -0.8934
-  cone: -0.3975        # per outfield defender between the ball and the posts...
+  intercept: -0.2377
+  angle: 1.1699        # per radian the posts make from the ball
+  distance: -0.1127    # per metre to the goal's centre
+  header: -0.8583
+  cone: -0.3944        # per outfield defender between the ball and the posts...
   cone_max: 3          # ...counting at most this many
-  closeness: -1.0379   # the nearest outfield defender's pressure (defending.yaml shot_pressure)
+  closeness: -0.9570   # the nearest outfield defender's pressure (defending.yaml shot_pressure)
+  beaten: 0.7934       # the keeper is out of it: from where he is, his dive reaches...
+  beaten_below: 0.3    # ...this share or less of the goal as the shooter sees it
 
 # The ratings the fit stands for: averages of Premier League players in the world data
 # (attackers' finishing; attackers' and midfielders' long shots; centre-backs' and strikers'

@@ -45,6 +45,7 @@ pace:                         # how that time is shared out (match/live/pace.py)
   thrift: 2.5                 # how strongly the price follows the budget
   keep: 0.6                   # share of the price that keeps a slow stretch going
   around: [1.0, 2.5]          # match seconds of ``close`` before and after a shot, a save or a goal
+                              # (after a goal it goes straight on: the picture has been held on it)
   taking: [2, 4]              # match seconds of ``action`` before and after a set piece is taken
   decision: [0.5, 3]          # ...around a penalty being given or a sending-off
   kickoff: 4                  # ...at the start of a half

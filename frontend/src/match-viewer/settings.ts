@@ -30,16 +30,31 @@ let cached: LiveSettings | null = null
 
 export function getSettings(): LiveSettings {
   if (cached) return cached
-  let stored: Partial<LiveSettings> = {}
+  let stored: unknown = null
   try {
-    stored = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}') as Partial<LiveSettings>
+    stored = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null')
   } catch {
-    stored = {}
+    // not something we wrote
   }
-  cached = { ...DEFAULTS, ...stored, names: { ...DEFAULTS.names, ...stored.names } }
-  if (cached.view !== 'tactical') cached.view = 'broadcast'
-  return cached
+  return (cached = settingsFrom(stored))
 }
+
+/** The settings in what was stored, with the usual ones for anything that's missing or makes no sense. */
+export function settingsFrom(stored: unknown): LiveSettings {
+  const s = fields(stored)
+  const names = fields(s.names)
+  const on = (v: unknown, usual: boolean) => (typeof v === 'boolean' ? v : usual)
+  return {
+    view: s.view === 'tactical' ? 'tactical' : 'broadcast',
+    names: { broadcast: on(names.broadcast, DEFAULTS.names.broadcast), tactical: on(names.tactical, DEFAULTS.names.tactical) },
+    radar: on(s.radar, DEFAULTS.radar),
+    sound: on(s.sound, DEFAULTS.sound),
+    volume: typeof s.volume === 'number' && Number.isFinite(s.volume) ? Math.min(100, Math.max(0, s.volume)) : DEFAULTS.volume,
+    vibration: on(s.vibration, DEFAULTS.vibration),
+  }
+}
+
+const fields = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {})
 
 export function setSettings(change: Partial<LiveSettings>) {
   cached = { ...getSettings(), ...change }

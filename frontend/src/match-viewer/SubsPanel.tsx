@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Group, Progress, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip } from '@mantine/core'
+import { Badge, Button, Checkbox, Group, Progress, ScrollArea, SegmentedControl, Stack, Table, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { useState } from 'react'
 
 import { POSITION_ORDER, matchRatingColor } from '../lib/format'
@@ -89,18 +89,24 @@ export default function SubsPanel({ match, onInspect }: { match: LiveMatch; onIn
                 style={{ cursor: 'pointer' }}
                 onClick={() => setOff(off === p.player_id ? null : p.player_id)}
               >
-                <Table.Td>{p.number}</Table.Td>
                 <Table.Td>
-                  <Text
-                    size="sm"
+                  {/* the whole row picks him, and this lets a keyboard do it */}
+                  <UnstyledButton fz="sm" aria-pressed={off === p.player_id} aria-label={`${p.number}, take ${p.short_name} off`}>
+                    {p.number}
+                  </UnstyledButton>
+                </Table.Td>
+                <Table.Td>
+                  <UnstyledButton
+                    fz="sm"
                     td="underline dotted"
+                    title="His player card"
                     onClick={(event) => {
                       event.stopPropagation()
                       onInspect(p.index)
                     }}
                   >
                     {p.short_name}
-                  </Text>
+                  </UnstyledButton>
                 </Table.Td>
                 <Table.Td>{p.position}</Table.Td>
                 <Table.Td ta="center">
@@ -165,7 +171,11 @@ export default function SubsPanel({ match, onInspect }: { match: LiveMatch; onIn
                   style={{ cursor: 'pointer' }}
                   onClick={() => setOn(on === b.player_id ? null : b.player_id)}
                 >
-                  <Table.Td>{b.number}</Table.Td>
+                  <Table.Td>
+                    <UnstyledButton fz="sm" aria-pressed={on === b.player_id} aria-label={`${b.number}, bring ${b.short_name} on`}>
+                      {b.number}
+                    </UnstyledButton>
+                  </Table.Td>
                   <Table.Td>{b.short_name}</Table.Td>
                   <Table.Td>
                     <Tooltip label={b.positions.join(', ') || b.position}>

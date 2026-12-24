@@ -1,7 +1,7 @@
 import { Alert, Box, Button, Card, Checkbox, CloseButton, Group, ScrollArea, SegmentedControl, Select, Stack, Tabs, Text } from '@mantine/core'
 import { useNavigate, useParams } from '@tanstack/react-router'
-import { useMediaQuery } from '@mantine/hooks'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useFocusReturn, useFocusTrap, useMediaQuery } from '@mantine/hooks'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 import { useCareer } from '../api/hooks'
 import { useDevice, useTall } from '../lib/device'
@@ -53,6 +53,17 @@ export default function LivePage() {
       setPanel(false)
     }
   }, [layout])
+  // While it's open the keyboard stays in it; Escape puts it away, unless that's for a list open in it.
+  const trap = useFocusTrap(panel)
+  useFocusReturn({ opened: panel })
+  const dialog = layout === 'side' && {
+    role: 'dialog',
+    'aria-modal': true,
+    'aria-label': 'Commentary, stats, tactics and subs',
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+      if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[data-mantine-stop-propagation]')) setPanel(false)
+    },
+  }
   // The picture is the star: as tall as it can be with the controls still under it.
   const tall = useTall()
   const heightFor = useCallback(
@@ -88,8 +99,19 @@ export default function LivePage() {
     const timer = window.setTimeout(() => setOffer(null), 8000)
     return () => window.clearTimeout(timer)
   }, [offer])
+  // A replay's buttons take the place of the match's, and back again: whoever is using the keyboard goes
+  // on from the first of them, instead of from the top of the page.
+  const main = useRef<HTMLDivElement>(null)
+  const held = useRef(false)
+  useEffect(() => {
+    if (held.current && document.activeElement === document.body) {
+      main.current?.querySelector<HTMLElement>('.fs-live-controls button:enabled')?.focus({ preventScroll: true })
+    }
+    held.current = false
+  }, [replay])
   // The match is paused while a replay is on, and then left as it was.
   const watch = (clip: Clip) => {
+    held.current = document.activeElement !== document.body
     if (!replay) {
       wasPlaying.current = !!live && !live.paused && !live.atBreak && !live.finished
       if (wasPlaying.current) send({ type: 'pause' })
@@ -99,6 +121,7 @@ export default function LivePage() {
     setReplay(clip)
   }
   const endReplay = useCallback(() => {
+    held.current = document.activeElement !== document.body
     if (wasPlaying.current && copy.state?.paused) send({ type: 'resume' })
     wasPlaying.current = false
     setReplay(null)
@@ -134,7 +157,7 @@ export default function LivePage() {
       <div className="fs-live-score">
         <ScoreBar match={match} competition={competition} firstLeg={firstLeg} unseenGoalT={unseenT} layout={layout} />
       </div>
-      <div className="fs-live-main">
+      <div className="fs-live-main" ref={main}>
         <div className="fs-live-picture" ref={picture}>
           <MatchView match={match} fixture={Number(fixtureId)} view={view} debug={debug} upright={portrait} selected={selected} onSelect={setSelected} onGoalView={setGoalView} heightFor={heightFor} replay={replay} onReplayOver={endReplay} onClip={onClip} />
           <GoalBanner goal={replay || ended ? null : goalView.banner} live={live} />
@@ -211,7 +234,7 @@ export default function LivePage() {
         </div>
       </div>
 
-      <div className="fs-live-panel" data-open={panel || undefined}>
+      <div className="fs-live-panel" data-open={panel || undefined} ref={trap} {...dialog}>
         <div className="fs-live-close">
           <Text fw={700}>
             {home?.name} v {away?.name}

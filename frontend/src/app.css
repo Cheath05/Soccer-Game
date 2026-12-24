@@ -269,9 +269,10 @@ body { -webkit-font-smoothing: antialiased; }
   background: var(--fs-bg);
   transform: translateX(102%);
   visibility: hidden;
-  transition: transform 0.22s ease, visibility 0.22s;
+  transition: transform 0.22s ease, visibility 0s 0.22s;
 }
-.fs-live[data-layout='side'] .fs-live-panel[data-open] { transform: none; visibility: visible; }
+/* it's there as soon as it starts to slide in: the keyboard's focus goes to it */
+.fs-live[data-layout='side'] .fs-live-panel[data-open] { transform: none; visibility: visible; transition-delay: 0s; }
 .fs-live[data-layout='side'] .fs-live-panel > .mantine-Card-root { border: 0; border-radius: 0; min-height: 100%; }
 .fs-live[data-layout='side'] .fs-live-replay { right: max(12px, env(safe-area-inset-right)); }
 .fs-live[data-layout='side'] .fs-live-close { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; }

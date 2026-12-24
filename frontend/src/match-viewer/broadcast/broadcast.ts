@@ -128,7 +128,7 @@ export class Broadcast {
       this.starFor = 0.8
     } else if (this.starFor <= 0) this.star = -1
     this.goals.step(dt)
-    this.stadium?.step(dt)
+    this.stadium?.step(dt, look.calm)
     this.bench?.step(dt, cast)
   }
 

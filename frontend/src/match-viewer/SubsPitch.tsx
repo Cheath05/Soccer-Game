@@ -101,6 +101,18 @@ export default function SubsPitch({ match, onInspect }: { match: LiveMatch; onIn
     setSel(sel?.id === b.player_id ? null : { kind: 'bench', id: b.player_id })
   }
 
+  /** What makes one of these do from the keyboard what a click on it does. */
+  const button = (act: () => void) => ({
+    role: 'button',
+    tabIndex: 0,
+    onClick: act,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      act()
+    },
+  })
+
   const finish = () => {
     setDrag(null)
     setOver(null)
@@ -166,7 +178,7 @@ export default function SubsPitch({ match, onInspect }: { match: LiveMatch; onIn
                 e.preventDefault()
                 dropOnSlot(slot.id)
               }}
-              onClick={() => clickSlot(slot.id)}
+              {...button(() => clickSlot(slot.id))}
               title={`Empty ${slot.position} slot: drag a player here, or pick a player and click it`}
               style={{ left, top, transform: 'translate(-50%, -50%)', width: 66, textAlign: 'center', cursor: picked !== null || sel ? 'pointer' : 'default' }}
             >
@@ -215,7 +227,7 @@ export default function SubsPitch({ match, onInspect }: { match: LiveMatch; onIn
                 e.preventDefault()
                 dropOnPlayer(p)
               }}
-              onClick={() => tapPitch(p)}
+              {...button(() => tapPitch(p))}
               title={`${p.name} · ${p.position} · OVR ${p.ovr} · match rating ${p.rating.toFixed(1)} · energy ${p.energy}%${leaving.has(p.player_id) ? ' · going off at the next stoppage' : ''}`}
               style={{ left, top, transform: 'translate(-50%, -50%)', width: 66, textAlign: 'center', cursor: 'grab' }}
             >

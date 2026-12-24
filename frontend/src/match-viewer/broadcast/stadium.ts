@@ -206,8 +206,9 @@ export class Stadium {
     this.far = skyline(seed, light.night)
   }
 
-  step(dt: number) {
-    this.t += dt
+  /** ``calm``: nobody and nothing moves about, for someone who has asked for less of that. */
+  step(dt: number, calm: boolean) {
+    if (!calm) this.t += dt
     for (let i = 0; i < 2; i++) {
       this.scarves[i] = Math.max(0, this.scarves[i] - dt / 5)
     }

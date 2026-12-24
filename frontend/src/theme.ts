@@ -18,6 +18,7 @@ export const theme = createTheme({
   primaryColor: 'teal',
   primaryShade: { light: 5, dark: 5 },
   autoContrast: true, // white text on the accent
+  respectReducedMotion: true, // nothing slides or fades in for someone who has asked for less movement
   colors: { teal: accent, dark },
   defaultRadius: 'md',
   fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',

@@ -39,7 +39,7 @@ export default function PlayerCard({ player, kit, onClose, onRole }: { player: P
             {player.number}. {player.name}
           </Text>
         </Group>
-        <CloseButton size="sm" onClick={onClose} />
+        <CloseButton size="sm" aria-label="Close" onClick={onClose} />
       </Group>
       <Group justify="space-between" mb={6}>
         <Text size="xs" c="dimmed">

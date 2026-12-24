@@ -101,10 +101,11 @@ def test_a_half_takes_about_five_minutes_at_1x(seen: Viewer) -> None:
         real = session.planner.pace.seconds(start, end)
         real += session.p.goal_pause * sum(start < t <= end for t in goals)
         assert real == pytest.approx(session.p.real_seconds_per_half, rel=0.15)
-    # The same match at 8x takes an eighth of that, but for the goals.
+    # The same match at 8x takes an eighth of that, but for the goals (and a message at most at
+    # each start and whistle).
     held = session.p.goal_pause * len(goals)
     total = session.planner.pace.seconds(0.0, session.engine.t) / 8 + held
-    assert seen.now == pytest.approx(total, abs=3 * TICK)
+    assert seen.now == pytest.approx(total, abs=4 * TICK)
 
 
 def test_shots_and_set_pieces_are_seen_near_real_time(seen: Viewer) -> None:
@@ -474,9 +475,10 @@ def test_back_to_the_full_match_while_looking_for_a_highlight(world: World) -> N
     session.apply({"type": "resume"}, 0.0)
     while session.engine.t < viewer.messages[-1]["t"] + 100:  # it has begun looking
         viewer.next()
+    reached = session.engine.t
     assert session.apply({"type": "mode", "value": "full"}, viewer.now) is None
     first = viewer.next()
-    assert first["frames"] and session.engine.t - first["t"] < 20
+    assert first["frames"] and reached - first["t"] < 20
     start, began = first["t"], viewer.now
     viewer.watch(2.0)
     assert session.planner.pace.seconds(start, viewer.messages[-1]["t"]) == pytest.approx(

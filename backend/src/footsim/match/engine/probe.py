@@ -34,12 +34,13 @@ REBOUND_WINDOW = 5.0
 PASS_BANDS = (("short", 14.0), ("medium", 32.0))
 BANDS = ("short", "medium", "long", "cross", "throw")
 # Where a failed pass went: its first decisive event.
-FAILURES = ("intercepted", "recovered", "loose", "offside", "aerial_lost", "foul",
+FAILURES = ("intercepted", "recovered", "blocked", "loose", "offside", "aerial_lost", "foul",
             "out_throw_in", "out_goal_kick", "out_corner", "out_other")
 REGATHER_WINDOW = 3.0  # s: a completed pass may be gathered this long after it stopped
 # Volume metrics also reported per minute of ball in play (the calibration principles).
 PER_BIP_MINUTE = ("goals", "shots", "shots_on_target", "xg", "passes", "corners", "fouls",
-                  "yellows", "reds", "offsides", "penalties", "tackles", "interceptions",
+                  "yellows", "reds", "offsides", "penalties", "tackles", "tackles_won",
+                  "interceptions",
                   "throw_ins", "goal_kicks", "high_regains")
 
 
@@ -240,6 +241,8 @@ def _pass_outcomes(log: Sequence[EngineEvent]) -> dict[str, Any]:
             fail("loose")
         elif ev.kind == "aerial" and d.get("won") != "attack":
             fail("aerial_lost")
+        elif ev.kind in ("pass_block", "cross_block"):
+            fail("blocked")
         elif ev.kind == "offside":
             fail("offside")
             restart = d.get("restart")

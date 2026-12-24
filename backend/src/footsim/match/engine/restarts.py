@@ -18,7 +18,7 @@ import numpy as np
 
 from footsim.defs.positions import PositionGroup
 from footsim.match.engine import actions
-from footsim.match.engine.pitch import LENGTH, MID_Y, WIDTH, in_box, norm
+from footsim.match.engine.pitch import LENGTH, MID_Y, WIDTH, clamp, in_box, norm
 from footsim.match.engine.state import TAKER_REACH, Restart
 
 if TYPE_CHECKING:
@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 def award(eng: "MatchEngine", kind: str, team: int, spot: tuple[float, float],
           variant: str | None = None) -> None:
     p = eng.defs.restarts
+    if kind == "corner":  # it's put down inside the quarter circle
+        spot = (clamp(spot[0], p.corner_in, LENGTH - p.corner_in),
+                clamp(spot[1], p.corner_in, WIDTH - p.corner_in))
     variant = variant or _variant(eng, kind, team, spot)
     timing = p.timing[variant]
     setup = float(eng.rng.uniform(*timing.setup))
@@ -148,6 +151,9 @@ def tick(eng: "MatchEngine") -> None:
              box_attackers=box_count(eng, restart.team, restart.team, taker) if corner else None,
              box_defenders=box_count(eng, 1 - restart.team, restart.team, None)
              if corner else None)
+    if corner or restart.variant == "dangerous_free_kick":
+        eng.box_team = restart.team
+        eng.box_until = eng.t + eng.defs.restarts.second_phase
     take(eng, restart, taker)
 
 

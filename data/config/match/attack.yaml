@@ -1,0 +1,183 @@
+# What a side does off the ball while it has it (match/engine/attack.py).
+#
+# Before the match overhaul everyone stood at a point that moved with the ball, forwards with a
+# taste for runs sprinted at the last line for as long as their side had the ball, and the men
+# near the ball picked the best of eight spots again every 0.3 s. Now each player has something to
+# do that lasts a few seconds: hold his place and find space round it, run in behind, overlap,
+# underlap, arrive late, get into the box, drop, go wide or come inside. How often each player
+# does each is his role's taste for it (roles/*.yaml) on top of his position's here, his off_ball,
+# and his side's instructions (tactics.yaml). Some jobs always have someone: width on both sides,
+# men near the ball, and cover behind it.
+think_every: 2             # a side looks again at who does what every this many updates (0.3 s each)
+
+shape:
+  trail: [0.0, 5.0]        # m the back line follows behind the ball: with it by our own box, and in
+                           # their third. A real side stays close behind it: the deepest two are 7 m
+                           # behind with it in their own half, 9 m just past halfway and 12 m or more
+                           # in the last third (medians of the frames in shape.yaml), and the whole
+                           # side is only 30 m long. (They aim a few metres further up than they
+                           # end up: with the ball going forward they're always a step behind it.)
+  between: [18.0, 76.0]    # m up the pitch the ball is for the first and the second of those (and
+                           # of length, below)
+  back: [12.0, 69.0]       # ...never deeper or higher than this from our goal...
+  meets: 7.0               # ...and it comes up to this far (m) short of their forwards, past the
+                           # one who's gone to the ball
+  length: [44.0, 30.0]     # m from the back line to the forwards, with the ball by our own box
+                           # and in their third...
+  pins: 0.55               # ...who stand this far on from there towards their last line...
+  reach: 22.0              # ...or towards this far (m) further up, if it's further than that
+  front: 96.0              # m from our goal: as far up as the shape goes
+  shift: 0.36              # how far the side slides across with the ball (share of its distance
+                           # from the middle: .35 in the same frames)
+  keeper: {behind: 18.0, out: [4.0, 18.0], across: 0.2}   # he stands this far (m) behind the back
+                           # line, but this far off his own line at least and at most, and slides
+                           # across this much
+  flank: 0.3               # formation y this close to a touchline (0-1) is out on that wing
+  tucks:                   # one man keeps the width on each wing (tactics.yaml width touch); the
+                           # other comes inside...
+    inside: 15.5           # ...to this far (m) from the middle, with the ball there...
+    follows: 0.42          # ...and this much of the ball's distance from the middle further out
+                           # (or in, with it over on the other side)
+    share: 0.85            # how much of that he does: the rest is his place in the formation
+    takes_over: [38.0, 60.0]  # with the ball this far up (m) the full-back keeps the width, and
+                           # with it this far up the man in front of him
+    over: [7.0, 16.0]      # m further in he comes with the ball over on the other touchline: as the
+                           # man in front takes over...
+    far: 25.0              # ...and with it this far (m) further up. (This far from the middle counts
+                           # as on the other touchline.)
+    joins: 5.0             # m further up a full-back stands who has the width to himself up there
+    leaves: 10.0           # a man whose role brings him inside (roles/*.yaml d_out) leaves this much
+                           # of the width to the other one, for each 1: an inside forward (-.10) all
+                           # of it near their goal, and a full-back who comes in beside the holding
+                           # midfielder leaves it to his winger
+  phases: {build_up: 20.0, progression: 52.0, final_third: 84.0}  # ball x (m) at which each
+                           # phase's shape is taken up in full: between two of them it's a mix,
+                           # so nobody's place jumps as the ball crosses a line
+  lifts:                   # how much further up each position joins in (formation x), before the
+                           # role's own part (roles/*.yaml phase_offsets)
+    FB: {progression: 0.08, final_third: 0.20}
+    CM: {progression: 0.06, final_third: 0.08}
+    DM: {progression: 0.05, final_third: 0.08}
+  ease: 2.0                # s: how slowly places follow the ball
+  catch_up: 5.0            # s a man out of his place gives himself to get back to it...
+  hurries: 0.95            # ...at no more than this share of his top speed
+  onside: 0.6              # ...and at this much of it at least if he's beyond their last line
+
+space:                     # finding a yard round his place
+  near: 38.0               # m from the ball within which a player looks for it
+  holds: [2.0, 4.5]        # s before he looks again
+  reach: [3.0, 40.0]       # m he'll go from his place: this + this x his role's freedom
+  support: 13.5            # m from the ball the men nearest it look to come to
+  gap: 8.0                 # m: more room than this from an opponent is worth no more
+  lane: 0.6                # worth of a metre of room beside the pass to him...
+  clear: 5.0               # ...up to this many
+  drift: 0.22              # cost of a metre from his place...
+  support_drift: 0.10      # ...less for the men nearest the ball
+  travel: 0.08             # cost of a metre he has to run to get there
+  misjudged: 3.5           # m of room he can misjudge a spot by with no off_ball at all
+
+runs:                      # how often he goes, a second, at a full taste for it and level off_ball; how
+                           # long it lasts and how long before the next one (s); the share of his top
+                           # speed; and when it's on (m): how far up the pitch the ball is, how far it is
+                           # from the middle (wide), how far ahead of it he is, how far from it (away)
+                           # and how far he is from the middle himself (out)
+  in_behind:   {rate: 0.34, lasts: [1.8, 3.2], rest: [4.0, 9.0], effort: 1.0,
+                when: {ball: [28, 105], ahead: [-4, 105], away: [6, 50]}}
+  overlap:     {rate: 0.26, lasts: [3.0, 5.0], rest: [7.0, 14.0], effort: 0.93,
+                when: {ball: [38, 105], wide: [6, 30], ahead: [-105, 4], away: [0, 32]}}
+  underlap:    {rate: 0.40, lasts: [2.4, 4.0], rest: [7.0, 14.0], effort: 0.92,
+                when: {ball: [38, 105], wide: [17, 34], ahead: [-105, 5], away: [0, 30], out: [-6, 34]}}
+  arrive_late: {rate: 0.60, lasts: [2.0, 3.6], rest: [6.0, 12.0], effort: 0.93,
+                when: {ball: [68, 105], ahead: [-24, 105]}}
+  drop_deep:   {rate: 0.35, lasts: [2.0, 4.0], rest: [5.0, 11.0], effort: 0.70,
+                when: {ball: [0, 74], ahead: [14, 105]}}
+  drift_wide:  {rate: 0.25, lasts: [4.0, 8.0], rest: [8.0, 16.0], effort: 0.68,
+                when: {ball: [30, 85], wide: [4, 34], out: [-14, 14]}}
+  invert:      {rate: 0.30, lasts: [5.0, 9.0], rest: [6.0, 12.0], effort: 0.66,
+                when: {ball: [40, 105]}}
+laps:                      # an overlap or an underlap: round the man on the ball and past him
+  ahead: [11.0, 22.0]      # m past the ball he goes, and would go on to...
+  short: 4.0               # ...but no nearer the goal line than this
+  overlap: 30.0            # m from the middle he goes up...
+  underlap: 13.0
+  calls: 1.4               # s after he sets off he'd like it
+arrives: {short: 11.5, across: [-3.0, 6.0], onside: 3.0, calls: 0.9}  # late into the box: to this far
+                           # (m) from the goal line, this far past the middle from the ball's side, from
+                           # this far short of the offside line at least; s before he'd like it
+drops: {ahead: 9.0, back: 13.0, across: 0.35}   # towards the ball: no nearer to it than this (m), no
+                           # further back than this, and this share of the way across to it
+drifts: {ahead: 10.0, between: [20.0, 92.0], out: 26.0}   # out to the ball's wing: m ahead of it, m
+                           # from our goal, and m from the middle
+inverts: {wide: 14.0, ahead: 6.0, short: 5.0, out: 11.0}   # in off his own wing, from this far (m) from
+                           # the middle: m ahead of the ball, m short of their last line, and to this
+                           # far from the middle
+wind: 0.45                 # he doesn't set off with less wind than this
+off_ball: [0.55, 1.45]     # how often he goes at off_ball 0 and 100
+counter: 2.5               # ...and this many times as often while his side is on a counter...
+counter_runners: 2         # ...when this many more may go at once than it was told to send
+pressed: 0.45              # ...and this with an opponent on top of the man on the ball...
+pressed_within: 1.8        # ...which is this close (m)
+
+taste:                     # by position, before the role's own (a role without a taste for a run
+                           # still makes it now and then)
+  ST: {in_behind: 0.20, drop_deep: 0.12, drift_wide: 0.08}
+  W:  {in_behind: 0.18, invert: 0.12, underlap: 0.05}
+  AM: {in_behind: 0.10, arrive_late: 0.15, drop_deep: 0.12, drift_wide: 0.06}
+  CM: {in_behind: 0.03, arrive_late: 0.14, underlap: 0.10, drift_wide: 0.03}
+  DM: {arrive_late: 0.03}
+  FB: {overlap: 0.18, underlap: 0.08}
+  CB: {}
+
+behind:                    # the run in behind
+  start: [-0.3, 14.0]      # m short of the offside line he can start from
+  room: 9.0                # m there must be between their last man and the goal line
+  beyond: 20.0             # m past the line he's running to...
+  short: 6.0               # ...but no nearer the goal line than this
+  bends: 0.25              # he bends it in this share of the way to the middle
+  last: 7.0                # m in front of the offside line their defenders make up the last line, whose
+                           # gaps he looks for...
+  gap: 14.0                # ...one wider than this (m) no better...
+  far: 0.9                 # ...and each metre across to it worth this many less of gap
+  misread: 4.0             # m he can be out by about where it is, at off_ball 0
+  margin: [2.4, 0.8]       # m short of the line he keeps himself, at off_ball 0 and 100
+  release: 1.6             # m short of the line where he wants the ball played. He reckons on
+                           # taking...
+  starts: 0.35             # ...this long (s) to get going...
+  pace: 0.75               # ...and running there at this much of his top speed: four times in five
+                           # he's onside (within half a metre) as he wants it
+  slip: 0.25               # s he's out by, give or take, at off_ball 0: he goes too soon or too
+                           # late for it
+  slants: 1.6              # going across as well as up takes him up to this many times as long
+  waits: 0.3               # s after that before he gives up on it and checks his run...
+  goes_on: 0.8             # ...and before he has finished it
+  outside: 5.0             # m outside their widest defender: a channel too
+
+box:                       # who gets in the box for a cross or a cut-back
+  # The places to be, the first of them first: m from the goal line, and m from the middle towards
+  # the ball's side. Near post, far post, the channel on the ball's side (somebody to play it in to),
+  # the edge of the box for what comes out, and the penalty spot. tactics.yaml box is how many of them
+  # a side fills. Real sides have two men in front of goal with the ball beside the box, one more in
+  # that channel two times in three, and one at the edge.
+  spots: [[6.0, 4.5], [6.5, -6.0], [10.0, 13.0], [17.5, 3.0], [11.0, -1.0]]
+  within: 32.0             # m from it a man will go to one...
+  up: 62.0                 # ...if he's this far up already (m from our goal)...
+  further_on: 0.12         # ...and somebody further up goes first (m nearer, for each)
+  start: 76.0              # m up the pitch the ball must be for the first to go...
+  wide: 12.0               # ...and this far from the middle, or...
+  close: 87.0              # ...this far up, anywhere: everybody who's going goes
+  lasts: 3.5               # s
+  waits: 3.0               # m short of his spot he waits, so that he meets the cross moving
+  darts: 0.6               # s before the man on the ball decides, he goes
+  hurries: {away: 8.0, effort: 0.88}   # further from his spot than this (m), he gets there this hard
+
+rebounds:                  # following a shot in
+  men: 2                   # this many, from...
+  within: 24.0             # ...this close to goal (m)...
+  to: 7.0                  # ...go this far out from it (m)...
+  apart: [2.5, 2.0]        # ...and this far either side of the middle, each a bit further out
+
+seeing:                    # does the man on the ball see a run?
+  base: 0.06
+  vision: 0.42             # + this x vision / 100...
+  busy: 0.45               # ...x this while he's still getting the ball under control, or has an
+  tight: 2.0               # opponent this close (m)

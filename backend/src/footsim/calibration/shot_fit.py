@@ -8,7 +8,9 @@ chance model can be fitted to real football directly instead of stacked from gue
 - a header or not;
 - outfield defenders in the triangle between the ball and the posts (the cone);
 - how close the nearest outfield defender is (within 5 m, as defending.yaml's shot_pressure);
-- outfield defenders close enough to the shot's line to block it.
+- outfield defenders close enough to the shot's line to block it;
+- whether the keeper is out of it: how much of the goal, as the shooter sees it, his dive
+  reaches from where he stands (pitch.goal_covered).
 
 ``fit`` gives P(goal) for an average shooter against an average keeper. That is the shot's xG,
 blocks included, since a blocked shot doesn't score. It also gives the per-blocker chance that
@@ -29,13 +31,17 @@ from typing import Any
 import numpy as np
 from scipy.optimize import minimize
 
-from footsim.match.engine.pitch import GOAL_HALF, LENGTH, MID_Y, goal_angle
+from footsim.match.engine.actions import KEEPER_DIVE
+from footsim.match.engine.pitch import GOAL_HALF, LENGTH, MID_Y, goal_angle, goal_covered
 
 BASE = "https://raw.githubusercontent.com/statsbomb/open-data/master/data"
 YARD = 0.9144
 PRESSURE_RADIUS = 5.0  # m, as defending.yaml shot_pressure.radius
 CONE_MAX = 3
-FEATURES = ("intercept", "angle", "distance", "header", "cone", "closeness")
+BEATEN_BELOW = 0.3  # as shooting.yaml chance.beaten_below
+CLOSE = 8.0  # m, as shooting.yaml on_target.close
+ON_TARGET = ("Goal", "Saved", "Saved to Post")
+FEATURES = ("intercept", "angle", "distance", "header", "cone", "closeness", "beaten")
 
 
 @dataclass(frozen=True)
@@ -47,6 +53,8 @@ class Shot:
     blocked: bool
     statsbomb_xg: float
     defenders: tuple[tuple[float, float], ...]  # outfield opponents in the freeze frame
+    keeper: tuple[float, float] | None = None  # theirs, if he's in it
+    on_target: bool = False
 
     @property
     def distance(self) -> float:
@@ -100,8 +108,11 @@ def parse(raw: Sequence[dict[str, Any]]) -> list[Shot]:
             continue
         defenders = tuple(_metres(p["location"]) for p in s["freeze_frame"]
                           if not p["teammate"] and not p["keeper"])
+        keeper = next((_metres(p["location"]) for p in s["freeze_frame"]
+                       if not p["teammate"] and p["keeper"]), None)
         shots.append(Shot(x, y, bool(s["header"]), s["outcome"] == "Goal",
-                          s["outcome"] == "Blocked", float(s["statsbomb_xg"]), defenders))
+                          s["outcome"] == "Blocked", float(s["statsbomb_xg"]), defenders,
+                          keeper, s["outcome"] in ON_TARGET))
     return shots
 
 
@@ -136,8 +147,10 @@ def features(shots: Sequence[Shot]) -> np.ndarray:
         pts = np.array(s.defenders) if s.defenders else np.zeros((0, 2))
         nearest = float(np.min(np.hypot(pts[:, 0] - s.x, pts[:, 1] - s.y))) if len(pts) else 99.0
         closeness = max(0.0, (PRESSURE_RADIUS - nearest) / PRESSURE_RADIUS)
+        covered = goal_covered(s.x, s.y, *s.keeper, KEEPER_DIVE) if s.keeper else 0.0
         rows.append([1.0, goal_angle(s.x, s.y), s.distance, float(s.header),
-                     float(min(cone_count(s.x, s.y, pts), CONE_MAX)), closeness])
+                     float(min(cone_count(s.x, s.y, pts), CONE_MAX)), closeness,
+                     float(covered <= BEATEN_BELOW)])
     return np.array(rows)
 
 
@@ -182,6 +195,20 @@ def fit_blocks(shots: Sequence[Shot], reach: float, cap: float) -> float:
     return (low + high) / 2
 
 
+def fit_on_target(x: np.ndarray, shots: Sequence[Shot]) -> tuple[np.ndarray, np.ndarray]:
+    """How often a shot that gets through is on target, by foot and with the head: at ``CLOSE`` m
+    or nearer, for every metre further out, and with an opponent right on him (least squares)."""
+    through = ~np.array([s.blocked for s in shots])
+    on = np.array([s.on_target for s in shots], dtype=float)
+    header = x[:, 3] > 0
+    fits = []
+    for kind in (~header & through, header & through):
+        a = np.column_stack((np.ones(int(kind.sum())), np.maximum(x[kind, 2] - CLOSE, 0.0),
+                             x[kind, 5]))
+        fits.append(np.linalg.lstsq(a, on[kind], rcond=None)[0])
+    return fits[0], fits[1]
+
+
 def report(shots: Sequence[Shot], beta: np.ndarray, se: np.ndarray, reach: float,
            chance: float, cap: float) -> str:
     x = features(shots)
@@ -195,7 +222,17 @@ def report(shots: Sequence[Shot], beta: np.ndarray, se: np.ndarray, reach: float
              "| Term | Coefficient | SE |", "|---|---|---|"]
     lines += [f"| {name} | {b:+.4f} | {e:.4f} |" for name, b, e in zip(FEATURES, beta, se,
                                                                        strict=True)]
-    lines += ["", f"Blocks: reach {reach} m, per-blocker chance {chance:.3f} (cap {cap}).", "",
+    feet, heads = ([s for s in shots if s.header is header] for header in (False, True))
+    foot, head = fit_on_target(x, shots)
+    kinds = (("by foot", feet), ("with the head", heads))
+    lines += ["", f"Blocks: reach {reach} m, per-blocker chance {chance:.3f} (cap {cap}): "
+              + ", ".join(f"{name} {fit_blocks(each, reach, cap):.3f} "
+                          f"({np.mean([s.blocked for s in each]):.3f} of them blocked)"
+                          for name, each in kinds) + ".", "",
+              "On target, of those that get through (from 8 m or nearer, a metre further out, an "
+              "opponent right on him): " + "; ".join(
+                  f"{name} {a:.3f}, {b:+.4f}, {c:+.3f}"
+                  for name, (a, b, c) in (("by foot", foot), ("with the head", head))) + ".", "",
               "| Distance | Shots | Share | Scored | Fitted | StatsBomb xG | Blocked | "
               "Model blocks | Mean cone | Mean closeness |",
               "|---|---|---|---|---|---|---|---|---|---|"]

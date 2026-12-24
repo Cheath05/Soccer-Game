@@ -13,7 +13,9 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from footsim.core.paths import config_dir
+from footsim.defs.attack import AttackDef
 from footsim.defs.calendar import SeasonCalendarDef
+from footsim.defs.choosing import ChoosingDef
 from footsim.defs.college import CollegeDef, ProgramsFile
 from footsim.defs.competitions import LeagueDef
 from footsim.defs.cups import CupDef
@@ -40,6 +42,7 @@ from footsim.defs.match import (
     FastResultsParams,
     HomeAdvantageDef,
     InstructionDef,
+    MovementDef,
     PassingDef,
     PresentationDef,
     QuickEngineParams,
@@ -47,6 +50,7 @@ from footsim.defs.match import (
     ShapeDef,
     ShootingDef,
     TacticsDef,
+    WorthDef,
 )
 from footsim.defs.mls import MlsRulesDef
 from footsim.defs.nations import NationDef, NationsFile
@@ -92,7 +96,11 @@ class GameDefinitions:
     passing: PassingDef
     defending: DefendingDef
     shooting: ShootingDef
+    worth: WorthDef
+    choosing: ChoosingDef
     shape: ShapeDef
+    attack: AttackDef
+    movement: MovementDef
     tactics: TacticsDef
     home_advantage: HomeAdvantageDef
     kits: KitsDef  # the clubs' colours, for the match viewer
@@ -212,7 +220,11 @@ def load_definitions(root: Path | None = None) -> GameDefinitions:
         passing=_parse(PassingDef, root / "match" / "passing.yaml"),
         defending=_parse(DefendingDef, root / "match" / "defending.yaml"),
         shooting=_parse(ShootingDef, root / "match" / "shooting.yaml"),
+        worth=_parse(WorthDef, root / "match" / "worth.yaml"),
+        choosing=_parse(ChoosingDef, root / "match" / "choosing.yaml"),
         shape=_parse(ShapeDef, root / "match" / "shape.yaml"),
+        attack=_parse(AttackDef, root / "match" / "attack.yaml"),
+        movement=_parse(MovementDef, root / "match" / "movement.yaml"),
         tactics=_parse(TacticsDef, root / "match" / "tactics.yaml"),
         home_advantage=_parse(HomeAdvantageDef, root / "match" / "home_advantage.yaml"),
         kits=_parse(KitsDef, root / "match" / "kits.yaml"),

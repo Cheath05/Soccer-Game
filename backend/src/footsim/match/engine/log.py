@@ -7,11 +7,20 @@ probe, commentary and match analytics interpret it afterwards.
 Event kinds and their data:
   restart        kind, spot                       a restart is awarded
   restart_taken  kind, wait, teleported, box_attackers, box_defenders (corners)
-  pass           kind, lofted, estimate, length, xa  (xa: passer's x in his attacking frame)
-  pass_result    result (complete|intercepted|recovered), kind, xa
-  aerial         won (attack|defence|keeper), rival (the man beaten to it, or None)
+  pass           kind, lofted, estimate, length, xa (passer's x in his attacking frame), receiver,
+                 restart (the one it took, or None), first (played first time), headed
+  pass_result    result (complete|intercepted|recovered), kind, by (whoever got to it), by_xa
+                 (where, in his own side's frame; not when complete)
+  pass_block     a pass struck straight at an opponent comes off him
+  cross_block    how (corner|throw|loose)
+  aerial         won (attack|defence|keeper), contested, rival (the man beaten to it, or None). A
+                 keeper's claim has neither. A headed ``pass`` right after it is that header
+  knock_down     a header that goes to nobody
+  heavy_touch    the ball gets away from him
   clearance      headed
-  duel           outcome (won|beaten|foul), carrier, xa (tackler's attacking frame)
+  carry          urgent, xa, to_xa, to_ya  (where he sets off for with it, attacking frame)
+  duel           outcome (won|beaten|foul), kind (tackle|take_on), carrier, sliding, xa (tackler's
+                 attacking frame)
   foul           victim, card (none|yellow|second_yellow|red), penalty
   shot           xg, outcome, header, penalty, free_kick, distance, xa, ya, goal_side,
                  nearest, blockers, cone, pressure, aim ([y, z] on the goal line)

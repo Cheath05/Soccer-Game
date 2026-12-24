@@ -63,7 +63,13 @@ two opponents caught upfield, sides play balls in behind and value forward passe
 decision noise and pass error under pressure at 0.85 and the referee's card and foul bias at
 0.08 and 0.02 (Step 2.1, Mac only); automatic substitutions bringing on whoever rates
 highest in the tired player's position, in his best role there, instead of the best
-player of the same group in the old role (college fixes, Mac only).
+player of the same group in the old role (college fixes, Mac only); running with its own
+limits for speeding up, stopping and turning, from the ratings each belongs to, and a wind
+that sprints use up (match overhaul E1, Mac only); what every player does off the ball and what
+the man on it chooses, made again from real matches with everyone's position: a shape that
+moves with the ball, runs with a start and an end, one marker a man, lines that hold and step,
+headers and keepers of their own, saves and blocks that leave a loose ball (match overhaul E2
+and E3, Mac only).
 """
 
 import json

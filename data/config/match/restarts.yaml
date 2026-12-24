@@ -18,17 +18,22 @@ timing:
   long_throw:        {setup: [16, 22], max_setup: 30}
   goal_kick:         {setup: [20, 30], max_setup: 40}
   corner:            {setup: [25, 34], max_setup: 45}
-  free_kick:         {setup: [12, 22], max_setup: 32}
-  dangerous_free_kick: {setup: [24, 36], max_setup: 50}   # within shooting or crossing range
+  free_kick:         {setup: [16, 40], max_setup: 50}
+  dangerous_free_kick: {setup: [34, 54], max_setup: 65}   # within shooting or crossing range
   quick_free_kick:   {setup: [2, 4], max_setup: 8}
-  offside:           {setup: [8, 14], max_setup: 22}
+  offside:           {setup: [14, 26], max_setup: 34}
   penalty:           {setup: [40, 60], max_setup: 90}
   kickoff:           {setup: [2, 3], max_setup: 10}       # start of a half
-  kickoff_after_goal: {setup: [45, 60], max_setup: 80}
+  kickoff_after_goal: {setup: [52, 75], max_setup: 95}
+
+second_phase: 3.5             # s after a ball into the box from one that everyone stays in there...
+second_phase_range: 32.0      # ...while it's still within this far (m) of the goal line
+keeper_stays: 15.0            # m off his own line the attacking side's keeper stands meanwhile
 
 quick_free_kick_chance: 0.2   # a side fouled away from goal restarts before the defence sets
 corner_attackers: 5           # attackers who go into the box for a corner
 min_corner_attackers: 4       # a corner waits for this many in the box (until max_setup)
+corner_in: 0.5                # m in from both lines the ball is put down, inside the quarter circle
 long_throw_range: 32          # metres from goal within which a long throw is aimed at the box
 long_throw_strength: 75       # strength needed to throw it that far
 taker_hurry_margin: 2.0       # s: the taker jogs to the ball, and runs only if jogging would

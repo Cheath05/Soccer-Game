@@ -12,6 +12,7 @@ positions every tick plus an event feed. Live tactical commands (formation, inst
 substitutions) change the engine's state between ticks, so their effect is real.
 """
 
+import math
 from collections import deque
 from collections.abc import Callable
 from typing import Any
@@ -25,10 +26,13 @@ from footsim.defs.loader import GameDefinitions
 from footsim.defs.positions import PositionGroup
 from footsim.defs.roles import RoleDef
 from footsim.domain.attributes import ATTR_INDEX
-from footsim.match.engine import actions, behaviours, restarts
+from footsim.match.engine import actions, attack, behaviours, movement, restarts
 from footsim.match.engine.clock import ClockState, MatchClock
+from footsim.match.engine.layout import Layout
+from footsim.match.engine.layout import build as build_layout
 from footsim.match.engine.log import EngineEvent, Possession
 from footsim.match.engine.manager import ManagerAI
+from footsim.match.engine.movement import DT
 from footsim.match.engine.pitch import (
     GOAL_HALF,
     GOAL_HEIGHT,
@@ -36,24 +40,25 @@ from footsim.match.engine.pitch import (
     MID_X,
     MID_Y,
     WIDTH,
-    clip,
     in_box,
     norm,
-    norms,
 )
-from footsim.match.engine.state import MAX_SUBS, PassInfo, Restart, ShotInfo
+from footsim.match.engine.state import (
+    MAX_SUBS,
+    TARGET_EVERY,
+    Intent,
+    PassInfo,
+    Restart,
+    ShotInfo,
+    TeamShape,
+)
 from footsim.match.penalties import shootout
 from footsim.match.report import Decider, Injury, MatchEvent, MatchReport, PlayerLine, TeamStats
 from footsim.match.teams import SheetPlayer, TeamSheet
 from footsim.ratings.overall import familiarity_factor
 
-DT = 0.1  # seconds per tick
-TARGET_EVERY = 3  # ticks between off-ball target updates
 GRAVITY = 9.81
-DRIBBLE_SPEED = 0.85  # share of top speed a player keeps with the ball at his feet
 FRAME_BUFFER = 600  # frames kept for a consumer that hasn't drained them (60 s)
-FATIGUE_BASE = 0.00001
-FATIGUE_SPEED = 0.0000075  # running hard tires players, and tired players slow down
 
 Array = npt.NDArray[np.float64]
 
@@ -86,21 +91,68 @@ class MatchEngine:
         self.pos = np.zeros((n, 2))
         self.vel = np.zeros((n, 2))
         self.target = np.zeros((n, 2))
-        self.urgent = np.zeros(n, dtype=bool)
-        self.running = np.zeros(n, dtype=bool)  # making a forward run
-        self.settle = np.zeros(n, dtype=bool)  # going to a fixed spot: a restart's taker
+        self.urgent = np.zeros(n, dtype=bool)  # flat out
+        self.effort = np.zeros(n)  # or at this share of top speed (0: walking or jogging)
+        self.running = np.zeros(n, dtype=bool)  # on a run that stops where he's going
+        # Off the ball (attack.py, defence.py). His place in the side's shape (pitch coordinates,
+        # easing after the ball) and how far from it he has found some space (attacking frame).
+        self.place = np.zeros((n, 2))
+        self.offset = np.zeros((n, 2))
+        self.offset_until = np.zeros(n)
+        # What he's doing with his side on the ball, until when and where (attacking frame), when
+        # he may next set off, and how far short of the offside line he checks a run.
+        self.intent: list[Intent] = [Intent.HOLD] * n
+        self.until = [0.0] * n
+        self.spot = np.zeros((n, 2))
+        self.ready = [0.0] * n
+        self.margin = np.zeros(n)
+        self.wants_it = [0.0] * n  # when a man running in behind wants the ball
+        self.run_no = [0] * n
+        self.seen: dict[tuple[int, int], tuple[int, bool]] = {}  # (passer, runner) -> (run, seen?)
+        # With the other side on it: who he's marking (-1: nobody), the run by his man he has
+        # last noticed (or is about to), and when he'll have noticed it.
+        self.mark = [-1] * n
+        self.tracked: list[tuple[int, int]] = [(-1, 0)] * n
+        self.track_at = [0.0] * n
+        self.shapes = [TeamShape(), TeamShape()]
+        self._layouts: dict[int, Layout] = {}
+        # A ball nobody has (chase.py): since when, how long each player takes to set off for it,
+        # and when and where each could first get to it.
+        self.free_since = 0.0
+        self.loose_at = -math.inf  # when it last came off somebody, and was anybody's
+        self.rebound = False  # it's off a shot
+        self._free: tuple[str, int] | None = None
+        self.reads_pass = np.zeros(n)
+        self.reads_loose = np.zeros(n)
+        self.meet_at = np.zeros(n)
+        self.meet_spot = np.zeros((n, 2))
+        # After a set piece into the box: whose it was, and until when everyone stays in there.
+        self.box_team = 0
+        self.box_until = 0.0
+        self.settle = np.zeros(n, dtype=bool)  # going flat out to a spot, to stop on it
         self.active = np.ones(n, dtype=bool)
         # Each side's players on the pitch (team_indices), asked for thousands of times a match
         # and changed only when a player comes on or goes off: _squad_changed forgets them.
         self._team_idx: dict[int, npt.NDArray[np.int64]] = {}
+        self._outfield: dict[int, npt.NDArray[np.int64]] = {}  # those not in goal...
+        self._keepers: dict[int, int | None] = {}  # ...and the one who is
         # What each side's instructions do (effect), until an instruction changes.
         self._effects: dict[tuple[int, str], Any] = {}
-        # How hard each player's running drains him, from his stamina attribute (_fatigue).
-        self._drain_factor: Array | None = None
         self.attr = np.zeros((n, len(ATTR_INDEX)))
+        # Each player's running limits, from his ratings (movement.load), and what running has
+        # taken out of him: wind comes and goes within a minute, stamina goes over the match.
         self.max_speed = np.zeros(n)
         self.accel = np.zeros(n)
+        self.brake = np.zeros(n)
+        self.turn = np.zeros(n)
+        self.top = np.zeros(n)  # his top speed as he is now (movement.freshen)...
+        self.push = np.zeros(n)  # ...and his acceleration
+        self.pace = np.zeros(n)  # how fast he's going (m/s)
+        self.wind = np.ones(n)
+        self.wind_out = np.zeros(n)
+        self.wind_back = np.zeros(n)
         self.stamina = np.ones(n)
+        self.drain = np.ones(n)
         self.tackle_ready = np.zeros(n)  # time a player may next attempt a tackle
         self.roll_friction = defs.passing.pace.roll_friction  # m/s^2, a rolling ball slowing
         self.touch_ready = np.zeros(n)  # time a player may touch the ball again after a heavy touch
@@ -133,12 +185,20 @@ class MatchEngine:
         self.shot_info: ShotInfo | None = None
         self.last_touch = -1
         self.decide_at = 0.0
+        self.got_at = 0.0  # when the man on the ball got it
+        self.in_hands = False  # a keeper has it in his hands: nobody can challenge him
+        self.act_from = 0.0  # the soonest he can act, when an opponent's coming
+        self.facing = 0.0  # which way he's turned (radians, pitch coordinates)
+        self.look_at = math.inf  # when the man on the ball looks for a run he has seen
+        self.taking_on = False  # he has chosen to run at a man
+        self.first_time = False  # he's about to play it first time
         self.turnover_at = -99.0  # when the ball last changed teams (counter-press window)
-        # Who has the ball, since when, and how far up (his attacking frame) it was won. The
+        # Who has the ball, since when, how far up (his attacking frame) and how it was won. The
         # counter-attack rules read this; self.possessions records the same for measurement.
-        self.possession_start: tuple[int, float, float] | None = None
+        self.possession_start: tuple[int, float, float, str] | None = None
         self.carry_target: Array | None = None
         self.carry_urgent = False
+        self.carry_effort = 0.0  # or at this share of top speed (0: at a jog)
         self.restart: Restart | None = None
         self.taking_restart: str | None = None  # set while a restart's first pass is played
         # Substitutions wait for the ball to go dead: (team, player off, player on).
@@ -208,16 +268,26 @@ class MatchEngine:
         else:
             self.players[i] = sp
         self.attr[i] = sp.player.attrs
-        a = self.attr[i]
-        self.max_speed[i] = 5.8 + 3.6 * a[ATTR_INDEX["sprint_speed"]] / 100
-        self.accel[i] = 2.6 + 4.2 * a[ATTR_INDEX["acceleration"]] / 100
+        movement.load(self, i)
         self.stamina[i] = max(0.35, sp.player.condition / 100)
+        movement.freshen(self)
         self.active[i] = True
         self._squad_changed()
         # Match state belongs to the player, not the slot: a substitute comes on unbooked, free
         # to tackle, and sizing up any duel afresh. The outgoing player's booking stays on his
         # own line.
         self.yellows[i] = 0
+        reading = self.defs.defending.reading
+        self.reads_pass[i] = reading.passes[0] + (
+            reading.passes[1] - reading.passes[0]) * self.a(i, "anticipation") / 100
+        self.reads_loose[i] = reading.loose[0] + (
+            reading.loose[1] - reading.loose[0]) * self.a(i, "reactions") / 100
+        self.margin[i] = attack.margin(self, i)
+        self.intent[i] = Intent.HOLD
+        self.offset[i] = 0.0
+        self.offset_until[i] = self.ready[i] = self.until[i] = 0.0
+        self.mark[i] = -1
+        self.run_no[i] += 1  # whoever was tracking the last man there isn't tracking him
         self.tackle_ready[i] = 0.0
         self.touch_ready[i] = 0.0
         self.engaged = {k: v for k, v in self.engaged.items() if k != i and v[0] != i}
@@ -275,13 +345,31 @@ class MatchEngine:
 
     def _squad_changed(self) -> None:
         self._team_idx.clear()
-        self._drain_factor = None
+        self._reshaped()
+
+    def _reshaped(self) -> None:
+        """Somebody has a new place or role: what was worked out from them is out of date."""
+        self._outfield.clear()
+        self._keepers.clear()
+        self._layouts.clear()
+
+    def layout(self, team: int) -> Layout:
+        """Where ``team``'s formation and roles put its players (layout.py), until one of them
+        changes."""
+        found = self._layouts.get(team)
+        if found is None:
+            found = self._layouts[team] = build_layout(self, team)
+        return found
 
     def outfield_indices(self, team: int) -> npt.NDArray[np.int64]:
         """``team``'s players on the pitch other than its keeper."""
-        idx = self.team_indices(team)
-        keep: npt.NDArray[np.int64] = idx[[self.group[i] is not PositionGroup.GK for i in idx]]
-        return keep
+        found = self._outfield.get(team)
+        if found is None:
+            idx = self.team_indices(team)
+            found = idx[[self.group[i] is not PositionGroup.GK for i in idx]]
+            found.flags.writeable = False  # as in team_indices
+            self._outfield[team] = found
+        return found
 
     def tiredness(self, team: int) -> float:
         """1 minus the side's outfield players' mean stamina: 0 fresh, about 0.2-0.3 late on
@@ -292,10 +380,10 @@ class MatchEngine:
         return float(1 - np.mean(self.stamina[idx])) if len(idx) else 0.0
 
     def keeper(self, team: int) -> int | None:
-        for i in self.team_indices(team):
-            if self.group[i] is PositionGroup.GK:
-                return int(i)
-        return None
+        if team not in self._keepers:
+            self._keepers[team] = next((int(i) for i in self.team_indices(team)
+                                        if self.group[i] is PositionGroup.GK), None)
+        return self._keepers[team]
 
     @property
     def minute(self) -> int:
@@ -335,14 +423,20 @@ class MatchEngine:
         elif self.owner >= 0:
             actions.owner_tick(self)
         self._ball_tick()
+        free = (self.state, self.last_touch) if self.owner < 0 else None
+        if free != self._free:
+            self._free = free
+            self.free_since = self.t
         if self.tick_count % TARGET_EVERY == 0:
             behaviours.update_targets(self)
         self._move_players()
-        self._fatigue()
-        self.distance += norms(self.vel, axis=1) * DT
+        if self.tick_count % movement.UPKEEP_EVERY == 0:
+            movement.upkeep(self)
+        self.distance += self.pace * DT
         if live:
             self.live_ticks += 1
-            self._track_possession()
+            if not self.ball_dead:  # (put down for a goal kick, it's in their box)
+                self._track_possession()
         team = self.possession_team()
         if team is not None and self.restart is None:
             self.possession_ticks[team] += 1
@@ -447,6 +541,8 @@ class MatchEngine:
         self.clock.start_period(period)
         self.attack_dir = [-d for d in self.attack_dir]
         self.stamina = np.minimum(1.0, self.stamina + 0.04)
+        self.wind[:] = 1.0  # and their wind back
+        movement.freshen(self)
         self._kickoff(1 if period in (2, 4) else 0, teleport=True)
         names = {2: "Second half", 3: "Extra time", 4: "Second half of extra time"}
         self._announce("period_start", None, f"{names[period]} under way")
@@ -463,52 +559,7 @@ class MatchEngine:
     # --- movement -----------------------------------------------------------------------
 
     def _move_players(self) -> None:
-        delta = self.target - self.pos
-        dist = norms(delta, axis=1)
-        fatigue = 0.7 + 0.3 * self.stamina
-        top = self.max_speed * fatigue
-        if self.owner >= 0:
-            top[self.owner] *= DRIBBLE_SPEED
-            rivals = self.team_indices(1 - int(self.team_of[self.owner]))
-            if len(rivals) and float(np.min(norms(self.pos[rivals] - self.pos[self.owner],
-                                                            axis=1))) < 2.5:
-                top[self.owner] *= 0.75  # tight control under pressure
-        cruise = np.where(dist > 6, behaviours.JOG * top,
-                          np.where(dist > 1.5, 0.4 * top, 0.9 * dist))
-        # A forward runner holding the offside line eases off in time to stop on his mark (the
-        # speed from which his acceleration can still halt him in the distance left) instead
-        # of overrunning into an offside position, and a restart's taker stops on the ball
-        # instead of running past it and back. Players chasing a moving ball or man keep
-        # full speed: their targets move with what they chase.
-        holding = self.running | self.settle
-        if self.owner >= 0:
-            holding[self.owner] = False
-        arrive = np.minimum(top, np.sqrt(2.0 * self.accel * dist))
-        speed = np.where(self.urgent, np.where(holding, arrive, top), cruise)
-        direction = np.divide(delta, dist[:, None], out=np.zeros_like(delta),
-                              where=dist[:, None] > 1e-6)
-        desired = direction * speed[:, None]
-        change = desired - self.vel
-        change_norm = norms(change, axis=1)
-        limit = self.accel * DT
-        scale = np.minimum(1.0, np.divide(limit, change_norm, out=np.ones_like(limit),
-                                          where=change_norm > 1e-6))
-        self.vel = self.vel + change * scale[:, None]
-        self.vel[~self.active] = 0
-        self.pos = self.pos + self.vel * DT
-        self.pos[:, 0] = clip(self.pos[:, 0], -2, LENGTH + 2)
-        self.pos[:, 1] = clip(self.pos[:, 1], -2, WIDTH + 2)
-        self.pos[~self.active] = (-10.0, -10.0)
-
-    def _fatigue(self) -> None:
-        speed_sq = np.sum(self.vel**2, axis=1)
-        if self._drain_factor is None:
-            stamina_attr = self.attr[:, ATTR_INDEX["stamina"]] / 100
-            self._drain_factor = 1.35 - 0.7 * stamina_attr
-        effort = [self.effect(t, "pressing").fatigue for t in (0, 1)]
-        press = np.where(self.team_of == 0, effort[0], effort[1])
-        drain = DT * (FATIGUE_BASE + FATIGUE_SPEED * speed_sq) * self._drain_factor
-        self.stamina = np.maximum(0.0, self.stamina - drain * press * self.active)
+        movement.move(self)
 
     # --- ball ---------------------------------------------------------------------------
 
@@ -525,6 +576,9 @@ class MatchEngine:
             self.ball = self.pos[i] + ahead
             self.ball_v = v.copy()
             self.ball_z = 0.0
+            if self.in_hands:  # he doesn't carry it over his own line
+                self.ball = np.array([min(max(self.ball[0], 0.3), LENGTH - 0.3),
+                                      min(max(self.ball[1], 0.3), WIDTH - 0.3)])
             x, y = self.ball
             if not (0 <= x <= LENGTH and 0 <= y <= WIDTH):
                 self.owner = -1
@@ -565,14 +619,27 @@ class MatchEngine:
         x, y = self.ball
         if 0 <= x <= LENGTH and 0 <= y <= WIDTH:
             return False
-        if self.state == "shot" or (x < 0 or x > LENGTH):
-            goal_mouth = abs(y - MID_Y) <= GOAL_HALF and self.ball_z <= GOAL_HEIGHT
-            if goal_mouth and (x < 0 or x > LENGTH):
-                scoring = 0 if (x > LENGTH) == (self.attack_dir[0] > 0) else 1
+        if x < 0 or x > LENGTH:
+            # Where it crossed the line, not where it has got to since: a shot goes 3 m in a tick.
+            gone = float(x - self.prev_ball[0])
+            since = min(1.0, (x - (0.0 if x < 0 else LENGTH)) / gone) if abs(gone) > 1e-6 else 0.0
+            across = float(y - since * (y - self.prev_ball[1]))
+            high = self.ball_z - since * (self.ball_vz + GRAVITY * DT) * DT  # as it rose
+            scoring = 0 if (x > LENGTH) == (self.attack_dir[0] > 0) else 1
+            if (abs(across - MID_Y) <= GOAL_HALF and high <= GOAL_HEIGHT
+                    and self._can_score(scoring)):
                 self._goal(scoring)
                 return True
         self._out_of_play(float(x), float(y))
         return True
+
+    def _can_score(self, team: int) -> bool:
+        """Can this ball count as a goal for ``team``? Not straight from a throw-in (Law 15), nor
+        from their opponents' own restart."""
+        info = self.pass_info
+        if info is None or info.restart is None or self.last_touch != info.passer:
+            return True
+        return info.restart != "throw_in" and int(self.team_of[info.passer]) == team
 
     def _out_of_play(self, x: float, y: float) -> None:
         last = self.last_touch if self.last_touch >= 0 else 0
@@ -683,7 +750,7 @@ class MatchEngine:
         if self.possessions and self.possessions[-1].end_t is None:
             self.possessions[-1].end_t = self.t
         bx, _ = self.to_att(team, float(self.ball[0]), float(self.ball[1]))
-        self.possession_start = (team, self.t, bx)
+        self.possession_start = (team, self.t, bx, source)
         self.possessions.append(Possession(team, self.t, bx, source, max_x=bx))
 
     def _track_possession(self) -> None:
@@ -777,7 +844,7 @@ class MatchEngine:
             "teams": [dict(shape) for shape in self.shape_debug],
             "targets": np.round(self.target, 1).ravel().tolist(),
             "urgent": [int(i) for i in np.flatnonzero(self.urgent)],
-            "running": [int(i) for i in np.flatnonzero(self.running)],
+            "running": [i for i in range(len(self.players)) if self.intent[i].forward],
             "stamina": [round(float(s), 2) for s in self.stamina],
             "decision": self.decision_debug,
             "instructions": [dict(self.instructions[0]), dict(self.instructions[1])],
@@ -806,6 +873,7 @@ class MatchEngine:
             self.role[i] = self.defs.roles[slot.default_role]
         self.formation[team] = formation
         self.roles[team] = {}
+        self._reshaped()
         self.lineup_version += 1
         self._announce("tactics", team, f"Formation changed to {formation.name}")
 
@@ -825,6 +893,7 @@ class MatchEngine:
         self.position[a], self.position[b] = self.position[b], self.position[a]
         self.group[a], self.group[b] = self.group[b], self.group[a]
         self.role[a], self.role[b] = self.role[b], self.role[a]
+        self._reshaped()
         self.lineup_version += 1
         self.emit("swap", team, a, other=self.players[b].player_id)
         self._announce("tactics", team, f"{self.players[a].player.name} and "
@@ -856,6 +925,7 @@ class MatchEngine:
         self.position[i] = slot.position
         self.group[i] = self.defs.positions[slot.position].group
         self.role[i] = self.defs.roles[slot.default_role]
+        self._reshaped()
         self.lineup_version += 1
         self.emit("move", team, i, slot=slot.id)
         self._announce("tactics", team, f"{self.players[i].player.name} moves to "
@@ -870,6 +940,7 @@ class MatchEngine:
             if role is None or role.group != self.group[i]:
                 raise ValueError(f"{role_key} isn't a role for {self.position[i]}")
             self.role[i] = role
+            self._reshaped()
             self.roles[team][self.slot[i]] = role.key
             self.lineup_version += 1
             self._announce("tactics", team, f"{self.players[i].player.name} now plays as "
@@ -952,6 +1023,7 @@ class MatchEngine:
         self._load(int(idx), entering)
         if role is not None:  # the user chose how he plays the outgoing player's position
             self.role[idx] = self.defs.roles[role]
+            self._reshaped()
             self.roles[team][self.slot[idx]] = role
         # The replacement comes on at the halfway line and jogs to his position.
         self.pos[idx] = (MID_X, -0.8)

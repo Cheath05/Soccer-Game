@@ -2,35 +2,120 @@
 #
 # Only the defender closest to the ball carrier challenges him. He first sizes the carrier
 # up (reaction), then commits to a tackle at a rate per second that depends on his
-# instructions, aggression, whether he's booked and how tired he is, or he simply jockeys and
-# keeps the carrier under pressure. A carrier who runs straight at a defender tries to take
-# him on, once. Real references (Premier League, per match, both teams): about 30-40 tackles,
-# 35-45 take-ons (roughly half succeed), 22 fouls, 3.8-4.2 yellow cards, 0.10-0.15 red cards.
+# instructions, his aggression and how tired he is, or he simply jockeys and keeps the carrier
+# under pressure. A carrier who chose to run at a defender takes him on, once; one who only
+# finds a man in his way nearly always checks. Real references (Premier League 2015/16, StatsBomb open data, a match, both teams):
+# 37 tackles won (22 off a man standing or passing, 15 off one taking him on), 21 to 24 times a
+# defender's beaten, 36 take-ons of which 59% come off, 25 fouls. Cards: 3.8-4.2 yellow, 0.10-0.15 red.
 
 engage_radius: 1.8        # metres: a defender this close is challenging for the ball
 reaction: [0.3, 0.8]      # seconds to size up the carrier (better anticipation, quicker)
-tackle_rate: 0.4          # tackle attempts per second by an engaged defender
-pressing_commitment: {low: 0.7, normal: 1.0, high: 1.3}
-careful_in_own_box: 0.35  # tackle rate in his own box (defenders stay on their feet)
-box_foul_scale: 0.15      # fouls in his own box (a penalty) are that much rarer
-touchline_knock_out: 0.5  # a ball poked loose near the touchline is put out of play
+tackle_rate: 1.0          # tackle attempts per second by an engaged defender...
+tackle_rate_deep: 0.6     # ...and within 35 m of his own goal, where somebody's behind him and
+                          # nobody can be given time
+crowd:                    # more of them round the ball
+  within: 3.0             # m: each opponent after the first this close...
+  tackles: 0.7            # ...makes a tackle this much likelier (share of the rate)...
+  edge: 0.35              # ...and gives whoever makes it this much more of an edge
+  most: 3
+careful_in_own_box: 0.45  # tackle rate in his own box (defenders stay on their feet)
+box_foul_scale: 0.14      # fouls in his own box (a penalty) are that much rarer
+poked: [5.0, 12.0]        # m/s a ball poked loose runs away at (near a touchline it often goes out
+                          # instead: passing.yaml touchline)
 tackle_cooldown: 1.3      # seconds before the same defender can tackle again
 beaten_recovery: 1.6      # seconds a defender who has been beaten needs to recover
 take_on_cooldown: 2.0     # a carrier can't take on the same defender again for this long
 contact_radius: 1.3       # metres: a carrier running into a defender this close must act
 take_on_speed: 2.0        # m/s: only a carrier running with the ball takes a man on
-take_on_appetite: 1.0     # chance he tries it (scaled by dribbling, flair, role); else checks back.
-                          # Was 0.35. With the edge below he weighs his real odds, so this sets how
-                          # often he dares: 29 take-ons a match (real 32, StatsBomb Premier League
-                          # 2015/16), 16 matches at quality 78 (D6, 6 Oct)
-tackle_edge: 0.35         # a set defender who picks his moment starts with this edge
-take_on_edge: 1.75        # the defender's edge when a carrier runs at him. Was -0.25 ("the attacker
-                          # starts ahead"), which let 86% of take-ons succeed; real take-ons succeed
-                          # 61% (StatsBomb Premier League 2015/16). Calibrated on that rate: 67% (D6)
-keep_after_tackle: [0.6, 0.75]   # chance the tackler keeps the ball: in midfield, near own goal
+take_on_appetite: 0.12    # a carrier takes a man on because he chose to run at him
+                          # (actions._carry_options). One who only finds a man in his way checks
+                          # and looks for something else, except this often (scaled by dribbling,
+                          # flair, role)
+carrying:                 # what a man thinks of running with the ball, by the nearest opponent to
+  met: 1.5                # the way he'd go: with one this close to it (m) he'd have to beat him...
+  clear: 8.0              # ...and with none within this it's open grass...
+  keeps: 0.985            # ...where he keeps it this often...
+  shadowed: 0.08          # ...less this with an opponent right on him, and none of it with none
+  within: 2.4             # within this (m): measured over 5,600 of them (23 Dec)
+  gains: 2.2              # m it gets him before he decides again (measured: 2.0)
+  effort: 0.55            # share of his top speed he goes at over open grass...
+  quicker: 0.70           # ...and with somebody near the way he's going
+facing:                   # which way the man on the ball is turned. He takes a pass facing the man
+                          # who played it, unless he's running...
+  opens: [15, 80]         # ...or already this far (degrees) round to goal, with nobody tight behind
+                          # him: first_touch 0 to 100
+  round: [1.0, 0.55]      # s to turn right round, agility 0 to 100...
+  running: 2.0            # this many times as quickly on the run: his body goes with his feet
+  tight: 1.6              # ...but with an opponent this close (m) between him and the goal...
+  held: [0.15, 0.65]      # ...at this share of the pace: the other man 50 stronger, to 50 weaker
+  passes: 115             # degrees either side of where he's facing he can play it...
+  shoots: 70              # ...and shoot
+pressed:                  # when an opponent's about to get to him, the man on the ball doesn't wait
+  within: 7.0             # m he looks around him...
+  sees: 110               # ...this far (degrees) either side of where he's facing
+  contact: [0.42, 0.12]   # s before the man gets there that he moves it on: a composed player
+                          # (0 to 100) draws him in first...
+  settles: [0.70, 0.35]   # ...once he has had it this long himself (s, first_touch 0 to 100)
+tackle_edge: 1.3          # a set defender who picks his moment starts with this edge (log odds): real
+                          # ones are hardly ever beaten by a man who isn't running at them
+take_on_edge: 0.8         # his edge when a carrier runs at him, set so that 57% of take-ons come off
+keep_after_tackle: [0.5, 0.55]   # chance the tackler keeps the ball: in midfield, near own goal.
+                          # Of real tackles 18% put it out for a throw-in, and of the rest the
+                          # tackler's side has the next touch two times in three
 
-foul_chance: 0.27         # of a challenge, before aggression, sliding and position
-aerial_foul_chance: 0.08  # of a contested header (mostly pushing by attackers)
+aerial:                   # a ball in the air (match/engine/aerial.py). The shares are what became of
+                          # 23,000 real ones (Premier League 2015/16, StatsBomb open data)
+  jump: 2.8               # m: a man gets his head to a ball this high...
+  lands: 2.5              # ...within this far (m) of where it's coming down
+  reach: 2.2              # m from the ball a man can get up for it
+  scale: 8.0              # points of strength in the air (aerial.strength) that make a man 2.7 times
+                          # as likely to win it
+  facing: 0.6             # the defender's edge (log odds): he's facing the ball. Attackers win about a
+                          # third of the balls they go up for with one
+  foul: 0.08              # of contested headers end in a foul...
+  pushes: 0.7             # ...this share of them by the attacker, pushing
+  high: 0.6               # share of crosses that come in at head height. The rest fall to whoever is
+                          # closest...
+  goal_side: 0.5          # ...with the defender this much (m) closer than he looks...
+  start: 0.7              # ...and this much (m) of a start makes a man 2.7 times as likely to get it
+  shoots: 18.0            # m from their goal line he'll think of heading for goal
+  holds: 0.3              # share of the long balls he wins that he brings down off his chest: strength
+                          # 70, in proportion
+  alone: 7.0              # a defender under one on his own heads it...
+  heads: [0.75, 0.2]      # ...this often: an opponent just out of reach, and none within alone (m)
+  claims:                 # a keeper coming for a cross...
+    out: 7.0              # ...that drops this close (m) to his line...
+    reach: 5.0            # ...and to him
+    chance: [0.3, 0.75]   # gk_command_of_area 0 to 100...
+    crowded: 0.75         # ...x this for every man under it
+  passes:                 # a header to a team-mate: 48 a match, and 55 in 100 get there
+    zones: [10.0, 45.0]   # m from his own goal a defender just gets rid of it...
+    clears: [0.8, 0.3]    # ...this often, even with somebody to find
+    nearest: 4.0          # m: whom he can find...
+    usual: 13.0
+    furthest: 24.0
+    room: 1.5             # ...with nobody this close to him (m)
+    enough: 6.0           # the more room the better, up to this (m)...
+    free: 0.35            # ...by this much a metre...
+    forward: 0.6          # ...and this for every 10 m further up the pitch...
+    far: 0.5              # ...less this for every 10 m from the usual length
+    careless: 0.6         # how much of it is guesswork, decisions 30; half that at 80
+    strays: 0.18          # radians off line, and share of its length out: heading 50...
+    fought: 0.4           # ...and this share more with somebody up there with him
+    leads: 0.6            # s of his team-mate's running he plays it ahead of him, at most
+    pace: 12.5            # m/s
+    height: 2.2           # m up it starts...
+    lands: 0.6            # ...and finishes
+  drops:                  # one he gets his head to that goes to nobody
+    turns: 1.2            # radians off the way it was going
+    pace: [4.0, 9.0]      # m/s...
+    lift: [0.5, 2.5]      # ...and up
+    height: 1.9           # m it starts
+
+foul_chance: 0.150        # of a challenge, before aggression, sliding and position
+fouls_by_place:           # x that, m from the fouler's own goal: a foul near it costs more, and he
+  near: [16.5, 0.6]       # takes more care. Real fouls for every challenge: 0.10 in the box, 0.23
+  far: [60.0, 1.8]        # up to 35 m out, 0.48 in his own half and 0.6 or more beyond it
 tactical_foul_chance: 0.3 # a beaten defender stopping a counter-attack
 booked_caution: 0.07      # a booked player's chance of fouling in a duel, whoever starts it, is
                           # scaled by this, so few booked players see a second yellow (0.08 a
@@ -47,3 +132,4 @@ dogso:                    # denying an obvious goal-scoring opportunity (Law 12)
   max_distance: 30.0      # or a yellow for a challenge for the ball in the area (it's a
   corridor: 9.0           # penalty already). m from goal, and m either side of his line to
                           # goal that a covering defender has to be in
+  care: 0.25              # so the last man fouls this much less often

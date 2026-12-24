@@ -99,11 +99,11 @@ always: the world data has no grounds.
 Each is a commit on `phase-1-match-believability` with its tests, a golden History note where the
 match changes, a changelog entry, and an entry in `progress.md`.
 
-- [ ] V1 protocol (backend)
-- [ ] E1 running
-- [ ] E2 + E3 attack and defence intents (together: runs without trackers would flood the goals)
+- [x] V1 protocol (backend)
+- [x] E1 running
+- [x] E2 + E3 attack and defence intents (together: runs without trackers would flood the goals)
 - [ ] E4 ratings
 - [ ] E5 tactics
-- [ ] V2 pace
-- [ ] V3-V5 the new viewer
+- [x] V2 pace
+- [x] V3-V5 the new viewer
 - [ ] E6 acceptance, then the phone

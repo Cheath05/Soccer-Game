@@ -14,51 +14,68 @@
 #               air and are lost more often
 # The quick engine gets the same effects through its fitted surrogate (docs/design.md).
 
-mentality:
-  defensive: {push: -6.0, shoot_preference: -0.1}
-  balanced:  {push: 0.0,  shoot_preference: 0.0}
-  attacking: {push: 6.0,  shoot_preference: 0.08}
-pressing:     # trigger: how close (m) the ball must be before the nearest players go to it
-  low:    {trigger: 7.0,  pressers: 1, fatigue: 0.9}
-  normal: {trigger: 13.0, pressers: 1, fatigue: 1.0}
-  high:   {trigger: 21.0, pressers: 2, fatigue: 1.3}
-line:         # height: defensive line (m from our goal) when set; span: back line to forwards
-  deep:   {height: 24.0, span: 26.0}
-  normal: {height: 33.0, span: 30.0}
-  high:   {height: 42.0, span: 34.0}
-width:
-  narrow: {width: 46.0}
-  normal: {width: 54.0}
-  wide:   {width: 62.0}
-tempo:        # hold: seconds on the ball before acting; hurry: extra pass error; care: noise
-  slow:   {hold: 2.0,  hurry: -0.1, care: -0.002}
-  normal: {hold: 1.6,  hurry: 0.0,  care: 0.0}
-  fast:   {hold: 1.15, hurry: 0.35, care: 0.004}
-passing:      # directness: preference for balls forward over keeping possession
-  short:  {directness: -1.0}
-  mixed:  {directness: 0.0}
-  direct: {directness: 1.0}
+mentality:    # rest: outfield players who stay behind the ball; runners: how many may be making a
+              # forward run at once; runs: how often they go (x); box: how many of the places for a
+              # cross they fill (attack.yaml box)
+  defensive: {push: -6.0, shoot_preference: -0.1, rest: 5, runners: 1, runs: 0.7,  box: 3}
+  balanced:  {push: 0.0,  shoot_preference: 0.0,  rest: 4, runners: 2, runs: 1.0,  box: 4}
+  attacking: {push: 6.0,  shoot_preference: 0.08, rest: 3, runners: 3, runs: 1.35, box: 5}
+pressing:     # starts: m from our goal the ball must be within before anybody goes to it; trigger:
+              # how close to it (m) the nearest players must be; closes: how close they get (x);
+              # commits: how often they go in for it, and tackle (x); all_mark: its forwards pick men
+              # up in the other half too; hunt: s after losing it that this many (hunters) go
+              # straight after it
+  low:    {starts: 48.0,  trigger: 9.0,  closes: 1.25, pressers: 1, commits: 0.7, all_mark: false,
+           fatigue: 0.9, hunt: 2.0, hunters: 1}
+  normal: {starts: 74.0,  trigger: 14.0, closes: 1.0,  pressers: 1, commits: 1.0, all_mark: false,
+           fatigue: 1.0, hunt: 3.0, hunters: 2}
+  high:   {starts: 105.0, trigger: 22.0, closes: 0.65, pressers: 2, commits: 1.3, all_mark: true,
+           fatigue: 1.3, hunt: 6.0, hunters: 3}
+line:         # share: how high the back line stands, as a share of the ball's distance from our
+              # goal, up to this many m from it (most); drop: m it falls back from a man with time
+              # on the ball; step: m it steps up when he's shut down
+  deep:   {share: 0.55, most: 44.0, drop: 1.5, step: 0.5}
+  normal: {share: 0.63, most: 58.0, drop: 2.0, step: 1.5}
+  high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5}
+width:        # width: m the shape is spread over; touch: m from the touchline the man holding the
+              # width stands; overlap, underlap, invert: how often they go (x)
+  narrow: {width: 54.0, touch: 6.0, overlap: 0.7, underlap: 1.3, invert: 1.4}
+  normal: {width: 62.0, touch: 1.4,  overlap: 1.0, underlap: 1.0, invert: 1.0}
+  wide:   {width: 68.0, touch: 0.8,  overlap: 1.4, underlap: 0.8, invert: 0.6}
+tempo:        # hold: seconds a player takes over a ball he has controlled (the middle one of them)
+              # before he does something with it; keeper: how long theirs keeps it in his hands,
+              # between the least and the most (defending.yaml keeper holds), on average; first: how
+              # often a player plays it first time instead (x, choosing.yaml first_time); hurry:
+              # extra pass error; care: noise
+  slow:   {hold: 1.55, keeper: 0.8, first: 0.65, hurry: -0.1, care: -0.002}
+  normal: {hold: 1.6,  keeper: 0.7, first: 1.0,  hurry: 0.0,  care: 0.0}
+  fast:   {hold: 0.75, keeper: 0.4, first: 1.4,  hurry: 0.35, care: 0.004}
+passing:      # directness: preference for balls forward over keeping possession; support: how many
+              # come to the man on the ball; behind, drop: how often forwards go in behind, and
+              # drop towards the ball (x)
+  short:  {directness: -1.0, support: 4, behind: 0.7, drop: 1.4}
+  mixed:  {directness: 0.0,  support: 3, behind: 1.0, drop: 1.0}
+  direct: {directness: 1.0,  support: 2, behind: 1.5, drop: 0.6}
 
 # Transitions: when the ball changes hands, players need a moment to react.
 transition:
   reaction: [0.3, 1.1]    # s before a player switches to recovering (quicker with better
-                          # anticipation and work rate); until then he carries on
+                          # reactions and work rate); until then he carries on
   reaction_fatigue: 0.0   # a tired player reacts later: his alertness x (1 - this x (1 -
                           # stamina)) (match-believability.md section J)
+  at_once: 2              # the men nearest the ball go after it without waiting
+  runs_on: 0.8            # s further on the way he was going that the others carry on...
+  runs_on_effort: 0.7     # ...at no more than this share of their top speed
   counter_hold: 0.6       # s on the ball for a player who has just won it in his own half
   counter_window: 6.0     # s after winning the ball that runners break forward
-  # Phase E: a counter is on while a side that won the ball in its own half is inside the
-  # counter window and fewer than ``counter_unset`` outfield opponents are goal-side of the
-  # ball. Then balls in behind are played (the stopgap that holds them back in settled play
-  # doesn't apply: the defence isn't set), and a pass is worth ``counter_forward`` more per 10 m
-  # it goes forward. Calibrated on the share of shots from fast breaks: real 5-10% (Opta, 21/22
-  # and 24/25), 2% in the engine before (D6). At an open-play regain in a side's own half the
-  # opponents usually have 7-10 outfield players goal-side, so 6 almost never applied (0.6% of
-  # regains). 32 matches each at quality 78, forward 0.05: unset 6 gave 2.0%, 8 gave 5.3%, 9
-  # gave 6.0%, goals and shots unchanged within noise. Here: on when at least two of them are
-  # caught upfield of the ball.
+  # A counter is on while a side that won the ball in its own half is inside the counter window and
+  # fewer than ``counter_unset`` outfield opponents are goal-side of the ball. Then nobody minds the
+  # set defence ahead of him (choosing.yaml ahead), a pass has ``counter_forward`` more pull for
+  # every 10 m it goes forward, and more men run (attack.py). A side winning it in its own half
+  # usually finds 7 to 10 of them goal-side, so at 9 it's on when at least two are caught upfield.
+  # Real sides take 5 to 10% of their shots on the break (Opta, 21/22 and 24/25).
   counter_unset: 9
-  counter_forward: 0.05
+  counter_forward: 0.35
 
 # The in-match manager of a computer-controlled side (match/engine/manager.py). He reviews the
 # game every few minutes and after every goal or red card, and only ever changes instructions.
@@ -76,13 +93,12 @@ manager:
   late: 70                 # minute from which the score changes his approach
   very_late: 82            # minute from which a side behind also goes direct and presses high
   protect_from: 80         # minute from which a side one goal up also drops its line a step
-  high_line: 40.0          # opponent back line (m from their goal) he calls high
+  high_line: 0.68          # opponent back line he calls high: how far up it is, as a share of the way
+                           # from their goal to the ball
   press_zone: 40.0         # he judges their press while his side has the ball this near its goal
   press_radius: 10.0       # opponents this close to his ball carrier count as pressing him
-  high_press: 1.33         # average pressers he calls a high press. Re-measured 1 Oct over 8 seeds:
-                           # high press 1.38-1.58 (mean 1.45), normal 1.02-1.51 (mean 1.22)
-# Measured on 15-minute reads against 4-4-2, 4-3-3 and 4-2-3-1 opponents (synthetic 75 v 75,
-# 5 matches each, 29 Sep): back line deep 26.9, normal 34-36, high 43-47 m (a high press alone
-# lifts it to 37-40); pressers near our goal 0.77-0.81 on average against a normal press
-# (99th percentile 1.08), 1.16-1.20 against a high press (1st percentile 0.97). At 1.02 he
-# spots a high press 95% of the time and imagines one 3% of the time.
+  high_press: 1.75         # average pressers he calls a high press
+# Measured on 15-minute reads with his own side on the ball in its half (synthetic 75 v 75, 10 matches
+# each, 24 Dec), lowest/middle/highest: the back line deep 0.55/0.57/0.62, normal 0.62/0.64/0.69, high
+# 0.71/0.73/0.75 (a high press alone lifts it to 0.66/0.67/0.71: his answer to either is the same);
+# pressers near our goal with a normal press 0.9/1.0/1.5 (4 matches), with a high one 2.0/2.2/2.5.

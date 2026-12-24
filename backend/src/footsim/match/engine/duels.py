@@ -2,10 +2,10 @@
 
 Only the defender closest to the ball carrier challenges him. He first sizes the carrier up
 (quicker with better anticipation), then either commits to a tackle, at a rate per second
-set by his instructions, aggression, booking and fatigue, or keeps jockeying, which is
-pressure without a tackle. A carrier who runs straight at a defender tries to take him on,
-once. A beaten defender may stop a counter-attack with a tactical foul. A foul's severity
-decides the card. Parameters: data/config/match/duels.yaml.
+set by his instructions, aggression and fatigue, or keeps jockeying, which is pressure
+without a tackle. A carrier who chose to run at a defender takes him on, once; one who only
+finds a man in his way nearly always checks. A beaten defender may stop a counter-attack with
+a tactical foul. A foul's severity decides the card. Parameters: data/config/match/duels.yaml.
 """
 
 import math
@@ -13,18 +13,15 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from footsim.defs.positions import PositionGroup
 from footsim.match.engine import actions
 from footsim.match.engine.pitch import (
     LENGTH,
     MID_Y,
     PENALTY_SPOT,
-    WIDTH,
     clamp,
     in_box,
     in_own_box,
     norm,
-    norms,
 )
 from footsim.match.quick import INJURIES, INJURY_WEIGHTS
 from footsim.match.report import RED_DOGSO, RED_SECOND_YELLOW, RED_STRAIGHT, Injury
@@ -40,17 +37,15 @@ def _sigmoid(x: float) -> float:
     return 1.0 / (1.0 + math.exp(-x))
 
 
-def contest(eng: "MatchEngine", i: int) -> bool:
-    """The ball carrier ``i`` under challenge this tick. True if he lost the ball (or was
-    fouled), so play has moved on."""
+def contest(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> bool:
+    """The ball carrier ``i`` under challenge this tick, from whichever of the outfield opponents
+    ``opps`` is closest (``gaps`` m away). True if he lost the ball (or was fouled), so play has
+    moved on."""
     p = eng.defs.duels
-    team = int(eng.team_of[i])
-    opps = [int(k) for k in eng.team_indices(1 - team) if eng.group[k] is not PositionGroup.GK]
-    if not opps:
+    if not len(opps):
         return False
-    gaps = norms(eng.pos[opps] - eng.pos[i], axis=1)
     nearest = int(np.argmin(gaps))
-    k, gap = opps[nearest], float(gaps[nearest])
+    k, gap = int(opps[nearest]), float(gaps[nearest])
     if gap > p.engage_radius or eng.t < eng.tackle_ready[k]:
         eng.engaged.pop(k, None)
         return False
@@ -59,10 +54,12 @@ def contest(eng: "MatchEngine", i: int) -> bool:
     # lapse. Halfway between, so the clock's rounding can't tip it either way.
     if carrier != i or eng.t - last > 2.5 * DT:
         since = eng.t  # a new engagement, or one he had let lapse: he sizes the carrier up again
+        if eng.t - eng.got_at < 1.5 * DT:
+            since -= p.reaction[1]  # he was tight on him before the ball came, and ready for it
     eng.engaged[k] = (i, since, eng.t)
 
-    # A carrier running with the ball into a defender who blocks his path either tries to
-    # take him on or checks back and looks for a pass.
+    # A carrier running with the ball into a defender who blocks his path takes him on if that's
+    # what he set out to do, and otherwise (nearly always) checks and looks for something else.
     speed = float(norm(eng.vel[i]))
     if (eng.carry_target is not None and speed > p.take_on_speed and gap < p.contact_radius
             and eng.t >= eng.take_on_ready.get((i, k), 0.0)):
@@ -71,20 +68,32 @@ def contest(eng: "MatchEngine", i: int) -> bool:
             eng.take_on_ready[(i, k)] = eng.t + p.take_on_cooldown
             appetite = (p.take_on_appetite * (eng.a(i, "dribbling") + eng.a(i, "flair")) / 160
                         * (1 + eng.role[i].on_ball.dribble_bias))
-            if eng.rng.random() < appetite:
-                return _duel(eng, k, i, gap, take_on=True)
-            eng.carry_target = None  # checks back: slows and re-decides
-            eng.vel[i] *= 0.3
-            eng.decide_at = min(eng.decide_at, eng.t + 0.3)
+            if eng.taking_on or eng.rng.random() < appetite:
+                eng.taking_on = False
+                return _duel(eng, k, i, gap, crowd(eng, gaps), take_on=True)
+            eng.carry_target = None  # checks: pulls up, and decides again
+            eng.carry_urgent = False
+            eng.carry_effort = 0.0
+            eng.target[i] = eng.pos[i]
+            eng.urgent[i] = False
+            eng.decide_at = min(eng.decide_at, eng.t + 0.2)
             return False
 
     low, high = p.reaction
     reaction = high - (high - low) * eng.a(k, "anticipation") / 100
     if eng.t - since < reaction:
         return False
-    if eng.rng.random() >= _tackle_rate(eng, k, i) * DT:
+    others = crowd(eng, gaps)
+    if eng.rng.random() >= _tackle_rate(eng, k, i) * (1 + p.crowd.tackles * others) * DT:
         return False
-    return _duel(eng, k, i, gap, take_on=False)
+    return _duel(eng, k, i, gap, others, take_on=False)
+
+
+def crowd(eng: "MatchEngine", gaps: np.ndarray) -> int:
+    """How many opponents besides the nearest are round the man on the ball, given how far off
+    each of them is."""
+    rules = eng.defs.duels.crowd
+    return min(int(np.count_nonzero(gaps < rules.within)) - 1, rules.most) if len(gaps) else 0
 
 
 def tackle_score(eng: "MatchEngine", k: int, sliding: bool = False,
@@ -108,16 +117,17 @@ def _tackle_rate(eng: "MatchEngine", k: int, i: int) -> float:
     """Tackle attempts per second by defender ``k`` engaged with carrier ``i``."""
     p = eng.defs.duels
     team = int(eng.team_of[k])
-    pressing = eng.instructions[team].get("pressing", "normal")
-    rate = p.tackle_rate * p.pressing_commitment.get(pressing, 1.0)
+    x, y = eng.to_att(team, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
+    rate = p.tackle_rate_deep if x < 35 else p.tackle_rate
+    rate *= float(eng.effect(team, "pressing").commits)
     rate *= 0.6 + eng.a(k, "aggression") / 250
     rate *= 0.7 + 0.3 * float(eng.stamina[k])
-    if in_own_box(*eng.to_att(team, float(eng.pos[i, 0]), float(eng.pos[i, 1]))):
+    if in_own_box(x, y):
         rate *= p.careful_in_own_box
     return rate
 
 
-def _duel(eng: "MatchEngine", k: int, i: int, gap: float, take_on: bool) -> bool:
+def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: bool) -> bool:
     p = eng.defs.duels
     team = int(eng.team_of[i])
     defending = 1 - team
@@ -127,8 +137,11 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, take_on: bool) -> bool
     from_behind = tackler_x > carrier_x + 0.5  # he's chasing, not goal-side
     foul = p.foul_chance * eng.a(k, "aggression") / 65
     foul *= (1.3 if sliding else 1.0) * (1.25 if from_behind else 1.0)
+    foul *= p.fouls_by_place.at(carrier_x)
     if in_own_box(carrier_x, carrier_y):
         foul *= p.box_foul_scale
+    elif denies_goal_chance(eng, k, i):  # he'd be sent off for it, and he knows it
+        foul *= p.dogso.care
     if eng.yellows[k]:
         # A booked player stays on his feet, whoever starts the duel. (It also cut how often he
         # tackled until 2.4: applied twice, it made second yellows almost impossible.)
@@ -142,7 +155,7 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, take_on: bool) -> bool
         return True
     tackle = tackle_score(eng, k, sliding, near_own_goal=carrier_x < 35)
     dribble = dribble_score(eng, i)
-    edge = p.take_on_edge if take_on else p.tackle_edge
+    edge = (p.take_on_edge if take_on else p.tackle_edge) + p.crowd.edge * others
     if eng.rng.random() < _sigmoid((tackle - dribble) / 12 + edge):
         eng.emit("duel", defending, k, outcome="won", carrier=i, xa=round(tackler_x, 1),
                  sliding=sliding, kind=kind)
@@ -150,23 +163,19 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, take_on: bool) -> bool
         eng.lines[eng.players[k].player_id].tackles += 1
         eng.commentate(defending, f"{eng.players[k].player.short_name} wins it with a tackle "
                                   f"on {eng.players[i].player.short_name}")
+        # The man who has lost it has to size the other up before he can go for it himself.
+        eng.tackle_ready[i] = max(float(eng.tackle_ready[i]), eng.t + 2 * DT)
         midfield, deep = p.keep_after_tackle
-        if eng.rng.random() < (deep if carrier_x < 35 else midfield):
+        out = actions.goes_out(eng, k)
+        if not out and eng.rng.random() < (deep if carrier_x < 35 else midfield):
             actions.gain_possession(eng, k, how="tackle")
-        else:  # poked away: out of play if he's near the touchline, else up the pitch
-            eng.owner = -1
-            eng.state = "loose"
-            y = float(eng.ball[1])
-            near_line = min(y, WIDTH - y) < 12
-            if near_line and eng.rng.random() < p.touchline_knock_out:
-                direction = np.array([float(eng.rng.normal(0, 0.3)), -1.0 if y < MID_Y else 1.0])
-                direction /= float(norm(direction))
-            else:
-                angle = float(eng.rng.normal(0, 1.0))
-                direction = np.array([math.cos(angle) * eng.attack_dir[defending],
-                                      math.sin(angle)])
-            eng.ball_v = direction * float(eng.rng.uniform(4, 10))
-            eng.last_touch = k
+            return True
+        if not out:  # poked away, up the pitch
+            angle = float(eng.rng.normal(0, 1.0))
+            direction = np.array([math.cos(angle) * eng.attack_dir[defending], math.sin(angle)])
+            actions.runs_loose(eng, k, direction * float(eng.rng.uniform(*p.poked)))
+        # It has gone from both of them: they have to turn and go after it.
+        eng.touch_ready[[k, i]] = eng.t + eng.defs.passing.control.retouch_lockout
         return True
     eng.tackle_ready[k] = eng.t + p.beaten_recovery  # wrong-footed: needs a moment
     eng.emit("duel", defending, k, outcome="beaten", carrier=i, xa=round(tackler_x, 1),
@@ -184,7 +193,7 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, take_on: bool) -> bool
 def _counter_on(eng: "MatchEngine", i: int) -> bool:
     """Is carrier ``i`` running at a thin defence on a counter-attack?"""
     team = int(eng.team_of[i])
-    start = eng.possession_start  # (team, time, x where it was won)
+    start = eng.possession_start  # (team, time, x where it was won, how)
     if start is None or start[0] != team or eng.t - start[1] > 12 or start[2] > LENGTH / 2:
         return False
     x, _ = eng.to_att(team, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
@@ -282,12 +291,21 @@ def commit_foul(eng: "MatchEngine", fouler: int, victim: int, *, sliding: bool =
         eng.award_restart("free_kick", victim_team, at)
 
 
-def aerial_foul(eng: "MatchEngine", attacker: int, defender: int) -> None:
-    """A contested header ends in a foul: usually the attacker pushing."""
-    if eng.rng.random() < 0.7:
+def aerial_foul(eng: "MatchEngine", attacker: int, defender: int) -> bool:
+    """A push as two men go up for a header: usually the attacker's. False if the referee lets it
+    go, as he nearly always does a defender's in his own box."""
+    p = eng.defs.duels
+    ours = eng.rng.random() < p.aerial.pushes
+    if not ours and in_own_box(*eng.to_att(int(eng.team_of[defender]), float(eng.ball[0]),
+                                           float(eng.ball[1]))) \
+            and eng.rng.random() >= p.box_foul_scale:
+        return False
+    eng.pass_info = None
+    if ours:
         commit_foul(eng, attacker, defender, source="aerial")
     else:
         commit_foul(eng, defender, attacker, source="aerial")
+    return True
 
 
 def injure(eng: "MatchEngine", i: int) -> None:

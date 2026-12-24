@@ -1,17 +1,102 @@
-# Defending in the agent engine: how a defender's own ratings decide how closely he marks his
-# man and how often he gets in the way of a shot (behaviours._defend, actions.shot_chance).
-#
-# Better attackers already pass, control and finish better. Before 2.3f nothing a defender was
-# rated for changed where he stood, so equal sides took more shots the better both were:
-# 31 shots a match at quality 58 and 49 at 82, with box entries nearly flat (34.5 -> 39.5 a
-# team) and shots per box entry rising .45 -> .62 (step2.3f/sweep0, 120 matches each). Real
-# leagues take about the same number of shots at every level.
-#
-# With the shot and first-touch pressure below, and a carrier weighing up the defender in his
-# way with the duel's scores (actions._carry_options), goals rise 11% from quality 58 to 82
-# instead of 58% (sweep2). Real squads, 200 matches each: Premier League 3.76 goals and League
-# Two 3.05 (4.18 and 2.19 before). The level that remains, too many shots at every quality, is
-# the defensive shape's (Phase D).
+# Defending in the agent engine: how a side sets up without the ball, who marks and presses whom,
+# when a keeper comes, and how much a defender's own ratings tell (match/engine/defence.py,
+# match/engine/actions.py shot_chance). What a side was told to do is in tactics.yaml, and where its
+# lines stand in shape.yaml.
+
+# Who a defender takes and how he stays with him (match/engine/defence.py). Before the match
+# overhaul each defender leaned towards whichever attacker was nearest, so two could mark one man
+# and nobody a second, and nobody followed a run.
+assign:
+  think_every: 2           # who marks whom is looked at again every this many updates (0.3 s each)
+  zone: 14.0               # m from his place he'll take a man on
+  now: 0.35                # weight of where he is, against where his place is
+  from_ball: 0.25          # weight of an attacker's distance from the ball, against his distance from
+                           # our goal, in how dangerous he is: the most dangerous are picked up first
+  stick: 6.0               # m closer another defender must be before a man is handed over
+  runner: 12.0             # m of danger a run forward adds: runners are picked up first
+  reach_up: 16.0           # m in front of our midfield attackers are picked up from
+tracking:                  # going with a run
+  notices: [0.90, 0.12]    # s before he sees it: concentration, anticipation, def_positioning
+                           # 0 to 100...
+  tired: 0.35              # ...worse this much x (1 - stamina)
+  running: 1.5             # m/s towards our goal his man must be going for him to go with him
+  goal_side: 1.0           # m goal-side of his man he runs...
+  ahead: 0.5               # ...of where his man will be in this long (s)
+  covers: 1.5              # m deeper a spare centre-back stands than the line...
+  covers_across: 0.12      # ...and how far across towards the ball (share of the way)
+line:                      # stepping up and dropping off with the ball (tactics.yaml line)
+  open: 5.5                # m: with nobody this close, the man on the ball has time to pick a pass
+  shut: 2.2                # m: with somebody this close he hasn't
+  back_pass: 4.0           # m/s a pass going back towards their goal must be for the line to step up
+  drops_at: 3.0            # m/s the line falls back at...
+  steps_at: 1.8            # ...and steps up at
+press:
+  stand_off: {base: 1.2, per_metre: 0.072}  # m goal-side of the ball the first man holds him up
+                           # from, further off the further the ball is from our goal. The nearest
+                           # opponent to a real player on the ball is 1.6 m away in the box, 2.8 m
+                           # 25 m out, 3.7 m around halfway and 5 m in his own third (medians of
+                           # the frames in shape.yaml)
+  close: 0.7               # ...and when he goes in for it
+  commits: 0.30            # how often he goes in, a second (x the pressing instruction's commits)...
+  aggression: [0.6, 1.225]  # ...x this at aggression 0 and 100...
+  from_near: 1.5           # ...once he's this close (m) to where he holds him up from...
+  lasts: 1.2               # ...for this long (s)
+  steady: 1.0              # m from there he has him held up, and stays with him...
+  stays: 0.75              # ...at this share of his top speed
+  danger: 38.0             # m from our goal: this close the ball is always engaged...
+  danger_within: 20.0      # ...by whoever's this near it (m)...
+  danger_men: 2            # ...this many of them
+  hunts: 18.0              # m from it men go straight after a ball they've just lost (tactics.yaml hunt)
+  travelling: 1.2          # x the distance they go from while a pass is on its way to the man
+  meets: 0.35              # s ahead of a man running with it they go to
+  beats: 0.05              # s after the man a pass is for that somebody can still nip in ahead of him
+  goes_up: 0.5             # ...or for one in the air, get to it and go up with him
+  inside: 0.35             # how far he stands towards the middle, showing the man outside...
+  central: 6.0             # ...unless he's this close to the middle (m)
+  cover:                   # the men behind him
+    behind: 5.5            # m goal-side of the ball the first of them covers...
+    further: 2.5           # ...each of the others this much deeper...
+    apart: 2.0             # ...and this much to one side or the other
+    within: 20.0           # m from there: nobody comes from further
+    effort: 0.7            # they get there at this share of their top speed at least...
+    flat_out: 8.0          # ...and flat out from this far (m)
+  stick: 1.5               # m closer another must be to take over the press
+  bias: 0.3                # how much further a pressing role goes for the ball (x press_bias)
+reading:                   # s before an opponent sets off for a ball
+  passes: [0.60, 0.20]     # a pass he has to read: anticipation 0 to 100
+  loose: [0.6, 0.2]        # a loose ball: reactions 0 to 100
+squeeze: 0.18              # share of its width the side gives up with the ball at a touchline
+catch_up:                  # s a man gives himself to run back to his place (or to the man he's marking)
+  near: 1.1                # ...with the ball near our goal...
+  far: 3.8                 # ...and far from it...
+  between: [25.0, 65.0]    # ...this far from it (m), each of them
+  easy: 2.0                # ...and this many times that to go across to it, or back up the pitch: any
+  behind: 0.5              # way that isn't at least this much (cosine) straight back
+keeper:
+  off_his_line:            # how far off it he stands (m), with the ball this far (m) from his goal:
+    ball: [0, 15, 25, 35, 45, 55, 70, 90]          # real ones' medians, up to 60 m (StatsBomb
+    out:  [1.5, 2.3, 3.5, 4.6, 6.0, 9.4, 13, 17]   # open data, the 60 matches in shape.yaml)
+  hands: 2.5               # m: he gets his hands to a ball this high in his own box
+  sweeps: 34.0             # m from his goal he'll come out for a ball in behind
+  sure: [0.7, 0.1]         # s sooner than an attacker he must get there, gk_rushing_out 0 to 100
+  outside: 8.0             # m further he'd rather go for it than meet it outside his box...
+  leaves: 0.5              # ...and in it a team-mate has to be there this much sooner (s) for him
+                           # to leave it
+  gets: [0.90, 0.99]       # how often he gets to one he comes out of his box for, gk_rushing_out
+                           # 0 to 100
+  sets: 0.6                # s he gives himself to get across to where he should be
+  clear: 7.0               # m either side of a man's way to goal with nobody in it, and he's clean
+                           # through
+  closes: 26.0             # m from goal the keeper comes out to him...
+  closes_wide: 16.0        # ...if he's no further than this from the middle (m)...
+  halfway: [0.25, 0.50]    # ...this share of the way to him, gk_one_on_ones 0 to 100
+  holds: [3.5, 8.0]        # s he keeps the ball in his hands while his side gets up the pitch (the
+                           # law allows eight; before 2025 they took 12 to 17)...
+  quick: [0.8, 2.5]        # ...but he lets it go this soon...
+  caught: 4                # ...with this many or fewer of them back in their own half
+  walks_out: 13.0          # m from his goal he walks to with it meanwhile
+  spills: {pace: [2.0, 5.0], turns: 0.7}   # one he can't hold drops this fast (m/s) away from
+                           # his goal, give or take this (radians)
 
 marking:
   # Ratings at which the values below are as they were before 2.3f: an average marker
@@ -20,24 +105,37 @@ marking:
   goal_side: 1.8            # m he stands goal-side of his man at the reference...
   goal_side_per_point: 0.02 # ...less this per point of marking above it (more below)
   goal_side_min: 0.9        # and never closer than this
-  commitment: 0.45          # share of the way from his zone to his man at the reference...
+  commitment: 0.22          # share of the way from his zone to his man at the reference...
   commitment_per_point: 0.0   # ...plus this per point of marking (the role's track_runners
                               # adds up to 0.3 on top). 0.012 (iteration 1) pulled markers out
                               # of their zones after their men: more and better shots against
   commitment_max: 0.95
+  tracks: 0.3                 # what a role's track_runners adds, at 1
+  loosens: 0.35               # he stands off this much further for each 10 m his man is from the
+  loosens_from: 12.0          # ball beyond the first so many...
+  loosest: 2.6                # ...up to this many times as far...
+  ball_side: 0.35             # ...and this share of it on the ball's side of him
+  ahead: [0.15, 0.60]         # s ahead of his man he runs, at marking 0 to 100: he reads where
+                              # he's going instead of following him there
+  near_goal: 0.60             # and leaves his zone for him by this much more with his man this
+  within: [18.0, 40.0]        # near our goal (m): all of it, down to none
+  steps_out: [2.5, 5.0]       # m in front of the back line one of its own goes after his man: told
+                              # to hold the line, and not...
+  sinks: 1.5                  # ...and behind it
 blocks:
   # Outfield players only: a shot at the keeper is his to save (actions.shot_chance). At the
   # reference, an average Premier League defender, the per-blocker chance is fitted so that the
-  # model blocks as many shots as were blocked in the Premier League 2015/16 (29%, matching in
-  # every distance band; calibration/shot_fit.py). It was 0.28 at a reference of 60 before.
+  # model blocks as many shots as were blocked in the Premier League 2015/16 (33% of those by foot
+  # and 13% of headers; calibration/shot_fit.py).
   reference: 75
   near: 0.8                 # m in front of the ball a defender can block a shot from...
   far: 14.0                 # ...to this far (or the goal line, if nearer)
   reach: 0.9                # m either side of a shot's line a defender can block it, at the
   reach_per_point: 0.012    # reference def_positioning, and this more per point of it...
   reach_min: 0.3            # ...but never less than this
-  chance: 0.48              # chance each blocker blocks it, at the reference bravery...
+  chance: 0.50              # chance each blocker blocks it, at the reference bravery...
   chance_per_point: 0.004   # ...and this more per point of it...
+  header: 0.62              # ...x this for a header...
   chance_max: 0.9           # ...up to this
   max: 0.65                 # however many are in the way. Several blockers' chances combine as
                             # independent tries (two at the reference: 0.48; it was 0.28 each
@@ -71,3 +169,24 @@ clearances:
   radius: 6.0               # ...falling to nothing with the nearest attacker this far away
   composure_reference: 70   # a calmer defender controls it more often: (1.2 - composure / 100)
                             # against (1.2 - this / 100)
+  behind_within: 9.0        # m from his goal line a clearance may just go behind for a corner...
+  behind: 0.30              # ...this often
+  wide: 0.45                # share he puts out towards a touchline...
+  near_side: 0.85           # ...the nearer one, this often. Of real clearances kicked away 23% go
+                            # out for a throw-in and 6% for a corner, and headed ones 11% and 4%.
+                            # The next touch is 11 to 32 m away 2.3 s later, or 9 to 21 m and 1.9 s
+  turns: 0.5                # radians either side of straight up the pitch a clearance goes...
+  wide_turns: [0.7, 1.2]    # ...and one put out wide
+  kicked: {pace: [9.0, 18.0], lift: [4.0, 9.0]}  # m/s along the ground and up
+  headed: {pace: [7.0, 13.0], lift: [3.0, 6.0]}
+cross_block:                # getting something on a cross as it's struck. Real corners, 10 a match,
+                            # come mostly from crosses and shots blocked behind
+  within: 3.2               # m from the ball, along its line...
+  reach: 0.9                # ...and this far either side of it
+  chance: 0.45              # at def_positioning 60...
+  per_point: 0.004          # ...and this more per point of it
+  corner: 0.45              # behind for a corner...
+  throw: 0.25               # ...or out for a throw-in, or else it runs loose, back...
+  turns: 0.9                # ...give or take this (radians)...
+  comes_off: [3.0, 8.0]     # ...at this pace (m/s)...
+  lift: [0.0, 3.0]          # ...and this much up

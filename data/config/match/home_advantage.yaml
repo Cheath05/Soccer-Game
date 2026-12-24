@@ -12,6 +12,10 @@
 # half of it and the home side's falls by half, so match totals (fouls, cards, pass accuracy)
 # keep their calibration.
 #
+# These values were fitted to the engine before the match overhaul, where they gave what's said
+# below. On the new one they give much less: ratings and home advantage are fitted again together
+# (docs/plans/match-overhaul.md E4).
+#
 # Fitted in Step 2.1 (docs/calibration/20261016-step2.1-home-advantage.md): mirrored batches
 # (each pair home and away), ENG1 and ENG4 on seeds 31-33, each value to its own trace in real
 # football (calibration/match_targets.yaml, football-data E0-E3 2023/24-2025/26):

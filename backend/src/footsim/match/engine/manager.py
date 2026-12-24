@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from footsim.defs.positions import PositionGroup
-from footsim.match.engine.pitch import MID_X, norms
+from footsim.match.engine.pitch import LENGTH, MID_X, norms
 
 if TYPE_CHECKING:
     from footsim.defs.match import ManagerDef
@@ -63,7 +63,7 @@ class ManagerAI:
     def __init__(self, eng: "MatchEngine", team: int) -> None:
         self.team = team
         self.plan = _complete(eng, eng.instructions[team])
-        self.line_seen: Looks = deque()  # opponent back line, m from their goal
+        self.line_seen: Looks = deque()  # how far up to the ball the opponent's back line is
         self.press_seen: Looks = deque()  # opponents on our ball carrier near our goal
         # His verdicts on the opponent, kept until enough new looks say otherwise: once he
         # goes long against a press, his side has the ball near its own goal less often, and
@@ -183,7 +183,8 @@ class ManagerAI:
 
     def _look(self, eng: "MatchEngine", p: "ManagerDef") -> None:
         """While we have the ball in open play in our own half, note how high the opponent's
-        back line holds; with it near our own goal, how many of them are on our carrier."""
+        back line holds (a share of the way from their goal to the ball: what it does wherever
+        the ball is); with it near our own goal, how many of them are on our carrier."""
         if eng.restart is not None or eng.state == "dead" or eng.possession_team() != self.team:
             return
         bx, _ = eng.to_att(self.team, float(eng.ball[0]), float(eng.ball[1]))
@@ -195,7 +196,8 @@ class ManagerAI:
         if len(outfield) < 4:
             return
         theirs = eng.att_points(rival, eng.pos[outfield])
-        self.line_seen.append((eng.t, float(np.mean(np.sort(theirs[:, 0])[:4]))))
+        back = float(np.mean(np.sort(theirs[:, 0])[:4]))
+        self.line_seen.append((eng.t, back / (LENGTH - bx)))
         if bx < p.press_zone and eng.owner >= 0 and int(eng.team_of[eng.owner]) == self.team:
             gaps = norms(eng.pos[outfield] - eng.pos[eng.owner], axis=1)
             self.press_seen.append((eng.t, float(np.sum(gaps < p.press_radius))))

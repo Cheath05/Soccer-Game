@@ -7,6 +7,7 @@ import pytest
 from footsim.core.rng import derive_rng
 from footsim.match.engine import duels
 from footsim.match.engine.engine import MatchEngine
+from footsim.match.engine.pitch import norms
 from footsim.match.synthetic import synthetic_sheet
 from footsim.world.context import World, get_world
 
@@ -25,6 +26,11 @@ def _engine(world: World, seed: int) -> MatchEngine:
     assert keeper is not None
     engine.pos[keeper] = (104.0, 34.0)
     return engine
+
+
+def _contest(engine: MatchEngine, carrier: int) -> None:
+    opps = engine.outfield_indices(1 - int(engine.team_of[carrier]))
+    duels.contest(engine, carrier, opps, norms(engine.pos[opps] - engine.pos[carrier], axis=1))
 
 
 def _foul(engine: MatchEngine, attacker: int, defender: int, at: tuple[float, float]) -> dict:
@@ -64,7 +70,7 @@ def test_a_lapsed_engagement_starts_again(world: World) -> None:
     engine.ball, engine.owner = np.array([60.0, 34.0]), carrier
     engine.t = 100.0
     engine.engaged[defender] = (carrier, 10.0, 10.0)  # engaged long ago, then let go
-    duels.contest(engine, carrier)
+    _contest(engine, carrier)
     assert engine.engaged[defender][1] == pytest.approx(100.0)  # since: now
 
 
@@ -87,6 +93,7 @@ def test_one_missed_tick_keeps_an_engagement_and_two_let_it_lapse(world: World) 
                 engine.t += duels.DT
             engine.engaged[defender] = (carrier, -5.0, last)
             engine.tackle_ready[defender] = 0.0
-            duels.contest(engine, carrier)
+            engine.owner, engine.got_at = carrier, -10.0  # he has had it a while
+            _contest(engine, carrier)
             since = engine.engaged[defender][1]
             assert (since == engine.t) is lapsed, (start, missed)

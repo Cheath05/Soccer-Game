@@ -1,10 +1,11 @@
 """Match-simulation parameters (data/config/match/*.yaml)."""
 
-from typing import Self
+from typing import Annotated, Self
 
 from pydantic import Field, model_validator
 
 from footsim.defs.common import DefModel
+from footsim.defs.formations import Phase
 from footsim.defs.positions import PositionGroup
 from footsim.defs.presentation import PlaybackPaceDef
 
@@ -104,9 +105,13 @@ class RestartsDef(DefModel):
 
     ball_out: float = Field(ge=0)
     timing: dict[str, RestartTiming]
+    second_phase: float = Field(ge=0)  # s everyone stays in the box after a ball into it
+    second_phase_range: float = Field(gt=0)
+    keeper_stays: float = Field(ge=0)
     quick_free_kick_chance: float = Field(ge=0, le=1)
     corner_attackers: int = Field(ge=1, le=9)
     min_corner_attackers: int = Field(ge=0, le=9)
+    corner_in: float = Field(ge=0, le=1)
     long_throw_range: float = Field(gt=0)
     long_throw_strength: float = Field(ge=1, le=99)
     late_minute: int = Field(ge=0, le=120)
@@ -141,6 +146,129 @@ class DogsoDef(DefModel):
 
     max_distance: float = Field(gt=0)  # m from goal: further out, no foul denies an obvious one
     corridor: float = Field(gt=0)  # m either side of his line to goal a covering defender is in
+    care: float = Field(ge=0, le=1)  # the last man fouls this much less: he'd be sent off
+
+
+class CrowdDef(DefModel):
+    """What it adds to have more than one opponent round the man on the ball."""
+
+    within: float = Field(gt=0)
+    tackles: float = Field(ge=0)
+    edge: float = Field(ge=0)
+    most: int = Field(ge=0)
+
+
+class FacingDef(DefModel):
+    """Which way the man on the ball is turned (actions._turn)."""
+
+    opens: tuple[float, float]
+    round: tuple[float, float]
+    running: float = Field(gt=0)
+    tight: float = Field(ge=0)
+    held: tuple[float, float]
+    passes: float = Field(gt=0, le=180)
+    shoots: float = Field(gt=0, le=180)
+
+
+class CarryingDef(DefModel):
+    """What running with the ball looks like to the man on it (actions._carry_options)."""
+
+    met: float = Field(ge=0)
+    clear: float = Field(gt=0)
+    keeps: float = Field(ge=0, le=1)
+    shadowed: float = Field(ge=0, le=1)
+    within: float = Field(gt=0)
+    gains: float = Field(gt=0)
+    effort: float = Field(gt=0, le=1)
+    quicker: float = Field(gt=0, le=1)
+
+
+class PressedDef(DefModel):
+    """When the man on the ball moves it on early, with an opponent coming."""
+
+    within: float = Field(gt=0)
+    sees: float = Field(ge=0, le=180)
+    contact: tuple[float, float]
+    settles: tuple[float, float]
+
+
+class ClaimsDef(DefModel):
+    """A keeper coming for a cross."""
+
+    out: float = Field(ge=0)
+    reach: float = Field(gt=0)
+    chance: tuple[float, float]
+    crowded: float = Field(gt=0, le=1)
+
+
+class HeadedPassDef(DefModel):
+    """A header to a team-mate, or away."""
+
+    zones: list[float] = Field(min_length=2)
+    clears: list[Annotated[float, Field(ge=0, le=1)]]
+    nearest: float = Field(ge=0)
+    usual: float = Field(gt=0)
+    furthest: float = Field(gt=0)
+    room: float = Field(ge=0)
+    enough: float = Field(gt=0)
+    free: float
+    forward: float
+    far: float = Field(ge=0)
+    careless: float = Field(ge=0)
+    strays: float = Field(ge=0)
+    fought: float = Field(ge=0)
+    leads: float = Field(ge=0)
+    pace: float = Field(gt=0)
+    height: float = Field(gt=0)
+    lands: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _zones(self) -> "HeadedPassDef":
+        if len(self.clears) != len(self.zones) or sorted(self.zones) != self.zones:
+            raise ValueError("clears needs a value for each zone, and the zones in order")
+        return self
+
+
+class DropsDef(DefModel):
+    """A ball somebody gets his head to that goes to nobody."""
+
+    turns: float = Field(ge=0)
+    pace: tuple[float, float]
+    lift: tuple[float, float]
+    height: float = Field(ge=0)
+
+
+class AerialDef(DefModel):
+    """A ball in the air (match/engine/aerial.py)."""
+
+    jump: float = Field(gt=0)
+    lands: float = Field(gt=0)
+    reach: float = Field(gt=0)
+    scale: float = Field(gt=0)
+    facing: float
+    foul: float = Field(ge=0, le=1)
+    pushes: float = Field(ge=0, le=1)
+    high: float = Field(ge=0, le=1)
+    goal_side: float
+    start: float = Field(gt=0)
+    shoots: float = Field(ge=0)
+    holds: float = Field(ge=0, le=1)
+    alone: float = Field(gt=0)
+    heads: tuple[float, float]
+    claims: ClaimsDef
+    passes: HeadedPassDef
+    drops: DropsDef
+
+
+class FoulsByPlaceDef(DefModel):
+    """How much likelier a challenge is to be a foul the further it is from the fouler's goal."""
+
+    near: tuple[float, float]  # m from his own goal, and x the foul chance there...
+    far: tuple[float, float]  # ...and the same further up, in proportion in between
+
+    def at(self, x: float) -> float:
+        (a, low), (b, high) = self.near, self.far
+        return low + (high - low) * min(max((x - a) / (b - a), 0.0), 1.0)
 
 
 class DuelsDef(DefModel):
@@ -149,21 +277,26 @@ class DuelsDef(DefModel):
     engage_radius: float = Field(gt=0)
     reaction: tuple[float, float]
     tackle_rate: float = Field(ge=0)
-    pressing_commitment: dict[str, float]
+    tackle_rate_deep: float = Field(ge=0)
     careful_in_own_box: float = Field(ge=0, le=1)
     box_foul_scale: float = Field(ge=0, le=1)
-    touchline_knock_out: float = Field(ge=0, le=1)
+    poked: tuple[float, float]
     tackle_cooldown: float = Field(ge=0)
     beaten_recovery: float = Field(ge=0)
     take_on_cooldown: float = Field(ge=0)
     contact_radius: float = Field(gt=0)
     take_on_speed: float = Field(ge=0)
     take_on_appetite: float = Field(ge=0, le=1)
+    crowd: CrowdDef
+    carrying: CarryingDef
+    facing: FacingDef
+    pressed: PressedDef
     tackle_edge: float
     take_on_edge: float
     keep_after_tackle: tuple[float, float]
+    aerial: AerialDef
     foul_chance: float = Field(ge=0, le=1)
-    aerial_foul_chance: float = Field(ge=0, le=1)
+    fouls_by_place: FoulsByPlaceDef
     tactical_foul_chance: float = Field(ge=0, le=1)
     booked_caution: float = Field(ge=0, le=1)
     aggression_cards: tuple[float, float]  # aggression over which a foul's card risk grows
@@ -178,49 +311,68 @@ class DuelsDef(DefModel):
         return self
 
 
+class MishitsDef(DefModel):
+    """Passes a player gets badly wrong."""
+
+    chance: float = Field(ge=0, le=1)
+    lofted: float = Field(ge=0)
+    pressure: float = Field(ge=0)
+    worse: float = Field(ge=1)
+
+
 class PassExecutionDef(DefModel):
     base: float = Field(ge=0)
     skill: float = Field(ge=0)
     pressure: float = Field(ge=0)
     composure: float = Field(ge=0, le=1)  # how much the passer's composure decides pressure's cost
     fatigue: float = Field(ge=0)
+    first_time: float = Field(ge=0)  # share more when it's played first time
+    still: float = Field(gt=0, le=1)  # share of it with the ball lying still
     per_metre: float = Field(ge=0)  # any pass
     lofted_per_metre: float = Field(ge=0)  # more for a ball in the air
     lofted: float = Field(ge=0)
     length_skill: float = Field(ge=0)
     length_per_metre: float = Field(ge=0)  # a ground pass's pace
     lofted_length_per_metre: float = Field(ge=0)  # more for where a ball in the air lands
+    mishits: MishitsDef
 
 
 class ControlDef(DefModel):
-    receiver: float = Field(ge=0, le=1)
+    slips: float = Field(ge=0, le=1)
     teammate: float = Field(ge=0, le=1)
-    touch_skill: float = Field(ge=0, le=1)
     read_delay: tuple[float, float]  # s to read a pass's real path: best to worst anticipation
     retouch_lockout: float = Field(ge=0)  # s before a player can touch his own heavy touch again
+    lets_it_come: float  # s to spare on every opponent with which he waits for a pass
     pressure_radius: float = Field(gt=0)
     pressure_penalty: float = Field(ge=0, le=1)
     heavy_touch_speed: tuple[float, float]
+    heavy_touch_turns: float = Field(ge=0)
 
 
 class PaceDef(DefModel):
     roll_friction: float = Field(gt=0)  # m/s^2: how fast a ball on the ground slows down
     arrive: float = Field(gt=0)  # m/s a ground pass arrives at, at zero length
     arrive_per_metre: float = Field(ge=0)  # longer passes are struck to arrive faster
+    varies: float = Field(ge=0)
+    safer_by: float = Field(ge=0, le=1)
+    sees_danger: tuple[float, float]  # how often he thinks of it, decisions 0 to 100
     arrive_back: float = Field(gt=0)  # m/s for a pass back towards our own goal area
     back_zone: float = Field(ge=0)  # m from our own goal line where passes are played softly
 
 
 class EstimateDef(DefModel):
-    """The passer's estimate, where the ball's own models leave a gap to fill."""
-    honest: bool  # Step 2.3c, work in progress: the estimate built from the ball's own models
-    reach_scale: float = Field(gt=0)  # m: how softly a receiver arriving late still gets it
+    """What the passer reckons on beyond the pass itself."""
+
+    strays: tuple[float, float]  # m of room at which its man still gets to one off target, and
+                                 # how often
     regather: tuple[float, float]  # heavy touch won back: no opponent near, one on top of him
-    opponent_reaction: float = Field(ge=0)  # s before an opponent starts closing a pass's path
-    adjust: float = Field(ge=0, le=1)  # share of a receiver's spare running that adjusts to a
-                                       # pass that's off (he must read it, and turn)
     closing: float = Field(ge=0, le=1)  # share of his running the nearest opponent spends
                                         # closing the receiver down before the ball arrives
+    bends: float = Field(ge=0)  # m a receiver can come to meet one struck off line, for each
+    adjusts: float = Field(ge=0)  # second it travels, and one over- or underhit
+    reach: float = Field(gt=0, le=1)  # share of a man's reach to the ball he counts on...
+    edge: float = Field(gt=0)  # ...and how sharply in reach turns into out of it (m)
+    under: float = Field(ge=0)  # m from where one in the air drops a man can be to go up for it
 
 
 class MarkingDef(DefModel):
@@ -231,6 +383,153 @@ class MarkingDef(DefModel):
     commitment: float = Field(ge=0, le=1)
     commitment_per_point: float = Field(ge=0)
     commitment_max: float = Field(ge=0, le=1)
+    tracks: float = Field(ge=0)
+    loosens: float = Field(ge=0)
+    loosens_from: float = Field(ge=0)
+    loosest: float = Field(ge=1)
+    ball_side: float = Field(ge=0)
+    ahead: tuple[float, float]
+    near_goal: float = Field(ge=0, le=1)
+    within: tuple[float, float]
+    steps_out: tuple[float, float]
+    sinks: float = Field(ge=0)
+
+
+class AssignDef(DefModel):
+    """Who marks whom (match/engine/defence.py)."""
+
+    think_every: int = Field(ge=1)
+    zone: float = Field(gt=0)
+    now: float = Field(ge=0)
+    from_ball: float = Field(ge=0)
+    stick: float = Field(ge=0)
+    runner: float = Field(ge=0)
+    reach_up: float = Field(ge=0)
+
+
+class TrackingDef(DefModel):
+    """Going with a man who runs."""
+
+    notices: tuple[float, float]  # s at concentration, anticipation and positioning 0 and 100
+    tired: float = Field(ge=0, le=1)
+    running: float = Field(ge=0)
+    goal_side: float = Field(ge=0)
+    ahead: float = Field(ge=0)
+    covers: float = Field(ge=0)
+    covers_across: float = Field(ge=0, le=1)
+
+
+class LineStepDef(DefModel):
+    """The back line dropping off from an open ball and stepping up on a shut-down one."""
+
+    open: float = Field(gt=0)
+    shut: float = Field(gt=0)
+    back_pass: float = Field(ge=0)
+    drops_at: float = Field(gt=0)
+    steps_at: float = Field(gt=0)
+
+
+class ByDistanceDef(DefModel):
+    """A length that grows with how far the ball is from our goal (m)."""
+
+    base: float = Field(ge=0)
+    per_metre: float = Field(ge=0)
+    most: float = Field(default=200.0, gt=0)
+
+    def at(self, distance: float) -> float:
+        return min(self.base + self.per_metre * distance, self.most)
+
+
+class CoverDef(DefModel):
+    """The men behind the one who goes to the ball."""
+
+    behind: float = Field(gt=0)
+    further: float = Field(ge=0)
+    apart: float = Field(ge=0)
+    within: float = Field(gt=0)
+    effort: float = Field(gt=0, le=1)
+    flat_out: float = Field(gt=0)
+
+
+class PressDef(DefModel):
+    stand_off: ByDistanceDef
+    close: float = Field(gt=0)
+    commits: float = Field(ge=0)
+    aggression: tuple[float, float]
+    from_near: float = Field(ge=0)
+    lasts: float = Field(gt=0)
+    steady: float = Field(ge=0)
+    stays: float = Field(gt=0, le=1)
+    danger: float = Field(ge=0)
+    danger_within: float = Field(ge=0)
+    danger_men: int = Field(ge=1)
+    hunts: float = Field(ge=0)
+    travelling: float = Field(ge=1)
+    meets: float = Field(ge=0)
+    beats: float = Field(ge=0)
+    goes_up: float = Field(ge=0)
+    inside: float = Field(ge=0)
+    central: float = Field(ge=0)
+    cover: CoverDef
+    stick: float = Field(ge=0)
+    bias: float = Field(ge=0)
+
+
+class ReadingDef(DefModel):
+    """Seconds before an opponent sets off for a ball, at ratings 0 and 100."""
+
+    passes: tuple[float, float]
+    loose: tuple[float, float]
+
+
+class CatchUpDef(DefModel):
+    """Seconds a defender out of his place gives himself to get back to it."""
+
+    near: float = Field(gt=0)
+    far: float = Field(gt=0)
+    between: tuple[float, float]
+    easy: float = Field(ge=1)
+    behind: float = Field(ge=0, le=1)
+
+
+class OffHisLineDef(DefModel):
+    """How far off his line a keeper stands, by how far away the ball is."""
+
+    ball: list[float] = Field(min_length=2)
+    out: list[float]
+
+    @model_validator(mode="after")
+    def _matches(self) -> "OffHisLineDef":
+        if sorted(self.ball) != self.ball or len(self.out) != len(self.ball):
+            raise ValueError("ball must go up, with a distance out for each")
+        return self
+
+
+class SpillsDef(DefModel):
+    pace: tuple[float, float]
+    turns: float = Field(ge=0)
+
+
+class KeeperOutDef(DefModel):
+    """Where a keeper stands, and when he leaves his goal."""
+
+    off_his_line: OffHisLineDef
+    hands: float = Field(gt=0)
+    sweeps: float = Field(ge=0)
+    sure: tuple[float, float]
+    outside: float = Field(ge=0)
+    leaves: float = Field(ge=0)
+    gets: tuple[float, float]
+    sets: float = Field(gt=0)
+    clear: float = Field(ge=0)
+    closes: float = Field(ge=0)
+    closes_wide: float = Field(ge=0)
+    halfway: tuple[float, float]
+    holds: tuple[float, float]
+    quick: tuple[float, float]
+    caught: int = Field(ge=0)
+    walks_out: float = Field(ge=0)
+    spills: SpillsDef
 
 
 class BlocksDef(DefModel):
@@ -242,27 +541,25 @@ class BlocksDef(DefModel):
     reach_min: float = Field(gt=0)
     chance: float = Field(ge=0, le=1)
     chance_per_point: float = Field(ge=0)
+    header: float = Field(ge=0)
     chance_max: float = Field(ge=0, le=1)
     max: float = Field(ge=0, le=1)
 
 
 class DefendingLinesDef(DefModel):
-    back_buffer: float = Field(ge=0)
-    back_floor: float = Field(ge=0)
-    mid_buffer: float
-    mid_gap: tuple[float, float]
-    front_ahead: float
-    front_gap: tuple[float, float]
+    back_base: float
+    back_least: float = Field(ge=0)
+    mid_gap: ByDistanceDef
+    front_gap: ByDistanceDef
+    outlet: ByDistanceDef
+    up_front: float = Field(ge=0)
+    width: ByDistanceDef
+    slides: tuple[float, float]
     drop_within: float = Field(ge=0)
     drop: dict[PositionGroup, float]
-
-    @model_validator(mode="after")
-    def _gaps(self) -> "DefendingLinesDef":
-        for name in ("mid_gap", "front_gap"):
-            low, high = getattr(self, name)
-            if not 0 <= low <= high:
-                raise ValueError(f"{name} must be 0 <= low <= high")
-        return self
+    phases: dict[Phase, float]
+    ease: float = Field(gt=0)
+    ease_up: float = Field(gt=0)
 
 
 class ShapeFatigueDef(DefModel):
@@ -276,8 +573,85 @@ class ShapeFatigueDef(DefModel):
 class ShapeDef(DefModel):
     """Where a side stands out of possession (data/config/match/shape.yaml)."""
 
+    lead: float = Field(ge=0)
+    leads_pass: float = Field(ge=0, le=1)
+    kickoff: tuple[float, float]
     defending: DefendingLinesDef
     fatigue: ShapeFatigueDef
+
+
+class RatingScale(DefModel):
+    """Something a rating (0-100) decides: ``base`` and so much more per point."""
+
+    base: float = Field(gt=0)
+    per_rating: float = Field(ge=0)
+
+    def at(self, rating: float) -> float:
+        return self.base + self.per_rating * rating
+
+
+class SpeedDef(RatingScale):
+    tired: float = Field(ge=0, lt=1)
+
+
+class AccelerationDef(RatingScale):
+    fades_at: float = Field(gt=1)
+
+
+class GaitsDef(DefModel):
+    walk: float = Field(gt=0, le=1)
+    per_metre: float = Field(ge=0)
+    jog: float = Field(gt=0, le=1)
+    ease: float = Field(gt=0, le=1)
+    settle: float = Field(gt=0)
+
+
+class WithBallDef(DefModel):
+    """Shares of his running a player keeps with the ball, at dribbling 0 and 100."""
+
+    speed: tuple[float, float]
+    tight: tuple[float, float]
+    tight_radius: float = Field(ge=0)
+    agility: tuple[float, float]
+
+
+class WindDef(DefModel):
+    """A player's short-term energy: sprints use it up, easier running gives it back. Pairs are
+    at stamina 0 and 100."""
+
+    sprint_from: float = Field(gt=0, lt=1)
+    lasts: tuple[float, float]
+    recovers_below: float = Field(gt=0, lt=1)
+    refills_in: tuple[float, float]
+    speed_loss: float = Field(ge=0, lt=1)
+    acceleration_loss: float = Field(ge=0, lt=1)
+
+    @model_validator(mode="after")
+    def _seconds(self) -> Self:
+        if min(*self.lasts, *self.refills_in) <= 0:
+            raise ValueError("wind: lasts and refills_in are seconds, above 0")
+        if self.recovers_below > self.sprint_from:
+            raise ValueError("wind: it can't come back at a sprint")
+        return self
+
+
+class StaminaDef(DefModel):
+    base: float = Field(ge=0)
+    per_speed_sq: float = Field(ge=0)
+    rating: tuple[float, float]  # drain multiplier at stamina 0 and 100
+
+
+class MovementDef(DefModel):
+    """How players run (data/config/match/movement.yaml; match/engine/movement.py)."""
+
+    speed: SpeedDef
+    acceleration: AccelerationDef
+    braking: RatingScale
+    turning: RatingScale
+    gaits: GaitsDef
+    with_ball: WithBallDef
+    wind: WindDef
+    stamina: StaminaDef
 
 
 class ShotChanceDef(DefModel):
@@ -290,6 +664,8 @@ class ShotChanceDef(DefModel):
     cone: float
     cone_max: int = Field(ge=0)
     closeness: float
+    beaten: float
+    beaten_below: float = Field(ge=0, le=1)
 
 
 class ShotReferenceDef(DefModel):
@@ -307,6 +683,63 @@ class SkillScaleDef(DefModel):
     slope: float = Field(ge=0)
 
 
+class BallWorthDef(DefModel):
+    base: float = Field(ge=0)
+    forward: float = Field(ge=0)
+    near_goal: float = Field(ge=0)
+    falls: float = Field(gt=0)
+    across: float = Field(gt=0)
+
+
+class OpenedDef(DefModel):
+    each: float = Field(ge=0)
+    most: float = Field(ge=0, le=10)
+    by_goal: float = Field(ge=0)
+    per_metre: float = Field(ge=0)
+
+
+class WorthDef(DefModel):
+    """What having the ball is worth from place to place, and what losing it costs
+    (data/config/match/worth.yaml)."""
+
+    ball: BallWorthDef
+    reply: float = Field(ge=0)
+    opened: OpenedDef
+
+
+class OnTargetDef(DefModel):
+    """How often a shot that isn't blocked is on target."""
+
+    foot: tuple[float, float]
+    header: tuple[float, float]
+    close: float = Field(ge=0)
+    pressed: float = Field(ge=0, le=1)
+    skill: float = Field(ge=0)
+    least: float = Field(ge=0, le=1)
+
+
+class SavedDef(DefModel):
+    """What the keeper does with a shot he gets to: holds it, tips it behind, or pushes it away."""
+
+    holds: tuple[float, float]
+    handling: float = Field(ge=0)
+    most: float = Field(ge=0, le=1)
+    corner: float = Field(ge=0, le=1)
+    out: tuple[float, float]
+    aside: tuple[float, float]
+    lift: tuple[float, float]
+
+
+class BlockedShotDef(DefModel):
+    """Where a shot goes off the man who blocks it: away, behind, or loose."""
+
+    cleared: float = Field(ge=0, le=1)
+    corner: float = Field(ge=0, le=1)
+    pace: tuple[float, float]
+    lift: tuple[float, float]
+    spread: float = Field(ge=0)
+
+
 class ShootingDef(DefModel):
     """A shot's chance, the ratings it stands for, and when a player goes for goal
     (data/config/match/shooting.yaml)."""
@@ -315,8 +748,9 @@ class ShootingDef(DefModel):
     reference: ShotReferenceDef
     finishing: SkillScaleDef
     keeping: SkillScaleDef
-    min_xg: float = Field(ge=0, le=1)
-    value: float = Field(gt=0)
+    on_target: OnTargetDef
+    saved: SavedDef
+    blocked: BlockedShotDef
     header_xg: float = Field(ge=0, le=1)
 
 
@@ -332,37 +766,228 @@ class TouchPressureDef(DefModel):
     per_point: float = Field(ge=0)
 
 
+class ClearedDef(DefModel):
+    """How a clearance leaves him: m/s along the ground, and up."""
+
+    pace: tuple[float, float]
+    lift: tuple[float, float]
+
+
 class ClearancesDef(DefModel):
     box: float = Field(ge=0, le=1)
     third: float = Field(ge=0, le=1)
     radius: float = Field(gt=0)
     composure_reference: float = Field(ge=0, le=100)
+    behind_within: float = Field(ge=0)
+    behind: float = Field(ge=0, le=1)
+    wide: float = Field(ge=0, le=1)
+    near_side: float = Field(ge=0, le=1)
+    turns: float = Field(ge=0)
+    wide_turns: tuple[float, float]
+    kicked: ClearedDef
+    headed: ClearedDef
+
+
+class CrossBlockDef(DefModel):
+    within: float = Field(ge=0)
+    reach: float = Field(ge=0)
+    chance: float = Field(ge=0, le=1)
+    per_point: float = Field(ge=0)
+    corner: float = Field(ge=0, le=1)
+    throw: float = Field(ge=0, le=1)
+    turns: float = Field(ge=0)
+    comes_off: tuple[float, float]
+    lift: tuple[float, float]
 
 
 class DefendingDef(DefModel):
     """How defenders' ratings decide their marking, blocks and pressure on shooters
     (data/config/match/defending.yaml)."""
 
+    assign: AssignDef
+    tracking: TrackingDef
+    line: LineStepDef
+    press: PressDef
+    reading: ReadingDef
+    squeeze: float = Field(ge=0, lt=1)
+    catch_up: CatchUpDef
+    keeper: KeeperOutDef
     marking: MarkingDef
     blocks: BlocksDef
     shot_pressure: ShotPressureDef
     touch_pressure: TouchPressureDef
     clearances: ClearancesDef
+    cross_block: CrossBlockDef
+
+
+class SlowBallDef(DefModel):
+    slow: float = Field(gt=0)
+    fast: float = Field(gt=0)
+    takes: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _in_order(self) -> "SlowBallDef":
+        if self.slow >= self.fast:
+            raise ValueError("slow must be below fast")
+        return self
+
+
+class BlockedDef(DefModel):
+    """A pass struck straight at an opponent, before he can have read it."""
+
+    reach: float = Field(ge=0)
+    chance: float = Field(ge=0, le=1)
+    comes_off: tuple[float, float]
+    turns: float = Field(ge=0)
+
+
+class AirDef(DefModel):
+    """How far a ball to feet has to go before it's played in the air."""
+
+    never: float = Field(ge=0)
+    always: float = Field(gt=0)
+
+
+class LooseBallDef(DefModel):
+    """How hard a ball nobody has is to bring down, by its pace."""
+
+    calm: float = Field(ge=0)
+    wild: float = Field(gt=0)
+    least: float = Field(ge=0, le=1)
+
+
+class TouchlineDef(DefModel):
+    """A ball that comes off somebody near a touchline."""
+
+    share: float = Field(ge=0, le=1)
+    falls: float = Field(gt=0)
+    pace: tuple[float, float]
+    turns: float = Field(ge=0)
+
+
+class IntoBoxDef(DefModel):
+    """A ball into their box."""
+
+    reach: float = Field(ge=0)
+    chance: float = Field(ge=0, le=1)
+    cuts: float = Field(gt=0, le=2)
+    marked: float = Field(ge=0, le=1)
+
+
+class CutOutDef(DefModel):
+    """What becomes of a pass an opponent gets to."""
+
+    keeps: tuple[float, float]
+    turns: float = Field(ge=0)
+    runs_on: tuple[float, float]
+    slowest: float = Field(ge=0)
+
+
+class ShoulderDef(DefModel):
+    """A long ball over the top for a man standing up against their last line."""
+
+    within: float = Field(ge=0)
+    beyond: float = Field(ge=0)
+    late: float = Field(ge=0)
+
+
+class FinishDef(DefModel):
+    """A man clean through on goal."""
+
+    runs: float = Field(gt=0)
+    shoots: float = Field(ge=0)
+    shot: float = Field(gt=0)
+    in_the_way: float = Field(ge=0)
+
+
+class FlightDef(DefModel):
+    """How long a ball in the air is up."""
+
+    base: float = Field(ge=0)
+    pace: float = Field(gt=0)
+    least: float = Field(gt=0)
+    most: float = Field(gt=0)
+
+
+class RangesDef(DefModel):
+    """The longest ball anybody looks for, m."""
+
+    usual: float = Field(gt=0)
+    throw: float = Field(gt=0)
+    long_throw: float = Field(gt=0)
+    to_keeper: float = Field(gt=0)
+
+
+class SquareDef(DefModel):
+    """How much worse being clean through is out to the side."""
+
+    within: float = Field(ge=0)
+    falls: float = Field(gt=0)
+    least: float = Field(ge=0, le=1)
+
+
+class ThroughDef(DefModel):
+    """A ball for a man to run on to (match/engine/through.py)."""
+
+    leads: list[Annotated[float, Field(gt=0)]] = Field(min_length=1)
+    slowest: float = Field(ge=0)
+    hardest: float = Field(gt=0)
+    furthest: float = Field(gt=0)
+    over_from: float = Field(ge=0)
+    shoulder: ShoulderDef
+    timing: float = Field(gt=0)
+    scale: float = Field(gt=0)
+    bends: float = Field(ge=0)
+    adjusts: float = Field(ge=0)
+    control: float = Field(ge=0, le=1)
+    header: float = Field(ge=0, le=1)
+    clean: float = Field(ge=0, le=1)
+    fades: float = Field(gt=0)
+    square: SquareDef
+    finish: FinishDef
+
+
+class CrossDef(DefModel):
+    start: float = Field(gt=0)
+    wide: float = Field(ge=0)
+    set_piece: float = Field(gt=0)
+    deep: float = Field(gt=0)
+    across: float = Field(gt=0)
+    value: float = Field(gt=0)
+    corner_out: float = Field(ge=0)
+    contest: float = Field(ge=0)
+    contesters: int = Field(ge=0)
+
+
+class RoomDef(DefModel):
+    """What having the ball somewhere is worth with an opponent near."""
+
+    tight: float = Field(ge=0, le=1)
+    clear: float = Field(gt=0)
 
 
 class PassingDef(DefModel):
     """Passing, first touch and clearances (data/config/match/passing.yaml)."""
 
+    room: RoomDef
     execution: PassExecutionDef
     control: ControlDef
     offside_blind_spot: float = Field(ge=0)  # m beyond the line a passer may not notice
-    loss_where_lost: float = Field(ge=0, le=1)  # how far a failed pass's cost moves to where
-                                                # it's lost (0: the passer's feet)
-    clearance_wide_share: float = Field(ge=0, le=1)
     target_area: float = Field(gt=0)
+    goes_for_it: float = Field(gt=0, le=2)
+    in_its_way: float = Field(gt=0)
     intercept_scale: float = Field(gt=0, le=2)
-    aerial_contest_radius: float = Field(gt=0)
-    header_to_feet: float = Field(ge=0, le=1)
+    blocked: BlockedDef
+    box: IntoBoxDef
+    touchline: TouchlineDef
+    cut_out: CutOutDef
+    loose_ball: LooseBallDef
+    air: AirDef
+    flight: FlightDef
+    ranges: RangesDef
+    slow_ball: SlowBallDef
+    through: ThroughDef
+    cross: CrossDef
     estimate: EstimateDef
     pace: PaceDef
 
@@ -370,36 +995,60 @@ class PassingDef(DefModel):
 class MentalityEffect(DefModel):
     push: float
     shoot_preference: float
+    rest: int = Field(ge=0, le=10)  # outfield players who stay behind the ball
+    runners: int = Field(ge=0, le=10)  # forward runs at once
+    runs: float = Field(ge=0)
+    box: int = Field(ge=0, le=6)
 
 
 class PressingEffect(DefModel):
+    starts: float = Field(gt=0)  # m from our goal the ball is when somebody first goes to it
     trigger: float = Field(gt=0)
+    closes: float = Field(gt=0)  # x how far off he stands
     pressers: int = Field(ge=1, le=4)
+    commits: float = Field(gt=0)  # x how often they go in for it, and tackle
+    all_mark: bool  # its forwards pick men up wherever the ball is
     fatigue: float = Field(gt=0)
+    hunt: float = Field(ge=0)  # s after losing it...
+    hunters: int = Field(ge=1, le=4)  # ...that this many go straight after it
 
 
 class LineEffect(DefModel):
-    height: float = Field(gt=0)
-    span: float = Field(gt=0)
+    share: float = Field(gt=0, lt=1)  # of the ball's distance from our goal
+    most: float = Field(gt=0)  # m from our goal
+    drop: float = Field(ge=0)  # m, from a man with time on the ball
+    step: float = Field(ge=0)  # m, up on a man who's shut down
 
 
 class WidthEffect(DefModel):
     width: float = Field(gt=0, le=68)
+    touch: float = Field(ge=0)  # m from the touchline the man holding the width stands
+    overlap: float = Field(ge=0)
+    underlap: float = Field(ge=0)
+    invert: float = Field(ge=0)
 
 
 class TempoEffect(DefModel):
     hold: float = Field(gt=0)
+    keeper: float = Field(ge=0, le=1)  # between the least and the most he holds it (defending.yaml)
+    first: float = Field(ge=0)  # x how often a ball is played first time
     hurry: float
     care: float
 
 
 class PassingEffect(DefModel):
     directness: float
+    support: int = Field(ge=0, le=6)
+    behind: float = Field(ge=0)
+    drop: float = Field(ge=0)
 
 
 class TransitionDef(DefModel):
     reaction: tuple[float, float]
     reaction_fatigue: float = Field(ge=0, le=1)  # alertness x (1 - this x (1 - stamina))
+    at_once: int = Field(ge=0)
+    runs_on: float = Field(ge=0)
+    runs_on_effort: float = Field(ge=0, le=1)
     counter_hold: float = Field(gt=0)
     counter_window: float = Field(gt=0)
     counter_unset: int = Field(ge=0, le=10)
@@ -416,7 +1065,7 @@ class ManagerDef(DefModel):
     late: int = Field(ge=1)
     very_late: int = Field(ge=1)
     protect_from: int = Field(ge=1)
-    high_line: float = Field(gt=0)
+    high_line: float = Field(gt=0, le=1)
     press_zone: float = Field(gt=0)
     press_radius: float = Field(gt=0)
     high_press: float = Field(gt=0)

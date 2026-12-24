@@ -59,7 +59,8 @@ def test_goal_line_gives_goal_kick_or_corner_by_last_touch(world: World) -> None
     engine.last_touch = _outfield(engine, 1)[2]  # a defender put it over his own line
     engine._out_of_play(LENGTH + 0.1, 60.0)
     assert engine.restart is not None and engine.restart.kind == "corner"
-    assert engine.restart.team == 0 and engine.restart.spot == (LENGTH, WIDTH)
+    inside = engine.defs.restarts.corner_in  # it's put down in the quarter circle, not on the line
+    assert engine.restart.team == 0 and engine.restart.spot == (LENGTH - inside, WIDTH - inside)
     assert engine.stats[0].corners == 1
 
 
@@ -246,3 +247,28 @@ def test_a_restart_taker_who_goes_off_is_replaced(world: World,
     monkeypatch.setattr(restarts, "pick_taker", lambda eng, restart: -1)
     engine.substitute(0, engine.players[other].player_id, engine.bench[0][0].player_id)
     assert engine.restart.taker == keep
+
+
+def test_everyone_stays_in_the_box_for_a_moment_after_a_corner(world: World) -> None:
+    # The ball comes loose in there: nobody runs back upfield until it's cleared, or a few seconds
+    # have gone.
+    engine = _live(_engine(world))
+    engine.award_restart("corner", 0, (LENGTH if engine.attack_dir[0] > 0 else 0.0, 0.0))
+    for _ in range(900):
+        engine.step()
+        if engine.restart is None:
+            break
+    assert engine.restart is None and engine.t < engine.box_until
+    there = [i for i in _outfield(engine, 0)
+             if engine.to_att(0, *engine.pos[i].tolist())[0] > LENGTH - BOX_DEPTH - 2.0]
+    assert len(there) >= 4
+    engine.owner, engine.state, engine.pass_info = -1, "loose", None
+    engine.ball[:] = engine.to_pitch(0, LENGTH - 14.0, MID_Y)
+    engine.ball_v[:] = 0.0
+    before = engine.target.copy()
+    behaviours.update_targets(engine)
+    stay = sum(bool(np.allclose(engine.target[i], before[i])) for i in there)
+    assert stay >= len(there) - 1  # all but the one who goes to it
+    engine.ball[:] = engine.to_pitch(0, 40.0, MID_Y)  # cleared
+    behaviours.update_targets(engine)
+    assert not any(np.allclose(engine.target[i], before[i]) for i in there)

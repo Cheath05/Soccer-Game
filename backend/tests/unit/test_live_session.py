@@ -24,7 +24,7 @@ def world() -> World:
 def _engine(world: World) -> MatchEngine:
     home = synthetic_sheet(world.defs, world.picker, 1, 73)
     away = synthetic_sheet(world.defs, world.picker, 2, 71, formation="4-4-2")
-    return MatchEngine(world.defs, home, away, derive_rng(21, "live"), record=False)
+    return MatchEngine(world.defs, home, away, derive_rng(25, "live"), record=False)
 
 
 def _session(world: World) -> LiveSession:
@@ -138,8 +138,9 @@ def test_the_pace_doesnt_depend_on_how_its_watched(world: World, seen: Viewer) -
     """The same match at another speed, in fits and starts, with pauses and highlights."""
     session = _session(world)
     session.apply({"type": "resume"}, 0.0)
-    now = 0.0
-    for k in range(200):
+    now, k = 0.0, 0
+    while k <= 150 or session.planner.final <= 500:  # well past the switch to highlights
+        assert now < 600
         now += (0.01, 0.3, 0.05)[k % 3]
         session.pump(now)
         if k % 40 == 10:
@@ -148,8 +149,8 @@ def test_the_pace_doesnt_depend_on_how_its_watched(world: World, seen: Viewer) -
             now += 5
         if k == 150:
             session.apply({"type": "mode", "value": "highlights"}, now)
+        k += 1
     settled = session.planner.final
-    assert settled > 500
     mine, other = session.planner.pace, seen.session.planner.pace
     assert all(mine.at(t / 2) == pytest.approx(other.at(t / 2)) for t in range(int(2 * settled)))
 
@@ -285,7 +286,7 @@ def test_speed_changes_and_half_time_changes_replay_exactly(world: World) -> Non
 def test_the_assistant_can_take_over_the_users_tactics(world: World) -> None:
     home = synthetic_sheet(world.defs, world.picker, 1, 73)
     away = synthetic_sheet(world.defs, world.picker, 2, 71, formation="4-4-2")
-    engine = MatchEngine(world.defs, home, away, derive_rng(21, "live"), record=False,
+    engine = MatchEngine(world.defs, home, away, derive_rng(25, "live"), record=False,
                          ai_manager=(False, True))  # as in a career: the user manages his side
     session = LiveSession(engine, world, world.defs.presentation, user_team=0)
     assert session.init_message(("Home", "Away"), 0.0)["ai_manager"] == [False, True]

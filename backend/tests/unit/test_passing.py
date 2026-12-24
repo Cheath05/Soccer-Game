@@ -1,6 +1,8 @@
-"""Pass resolution: how readily an opponent near a pass takes it, how the receiver reads a
-pass, and what happens to a heavy touch or a cross that lands clear."""
+"""Passes: who can play one on its way, how the man it's for reads it, what a poor touch leads
+to, what the passer makes of each one, and what going wrong costs."""
 
+import copy
+import math
 from dataclasses import replace
 from typing import Any
 
@@ -8,8 +10,17 @@ import numpy as np
 import pytest
 
 from footsim.core.rng import derive_rng
-from footsim.match.engine import actions, behaviours
+from footsim.domain.attributes import ATTR_INDEX
+from footsim.match.engine import actions, aerial, behaviours
 from footsim.match.engine.engine import MatchEngine
+from footsim.match.engine.pitch import (
+    LENGTH,
+    in_own_box,
+    loss_cost,
+    norms,
+    offside_line,
+    threat,
+)
 from footsim.match.engine.state import PassInfo
 from footsim.match.synthetic import synthetic_sheet
 from footsim.world.context import World, get_world
@@ -26,38 +37,71 @@ class _Rolls:
     def __init__(self, rng: np.random.Generator, value: float) -> None:
         self.rng, self.value = rng, value
 
-    def random(self) -> float:
-        return self.value
+    def random(self, size: int | None = None) -> Any:
+        return self.value if size is None else np.full(size, self.value)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.rng, name)
 
 
-def _opponent_takes_it(world: World, scale: float) -> bool:
-    """One opponent at the very edge of reach of a pass, on a roll of 0.03: only the floor
-    of his chance can be high enough."""
-    home = synthetic_sheet(world.defs, world.picker, 1, 70)
-    away = synthetic_sheet(world.defs, world.picker, 2, 70)
-    engine = MatchEngine(world.defs, home, away, derive_rng(1, "floor"), record=False)
+def _opponent_takes_it(world: World, scale: float, roll: float = 0.12,
+                       going: bool = False) -> bool:
+    """One opponent, who has gone for it or not, right in a pass's way once he has read it, on
+    this roll."""
+    engine = _empty_engine(world, 1)
     engine.defs = replace(engine.defs, passing=engine.defs.passing.model_copy(
         update={"intercept_scale": scale}))
     passer, receiver, opponent = 5, 8, 16
-    engine.pos[:] = (-50.0, -50.0)  # everyone else far away
     engine.pos[passer], engine.pos[receiver] = (30.0, 34.0), (60.0, 34.0)
+    engine.pos[opponent] = (41.0, 34.2)
     engine.prev_ball, engine.ball = np.array([40.0, 34.0]), np.array([41.0, 34.0])
-    engine.pos[opponent] = (41.0, 34.0 + actions.CONTROL_RADIUS * 0.9999)
     engine.ball_v, engine.ball_z = np.array([15.0, 0.0]), 0.0
     engine.owner, engine.state = -1, "pass"
-    engine.pass_info = PassInfo(passer, receiver, (60.0, 34.0), False, "pass", tried={passer})
-    engine.rng = _Rolls(engine.rng, 0.03)  # type: ignore[assignment]
+    engine.pass_info = PassInfo(passer, receiver, (60.0, 34.0), False, "pass", tried={passer},
+                                at=engine.t - 1.0)
+    engine.shapes[1].cuts_out = opponent if going else -1
+    engine.rng = _Rolls(engine.rng, roll)  # type: ignore[assignment]
     actions.resolve_loose_or_pass(engine)
-    return engine.owner == opponent
+    return engine.last_touch == opponent
 
 
-def test_intercept_scale_covers_the_last_chance(world: World) -> None:
-    # A 5% floor at scale 1.0 beats the roll; at 0.5 the floor is 2.5% and doesn't.
+def test_intercept_scale_is_how_readily_an_opponent_takes_a_pass_going_by(world: World) -> None:
     assert _opponent_takes_it(world, 1.0)
-    assert not _opponent_takes_it(world, 0.5)
+    assert not _opponent_takes_it(world, 0.1)
+
+
+def test_the_man_who_has_gone_to_cut_a_pass_out_takes_it_more_often(world: World) -> None:
+    usual = world.defs.passing.intercept_scale
+    assert not _opponent_takes_it(world, usual, roll=0.22)
+    assert _opponent_takes_it(world, usual, roll=0.22, going=True)
+
+
+def test_an_opponent_takes_it_far_more_often_right_in_its_way_than_at_a_stretch(
+        world: World) -> None:
+    engine = _empty_engine(world, 1)
+    chances = [float(actions._take_chance(engine, 70, 70, away, 14.0, False, 1.0))
+               for away in (0.0, 0.3, 0.6, 0.9)]
+    assert chances[0] > 0.3 and chances[1] > 0.5 * chances[0]
+    assert chances[2] < 0.25 * chances[0] and chances[3] < 0.05 * chances[0]
+
+
+def test_he_hits_it_harder_past_a_man_who_might_cut_it_out(world: World) -> None:
+    engine = _empty_engine(world, 21)
+    ball, target = (40.0, 34.0), (58.0, 34.0)
+    engine.reads_pass[:] = 0.4
+
+    def usual_pace() -> float:
+        return float(np.mean([actions._hits_it(engine, 5, 0, ball, target, 18.0)
+                              for _ in range(400)]))
+
+    nobody = usual_pace()
+    engine.pos[16] = engine.to_pitch(0, 51.0, 36.5)  # beside its way: he can get across to it
+    _set(engine, 5, decisions=95)
+    sharp = usual_pace()
+    _set(engine, 5, decisions=10)
+    assert sharp > 1.1 * nobody and sharp > 1.03 * usual_pace()  # a poor judge often misses it
+    engine.pos[16] = engine.to_pitch(0, 51.0, 60.0)  # too far off to matter
+    assert usual_pace() == pytest.approx(nobody, rel=0.08)
 
 
 def _empty_engine(world: World, seed: int) -> MatchEngine:
@@ -65,6 +109,7 @@ def _empty_engine(world: World, seed: int) -> MatchEngine:
     away = synthetic_sheet(world.defs, world.picker, 2, 70)
     engine = MatchEngine(world.defs, home, away, derive_rng(seed, "reception"), record=False)
     engine.pos[:] = (-50.0, -50.0)  # everyone far away unless placed
+    engine.restart = None  # play has started
     return engine
 
 
@@ -88,11 +133,10 @@ def test_the_receiver_reads_a_pass_after_his_read_delay(world: World) -> None:
     assert not np.allclose(behaviours._meet_ball(engine, receiver), (50.0, 34.0))
 
 
-def test_a_receiver_stops_on_the_balls_line_instead_of_running_through_it(
-        world: World) -> None:
-    # A pass struck 3 m off line: once he has read it he gets across to its path and waits there
-    # for it, rather than running through the line at full speed (30 Sep: safe short passes
-    # failed twice as often as they should, receivers overrunning the ball).
+def test_a_receiver_gets_across_to_a_pass_struck_off_line(world: World) -> None:
+    # A pass struck 3 m off line: once he has read it he gets across to its path and takes it
+    # there under control, rather than running through the line at full speed (30 Sep: safe short
+    # passes failed twice as often as they should, receivers overrunning the ball).
     engine = _empty_engine(world, 7)
     passer, receiver = 5, 8
     engine.pos[passer], engine.pos[receiver] = (30.0, 34.0), (50.0, 34.0)
@@ -109,7 +153,7 @@ def test_a_receiver_stops_on_the_balls_line_instead_of_running_through_it(
         if engine.owner == receiver:
             break
     assert engine.owner == receiver
-    assert float(np.linalg.norm(engine.vel[receiver])) < 3.5  # braking onto the line
+    assert float(np.linalg.norm(engine.vel[receiver])) < 0.75 * float(engine.top[receiver])
 
 
 def test_a_heavy_touch_gets_away_from_the_player(world: World) -> None:
@@ -137,7 +181,7 @@ def test_a_cross_that_lands_clear_can_still_be_completed(world: World) -> None:
     info = PassInfo(5, 8, (95.0, 34.0), True, "cross", tried={5})
     engine.pass_info, engine.state = info, "pass"
     engine.ball, engine.ball_z = np.array([95.0, 34.0]), 1.0
-    assert actions._aerial(engine, info)
+    assert aerial.cross(engine, info)
     assert engine.stopped_pass is not None and engine.stopped_pass[0] is info
     before = engine.stats[0].passes_completed
     actions._take(engine, 9, None)
@@ -156,67 +200,130 @@ def test_a_passer_gathering_his_own_ball_completes_nothing(world: World) -> None
     assert engine.stats[0].passes_completed == before and engine.last_completed_pass is None
 
 
-def test_the_honest_estimate_reads_the_balls_own_models(world: World) -> None:
-    # Step 2.3c, work in progress (off by default): the estimate built from the ball's own
-    # models gives a probability, and an opponent standing in the passing line lowers it.
-    engine = _empty_engine(world, 7)
-    passer, receiver = 5, 8
-    engine.pos[passer], engine.pos[receiver] = (30.0, 34.0), (50.0, 34.0)
-
-    def estimate() -> float:
-        pts = engine.att_points(0, engine.pos)
-        opps = engine.team_indices(1)
-        ball = pts[passer]
-        target = pts[[receiver]]
-        length = np.array([float(np.hypot(*(target[0] - ball)))])
-        return float(actions._estimate_success(
-            engine, passer, 0, [receiver], ["pass"], target, length, np.array([False]), ball,
-            opps, pts[opps], pts, 0.0)[0])
-
-    clear = estimate()
-    assert 0.02 <= clear <= 0.98
-    engine.pos[16] = (40.0, 34.0)  # an opponent right in the line
-    assert estimate() < clear
-
-
-def _honest(engine: MatchEngine, passer: int, receiver: int, target: tuple[float, float],
-            kind: str) -> float:
+def _estimate(engine: MatchEngine, passer: int, receiver: int, target: tuple[float, float],
+              kind: str = "pass", lofted: bool = False, first: bool = False) -> float:
     pts = engine.att_points(0, engine.pos)
     opps = engine.team_indices(1)
     ball = pts[passer]
     aim = np.array([target])
-    length = np.array([float(np.hypot(*(aim[0] - ball)))])
-    return float(actions._estimate_success(
-        engine, passer, 0, [receiver], [kind], aim, length, np.array([True]), ball, opps,
-        pts[opps], pts, 0.0)[0])
+    length = norms(aim - ball, axis=1)
+    return float(actions.estimate(engine, passer, 0, [receiver], [kind], aim, length,
+                                  np.array([lofted]), ball, opps, pts[opps], pts, 0.0,
+                                  first=first)[0])
 
 
-def test_a_cross_is_anyones_who_gets_to_it(world: World) -> None:
-    # 2.3c: _aerial lets any attacker within 3 m of where a cross drops win it, so a second
-    # attacker in the box makes it likelier, and a defender there makes it less likely.
-    engine = _empty_engine(world, 10)
-    passer, receiver, other = 5, 8, 9
-    engine.pos[passer], engine.pos[receiver] = (90.0, 6.0), (70.0, 55.0)  # he can't get there
-    alone = _honest(engine, passer, receiver, (95.0, 30.0), "cross")
-    engine.pos[other] = (94.0, 31.0)  # but a teammate is where it's going
-    two = _honest(engine, passer, receiver, (95.0, 30.0), "cross")
-    assert two > alone + 0.2
-    engine.pos[13] = (94.5, 31.5)  # and now he's marked
-    assert _honest(engine, passer, receiver, (95.0, 30.0), "cross") < two
+def test_the_passer_sees_who_is_in_the_way(world: World) -> None:
+    # He weighs a pass up by the models that then decide it: somebody in the passing line makes
+    # it less likely to come off, and so does somebody closing its man down.
+    engine = _empty_engine(world, 7)
+    passer, receiver, opponent = 5, 8, 16
+    engine.pos[passer], engine.pos[receiver] = (30.0, 34.0), (50.0, 34.0)
+    clear = _estimate(engine, passer, receiver, (50.0, 34.0))
+    assert 0.8 < clear <= 0.98
+    engine.pos[opponent] = (40.0, 34.0)  # right in the line
+    assert _estimate(engine, passer, receiver, (50.0, 34.0)) < clear - 0.2
+    engine.pos[opponent] = (51.0, 36.0)  # beside the man it's for
+    assert _estimate(engine, passer, receiver, (50.0, 34.0)) < clear - 0.05
 
 
-def test_a_long_ball_is_whoevers_gets_to_where_it_drops(world: World) -> None:
-    # 2.3c: a long ball's estimate follows it to where it drops (any of its error grid): a
-    # defender next to the receiver contests it, one closer to it takes it.
+def test_a_ball_played_first_time_is_a_harder_one(world: World) -> None:
+    engine = _empty_engine(world, 7)
+    passer, receiver = 5, 8
+    engine.pos[passer], engine.pos[receiver] = (30.0, 34.0), (55.0, 34.0)
+    engine.pos[16] = (58.0, 34.0)  # with room round him the man it's for gets to a poor one too
+    taken = _estimate(engine, passer, receiver, (55.0, 34.0))
+    assert _estimate(engine, passer, receiver, (55.0, 34.0), first=True) < taken
+
+
+def test_a_long_ball_is_a_header_with_somebody_under_it(world: World) -> None:
     engine = _empty_engine(world, 11)
     passer, receiver = 5, 8
     engine.pos[passer], engine.pos[receiver] = (30.0, 34.0), (72.0, 34.0)
-    free = _honest(engine, passer, receiver, (72.0, 34.0), "pass")
+    free = _estimate(engine, passer, receiver, (72.0, 34.0), lofted=True)
     engine.pos[16] = (74.0, 35.0)
-    marked = _honest(engine, passer, receiver, (72.0, 34.0), "pass")
-    assert 0.02 < marked < free
-    engine.pos[16] = (66.0, 34.0)  # goal-side and nearer to where it drops on average
-    assert _honest(engine, passer, receiver, (72.0, 34.0), "pass") < free
+    assert 0.02 < _estimate(engine, passer, receiver, (72.0, 34.0), lofted=True) < 0.7 * free
+
+
+def test_a_worse_passer_gets_more_of_them_wrong(world: World) -> None:
+    engine = _empty_engine(world, 12)
+    good = actions.mishits(engine, 85.0, 0.0, 70.0, False)
+    poor = actions.mishits(engine, 45.0, 0.0, 70.0, False)
+    pressed = actions.mishits(engine, 45.0, 1.0, 70.0, False)
+    assert good < poor < pressed
+
+
+def _on_its_way(world: World, seed: int, target: tuple[float, float] = (60.0, 34.0)
+                ) -> tuple[MatchEngine, PassInfo]:
+    """A pass struck 1 s ago from (30, 34), 11 m into its way along the ground."""
+    engine = _empty_engine(world, seed)
+    engine.pos[5] = (30.0, 34.0)
+    engine.prev_ball, engine.ball = np.array([39.5, 34.0]), np.array([41.0, 34.0])
+    engine.ball_v, engine.ball_z = np.array([14.0, 0.0]), 0.0
+    engine.owner, engine.state = -1, "pass"
+    info = PassInfo(5, 8, target, False, "pass", tried={5}, at=engine.t - 1.0)
+    engine.pass_info = info
+    engine.rng = _Rolls(engine.rng, 0.0)  # type: ignore[assignment]  # every roll succeeds
+    return engine, info
+
+
+def test_team_mates_leave_a_pass_for_the_man_its_for(world: World) -> None:
+    # Whoever stood next to the passer used to end up with one in twenty of his long balls.
+    engine, _ = _on_its_way(world, 20)
+    engine.pos[9] = (41.0, 34.1)
+    actions.resolve_loose_or_pass(engine)
+    assert engine.owner == -1 and engine.state == "pass"
+    engine, info = _on_its_way(world, 20)
+    engine.pos[9] = (41.0, 34.1)
+    info.target = (41.5, 34.0)  # it has got to where it was going: anybody's
+    actions.resolve_loose_or_pass(engine)
+    assert engine.owner == 9
+
+
+def test_before_he_has_read_it_only_a_ball_struck_at_him_hits_an_opponent(world: World) -> None:
+    for off_line, hit in ((0.1, True), (0.75, False)):
+        engine, info = _on_its_way(world, 21)
+        info.at = engine.t - 0.05  # it has only just been struck
+        engine.pos[16] = (41.0, 34.0 + off_line)
+        actions.resolve_loose_or_pass(engine)
+        assert (engine.last_touch == 16) is hit, off_line
+
+
+def test_defenders_throw_themselves_at_a_ball_into_their_box(world: World) -> None:
+    for into_box in (True, False):
+        engine, info = _on_its_way(world, 22)
+        info.at, info.into_box = engine.t - 0.05, into_box
+        engine.pos[16] = (41.0, 34.6)  # out of reach of an ordinary pass
+        actions.resolve_loose_or_pass(engine)
+        assert (engine.last_touch == 16) is into_box
+
+
+def test_nobody_plays_a_ball_that_has_only_just_come_off_somebody(world: World) -> None:
+    # It takes a moment to see where it has gone, for the man right beside it as well.
+    engine = _empty_engine(world, 23)
+    engine.pos[8] = (41.2, 34.0)
+    engine.ball = np.array([41.0, 34.0])
+    actions.runs_loose(engine, 16, np.array([1.0, 0.0]))
+    engine.prev_ball = engine.ball.copy()
+    engine.rng = _Rolls(engine.rng, 0.0)  # type: ignore[assignment]  # every roll succeeds
+    actions.resolve_loose_or_pass(engine)
+    assert engine.owner == -1
+    engine.t += world.defs.defending.reading.loose[0] + 0.01
+    actions.resolve_loose_or_pass(engine)
+    assert engine.owner == 8
+
+
+def test_a_ball_off_somebody_near_a_touchline_often_runs_out(world: World) -> None:
+    def outs(y: float) -> int:
+        engine = _empty_engine(world, 24)
+        count = 0
+        for _ in range(300):
+            engine.ball = np.array([40.0, y])
+            engine.ball_v = np.array([8.0, 0.0])
+            count += actions.goes_out(engine, 8)
+        return count
+
+    assert outs(66.5) > 110 > outs(58.0) > 30 > outs(34.0)
+    assert abs(outs(1.5) - outs(66.5)) < 50  # the same on either side
 
 
 def test_a_ball_in_the_air_goes_astray_more_than_one_on_the_ground(world: World) -> None:
@@ -241,47 +348,43 @@ def test_composure_decides_what_pressure_costs(world: World) -> None:
     assert spread(0.0, 35.0) == pytest.approx(spread(0.0, 85.0))  # nobody near: no difference
 
 
+def _options(engine: MatchEngine, passer: int, mates: list[int], line: float,
+             mode: str | None = None) -> list[actions.Option]:
+    pts = engine.att_points(0, engine.pos)
+    opps = engine.team_indices(1)
+    return actions._pass_options(
+        engine, passer, 0, mates, pts, engine.vel * engine.attack_dir[0], engine.ball.copy(),
+        opps, pts[opps], 0.0, line, mode, actions._unit(engine, passer, 0, 0.0), False)
+
+
 def test_a_long_ball_risks_the_ball_where_it_lands_not_at_the_passers_feet(world: World) -> None:
     # 1 Oct: every pass was costed as if lost where it was played, so a long ball out of trouble
     # was never worth it (League Two sides played 3% long balls). Its failure is costed where it
-    # comes down, far from our goal.
-    from footsim.match.engine.behaviours import offside_line
-    from footsim.match.engine.pitch import loss_cost, threat
+    # comes down, far from our goal: make losing it near our goal ten times as bad, and it's
+    # still as good an idea as it was, but a square ball along the ground isn't.
+    def pull(near_goal: float, high: bool) -> float:
+        engine = _empty_engine(world, 10)
+        worth = engine.defs.worth
+        ball = worth.ball.model_copy(update={"near_goal": worth.ball.near_goal * near_goal})
+        engine.defs = replace(engine.defs, worth=worth.model_copy(update={"ball": ball}))
+        passer, striker, other = 3, 9, 4
+        engine.pos[passer], engine.pos[striker] = (12.0, 34.0), (57.0, 34.0)
+        engine.pos[other] = (12.0, 50.0)
+        engine.pos[engine.outfield_indices(1)[3]] = (75.0, 20.0)  # he's onside
+        engine.ball, engine.owner = np.array([12.5, 34.0]), passer
+        wanted = striker if high else other
+        return next(o[0] for o in _options(engine, passer, [striker, other], 75.0)
+                    if isinstance(o[2], actions.PassOption) and o[2].receiver == wanted
+                    and o[2].lofted is high)
 
-    engine = _empty_engine(world, 10)
-    passer, striker = 3, 9  # a defender and a forward of the home side
-    engine.pos[passer], engine.pos[striker] = (25.0, 34.0), (70.0, 34.0)
-    keeper, defender = engine.keeper(1), [int(i) for i in engine.team_indices(1)][3]
-    assert keeper is not None
-    engine.pos[keeper], engine.pos[defender] = (100.0, 34.0), (75.0, 20.0)  # he's onside
-    engine.ball, engine.owner = np.array([25.5, 34.0]), passer
-    team = 0
-    pts = engine.att_points(team, engine.pos)
-    opps = engine.team_indices(1)
-    options = actions._pass_options(
-        engine, passer, team, [striker], pts, engine.vel * engine.attack_dir[team],
-        np.array([25.5, 34.0]), opps, pts[opps], 0.0, offside_line(pts[opps], 25.5), None)
-    utility, _, option = next(o for o in options if o[2].receiver == striker)
-    s = option.estimate
-    role = 0.01 * engine.role[passer].on_ball.pass_risk * (
-        float(threat(*option.target)) - float(threat(25.5, 34.0)))
-    w = world.defs.passing.loss_where_lost  # how far the cost moves to where it's lost
-    lost_at = w * np.array(option.target) + (1 - w) * np.array([25.5, 34.0])
-    expected = s * (float(threat(*option.target)) + actions.RETAIN) \
-        - (1 - s) * float(loss_cost(*lost_at)) + role
-    at_feet = s * (float(threat(*option.target)) + actions.RETAIN) \
-        - (1 - s) * float(loss_cost(25.5, 34.0)) + role
-    assert option.lofted
-    assert utility == pytest.approx(expected, abs=0.001)  # (plus the directness term)
-    assert w > 0 and utility > at_feet + 0.002
+    assert pull(10.0, True) > pull(1.0, True) - 0.05
+    assert pull(10.0, False) < pull(1.0, False) - 0.1
 
 
 def test_a_passer_sees_a_clear_offside_but_may_miss_a_marginal_one(world: World) -> None:
     # 1 Oct: the passer re-rolled whether he noticed an offside at every decision, so sooner
     # or later he played it (14 offsides a match once long balls came in). Now a receiver
     # offside by more than the passer's blind spot is never played to; one level-ish may be.
-    from footsim.match.engine.behaviours import offside_line
-
     engine = _empty_engine(world, 11)
     passer, clear, marginal = 5, 9, 10
     engine.pos[passer] = (60.0, 34.0)
@@ -292,15 +395,187 @@ def test_a_passer_sees_a_clear_offside_but_may_miss_a_marginal_one(world: World)
     engine.pos[clear] = (80.3 + blind + 1.0, 28.0)  # within a throw's reach too
     engine.pos[marginal] = (80.3 + blind / 2, 48.0)
     engine.ball, engine.owner = np.array([60.5, 34.0]), passer
-    pts = engine.att_points(0, engine.pos)
-    opps = engine.team_indices(1)
-    assert offside_line(pts[opps], 60.5) == pytest.approx(80.0)
+    line = offside_line(engine.att_points(0, engine.pos)[engine.team_indices(1)], 60.5)
+    assert line == pytest.approx(80.0)
 
     def receivers(mode: str | None) -> set[int]:
-        options = actions._pass_options(
-            engine, passer, 0, [clear, marginal], pts, engine.vel * engine.attack_dir[0],
-            np.array([60.5, 34.0]), opps, pts[opps], 0.0, 80.0, mode)
-        return {o[2].receiver for o in options if o[1] == "pass"}
+        return {o[2].receiver for o in _options(engine, passer, [clear, marginal], line, mode)
+                if isinstance(o[2], actions.PassOption) and o[1] == "pass"}
 
     assert receivers(None) == {marginal}
     assert receivers("throw") == {clear, marginal}  # no offside from a throw-in
+
+
+def test_the_ball_is_worth_more_near_goal_and_costs_more_to_lose_near_ours(world: World) -> None:
+    worth = world.defs.worth
+    up = [float(threat(worth, x, 34.0)) for x in (20.0, 50.0, 75.0, 90.0, 98.0)]
+    assert up == sorted(up)
+    assert float(threat(worth, 95.0, 34.0)) > float(threat(worth, 95.0, 10.0))
+    assert float(loss_cost(worth, 10.0, 34.0)) > float(loss_cost(worth, 80.0, 34.0))
+
+
+# --- on the ball ---------------------------------------------------------------------------
+
+
+def _set(engine: MatchEngine, i: int, **values: float) -> None:
+    for name, value in values.items():
+        engine.attr[i, ATTR_INDEX[name]] = value
+
+
+def _on_the_ball(engine: MatchEngine, i: int, at: tuple[float, float],
+                 vel: tuple[float, float] = (0.0, 0.0)) -> None:
+    """Player ``i`` has the ball at ``at`` (his attacking frame), moving at ``vel``."""
+    team = int(engine.team_of[i])
+    engine.pos[i] = engine.to_pitch(team, *at)
+    engine.vel[i] = np.array(vel) * engine.attack_dir[team]
+    engine.ball = engine.pos[i].copy()
+    engine.owner, engine.state, engine.last_touch = i, "owned", i
+
+
+def test_a_man_moves_it_on_before_an_opponent_he_can_see_gets_to_him(world: World) -> None:
+    def hurried(gap: float, pace: float, *, behind: bool = False, composure: float = 60.0
+                ) -> bool:
+        engine = _empty_engine(world, 3)
+        i, rival = 5, 16
+        _set(engine, i, composure=composure)
+        _on_the_ball(engine, i, (50.0, 34.0))
+        engine.facing = 0.0 if engine.attack_dir[0] > 0 else math.pi
+        way = -1.0 if behind else 1.0
+        engine.pos[rival] = engine.to_pitch(0, 50.0 + way * gap, 34.0)
+        engine.vel[rival] = np.array([-way * pace, 0.0]) * engine.attack_dir[0]
+        opps = engine.outfield_indices(1)
+        return actions._hurried(engine, i, opps, norms(engine.pos[opps] - engine.pos[i], axis=1))
+
+    assert hurried(2.2, 6.0)  # coming at him
+    assert not hurried(2.2, 6.0, behind=True)  # he hasn't seen him
+    assert not hurried(4.0, 0.5)  # stood off him
+    assert not hurried(12.0, 7.0)
+    assert hurried(3.0, 6.0, composure=20.0) and not hurried(3.0, 6.0, composure=95.0)
+
+
+def test_a_man_on_the_run_takes_it_with_him_and_goes_for_goal_when_clean_through(
+        world: World) -> None:
+    engine = _empty_engine(world, 3)
+    i, defender = 9, 14
+    keeper = engine.keeper(1)
+    assert keeper is not None
+    engine.pos[keeper] = engine.to_pitch(0, LENGTH - 3.0, 34.0)
+
+    def takes_it(defender_x: float) -> tuple[bool, float]:
+        engine.pos[defender] = engine.to_pitch(0, defender_x, 34.0)
+        _on_the_ball(engine, i, (70.0, 32.0), vel=(6.5, 0.0))
+        engine.carry_target, engine.carry_urgent = None, False
+        actions._takes_it_on(engine, i, 0, 1.5)
+        assert engine.carry_target is not None
+        return engine.carry_urgent, engine.to_att(0, *engine.carry_target.tolist())[0]
+
+    flat_out, to = takes_it(45.0)  # the last man is well beaten
+    assert flat_out and to > 76.0
+    flat_out, to = takes_it(80.0)
+    assert not flat_out and to > 72.0
+
+
+def test_a_keeper_keeps_it_in_his_hands_while_his_side_gets_up(world: World) -> None:
+    def holds(tempo: str, back: int) -> float:
+        """How long on average, with this many of the other side in their own half."""
+        engine = _empty_engine(world, 5)
+        engine.instructions[0]["tempo"] = tempo
+        for n, k in enumerate(engine.outfield_indices(1)):
+            engine.pos[k] = engine.to_pitch(0, 75.0 if n < back else 20.0, 5.0 + 6 * n)
+        times = [actions._holds(engine, 0) for _ in range(60)]
+        rules = world.defs.defending.keeper
+        least, most = rules.quick if back <= rules.caught else rules.holds
+        assert least <= min(times) and max(times) <= most
+        return float(np.mean(times))
+
+    assert holds("slow", 9) > holds("fast", 9) + 0.5
+    assert holds("normal", 2) < 2.5 < holds("normal", 9)  # they're caught upfield: out quickly
+
+
+def test_a_keeper_with_it_in_his_hands_stays_in_his_box(world: World) -> None:
+    engine = _empty_engine(world, 5)
+    keeper = engine.keeper(0)
+    assert keeper is not None
+    engine.pos[keeper] = engine.ball = np.array(engine.to_pitch(0, 6.0, 20.0))
+    actions.gain_possession(engine, keeper, how="claim")
+    assert engine.in_hands and engine.carry_target is not None
+    assert in_own_box(*engine.to_att(0, *engine.carry_target.tolist()))
+
+
+def test_a_dead_ball_is_struck_truer_and_a_corner_kept_off_the_goal_line(world: World) -> None:
+    engine = _empty_engine(world, 5)
+    moving, dead = (actions.pass_error(engine, 0, 70.0, 0.0, 0.0, 30.0, True, 70.0, still=still)[0]
+                    for still in (False, True))
+    assert dead == pytest.approx(moving * world.defs.passing.execution.still)
+    spot = actions._cross_to(engine, 9, 104.0, 34.0, open_play=False)
+    assert spot == (LENGTH - world.defs.passing.cross.corner_out, 34.0)
+
+
+def test_a_back_pass_is_played_with_his_feet(world: World) -> None:
+    # Law 12: he can't pick up a ball a team-mate has kicked to him, even in his own box.
+    engine = _empty_engine(world, 5)
+    keeper, passer = engine.keeper(0), 3
+    assert keeper is not None
+    engine.pos[keeper], engine.pos[passer] = (engine.to_pitch(0, 7.0, 34.0),
+                                              engine.to_pitch(0, 25.0, 34.0))
+    _set(engine, keeper, gk_kicking=1, gk_handling=99)
+    # Miscontrolled, it comes back off him the way it came, and doesn't go on towards his goal.
+    spot = np.array(engine.to_pitch(0, 7.0, 34.0))
+    engine.ball = engine.prev_ball = spot
+    engine.pass_info = PassInfo(passer, keeper, (float(spot[0]), float(spot[1])), False, "pass",
+                                tried={passer}, at=engine.t - 1.0)
+    engine.ball_v = np.array([-9.0 * engine.attack_dir[0], 0.0])
+    engine.owner, engine.state, engine.last_touch = -1, "pass", passer
+    comes_back = 0
+    for turned in range(40):
+        match = copy.deepcopy(engine)
+        match.rng = _Rolls(derive_rng(turned, "touch"), 0.99)  # type: ignore[assignment]
+        actions.resolve_loose_or_pass(match)
+        assert match.owner != keeper and not match.in_hands
+        comes_back += match.ball_v[0] * match.attack_dir[0] > 0
+    assert comes_back >= 36
+    engine.pos[keeper] = engine.to_pitch(0, 7.0, 36.0)  # 2 m off: his arms would reach it
+    actions.resolve_loose_or_pass(engine)
+    assert engine.last_touch == passer
+
+
+# --- what comes off somebody ---------------------------------------------------------------
+
+
+def test_a_ball_that_comes_back_to_the_same_side_off_an_opponent_was_never_lost(
+        world: World) -> None:
+    engine = _empty_engine(world, 6)
+    engine.t, engine.turnover_at = 50.0, 0.0
+    _on_the_ball(engine, 5, (50.0, 34.0))
+    engine.start_possession(0, "recovery")
+    began = engine.possession_start
+    actions.runs_loose(engine, 16, np.array([2.0, 0.0]))  # off one of them...
+    assert engine.last_touch == 16
+    engine.pos[8] = engine.ball
+    actions.gain_possession(engine, 8, how="loose")  # ...and back to one of us
+    assert engine.turnover_at == 0.0 and engine.possession_start == began
+    actions.runs_loose(engine, 8, np.array([2.0, 0.0]))
+    engine.pos[16] = engine.ball
+    actions.gain_possession(engine, 16, how="loose")  # now they've won it
+    assert engine.turnover_at == engine.t
+    assert engine.possession_start is not None and engine.possession_start[0] == 1
+
+
+def test_a_defender_close_to_a_cross_often_gets_something_on_it(world: World) -> None:
+    def blocks(ahead: float, across: float, rating: float = 70.0) -> float:
+        """How often, with him this far in front of the ball along its line, and beside it."""
+        engine = _empty_engine(world, 7)
+        defender = 14
+        _set(engine, defender, def_positioning=rating)
+        way = np.array([0.0, 1.0])
+        ball = np.array(engine.to_pitch(0, 95.0, 8.0))
+        engine.pos[defender] = ball + way * ahead + np.array([across, 0.0])
+        stopped = 0
+        for _ in range(300):
+            engine.ball, engine.restart, engine.state = ball.copy(), None, "pass"
+            stopped += actions._cross_blocked(engine, 0, way)
+        return stopped / 300
+
+    assert 0.35 < blocks(1.5, 0.3) < 0.6
+    assert blocks(1.5, 0.3, 95.0) > blocks(1.5, 0.3, 40.0) + 0.1
+    assert blocks(10.0, 0.0) == blocks(1.5, 3.0) == blocks(-1.0, 0.0) == 0.0

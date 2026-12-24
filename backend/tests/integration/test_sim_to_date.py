@@ -54,7 +54,7 @@ def test_sim_to_a_date_plays_the_users_matches_on_the_way(client: TestClient) ->
     assert client.post("/api/career/advance").status_code == 409  # one thing at a time
     status = _wait(client)
     results = list(status["results"])
-    while status["stop"] == "offer":  # a club bid for one of ours: turn it down, sim on
+    while status["stop"] in ("offer", "job_offer"):  # a bid, or a club that wants him: sim on
         reject_bids(client)
         client.post("/api/career/sim", json={"until": until.isoformat()})
         status = _wait(client)
@@ -80,7 +80,7 @@ def test_a_sim_can_be_stopped_and_the_game_carries_on(client: TestClient) -> Non
     while not client.get("/api/career/sim").json()["results"]:
         assert time.monotonic() < deadline, "no match was played"
         status = client.get("/api/career/sim").json()
-        if not status["running"] and status["stop"] == "offer":  # a bid: turn it down, sim on
+        if not status["running"] and status["stop"] in ("offer", "job_offer"):  # sim on
             reject_bids(client)
             client.post("/api/career/sim", json={"until": career["season_end"]})
         time.sleep(0.2)

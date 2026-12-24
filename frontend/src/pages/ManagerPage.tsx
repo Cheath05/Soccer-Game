@@ -6,6 +6,7 @@ import Offers from '../components/manager/Offers'
 import Record from '../components/manager/Record'
 import Skills from '../components/manager/Skills'
 import { money, useCurrency } from '../lib/format'
+import { useUrlState } from '../lib/urlState'
 
 function Figure({ label, value, note }: { label: string; value: string; note: string }) {
   return (
@@ -27,6 +28,7 @@ function Figure({ label, value, note }: { label: string; value: string; note: st
 export default function ManagerPage() {
   useCurrency() // re-render in a newly chosen currency
   const { data: me, error } = useManager()
+  const [tab, setTab] = useUrlState('tab', 'skills')
   if (error) return <Text c="dimmed">No career to show: {error.message}</Text>
   if (!me) return null
   const reach = me.vacancies.filter((v) => v.chance >= 0.1).length
@@ -46,7 +48,7 @@ export default function ManagerPage() {
           <Figure label="Savings" value={money(me.savings_eur)} note="Pays for courses" />
         </SimpleGrid>
       </Card>
-      <Tabs defaultValue="skills" keepMounted={false}>
+      <Tabs value={tab} onChange={(v) => setTab(v ?? 'skills')} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="skills">Coaching skills</Tabs.Tab>
           <Tabs.Tab value="jobs" rightSection={reach > 0 ? <Badge size="sm" variant="light">{reach}</Badge> : undefined}>

@@ -58,7 +58,7 @@ def test_a_worker_gives_the_same_career(tmp_path: Path) -> None:
     there = _twin(original, tmp_path / "there", sim_workers=2)
     assert _dump(here) == _dump(there)
     for session in (here, there):
-        assert workers.simulate(session, advance).stop in ("match", "offer")
+        assert workers.simulate(session, advance).stop in ("match", "offer", "job_offer")
         with session.read() as conn:
             until = read_meta(conn).current_date + timedelta(days=30)
         steps = [workers.simulate(session, sim_step, until) for _ in range(3)]
@@ -83,7 +83,7 @@ def test_two_players_simulate_side_by_side(tmp_path: Path) -> None:
     for thread in threads:
         thread.join(timeout=300)
     assert set(results) == {0, 1}
-    assert set(results.values()) <= {"match", "offer"}
+    assert set(results.values()) <= {"match", "offer", "job_offer"}
     for session in sessions:  # each still its own club
         with session.read() as conn:
             user = read_meta(conn).user_club_id

@@ -126,11 +126,11 @@ export const HELP_TOPICS: HelpTopic[] = [
     blocks: [
       'When Continue stops at a match, the Match day page shows the fixture and your starting XI with their ratings and condition. Watch match plays it live. Instant result plays the same match at once and shows the match report. Tactics lets you change your set-up first.',
       [
-        'Pause and Play; speeds 0.5×, 1×, 2×, 4× and 8×. At 1× a half takes about five minutes: the match slows down for attacks, shots and set pieces near goal, and moves on quickly in between. Speed only changes how fast you see the match; the match itself is the same at any speed.',
+        'Pause and Play; speeds 0.5×, 1×, 2×, 4× and 8×. At 1× a half takes about five minutes: the match slows down for attacks, shots and set pieces near goal, and moves on quickly in between. A “Fast-forward” label shows while it’s hurrying along. If you’d rather it didn’t, turn off Speed through quiet play under Picture and sound: a half then takes about ten minutes. Speed only changes how fast you see the match; the match itself is the same at any speed.',
         'Full match or Highlights. Highlights jumps from chance to chance (shots, goals, penalties and red cards) and shows only those.',
         'Broadcast shows the match from the stand: from further back while play is quick, closer in for attacks and shots. The small pitch in the corner is a radar of all 22 players. Tactical is the view from above, with everyone on it. The game remembers which one you used.',
         'Watch again (the round arrow) replays the last goal or the last big chance in slow motion. The match waits while it plays, then carries on if it was playing.',
-        'The loudspeaker turns the sound on or off. Picture and sound (the button with two sliders) has everyone’s name on the pitch, the radar, the volume and, on a phone, vibration.',
+        'The loudspeaker turns the sound on or off. Picture and sound (the button with two sliders) has everyone’s name on the pitch, the radar, the pace of quiet play, the volume and, on a phone, vibration.',
         'Instant result finishes the match at once.',
         'Click or tap a player on the pitch for his card: energy, rating, cards, role (which you can change there) and match stats.',
         'The tabs beside the pitch are Commentary (key moments in bold), Stats, Tactics and Subs. When a goal is scored the picture holds for a few seconds with the scorer shown.',
@@ -199,8 +199,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       ],
       'Reputation runs to 99 and moves once a season: up when you finish above the board’s target or win the league, down when you finish below it, and a little towards your club’s own. College coaches are judged on their national ranking against their program’s prestige, and on the national title.',
       [
-        'Job market: clubs whose board has lost faith sack their manager, and others leave by themselves. New jobs open on the first of the month, most of them in the summer, and NCAA jobs mostly in January.',
-        'Applying: up to three applications at once, answered in four to nine days. The label shows your chance, which depends on your reputation and skills against the club’s reputation. Years left on your contract, and moving between professional clubs and the NCAA, make it a little harder.',
+        'Job market: put the jobs in order by your chance, pay, the size of the club or how new they are; each shows what it pays against your job now. Clubs whose board has lost faith sack their manager, and others leave by themselves. New jobs open on the first of the month, most of them in the summer, and NCAA jobs mostly in January.',
+        'Applying: up to three applications at once, answered in four to nine days. The label shows your chance, which depends on your reputation and skills against the club’s reputation. Years left on your contract, and moving between professional clubs and the NCAA, make it a little harder. Home tells you when a better-paid job opens that you have a fair chance of.',
         'Offers: Continue and Sim to… stop when a club wants you. Take the job, turn it down, or ask once for 10, 20 or 30% more. They may agree, hold firm or withdraw the offer. Clubs sometimes come to you without an application.',
         'Changing clubs: you start the same day. Transfer talks at your old club end, and the computer runs it from then on. You can move between professional clubs and NCAA Division I programs in either direction, and you keep your national team.',
         'Your contract: after a good season your club may offer better pay. If a contract runs out, you stay on the same pay for another season. You are never sacked.',

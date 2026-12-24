@@ -1,21 +1,39 @@
-import { Badge, Button, Card, Group, SegmentedControl, Stack, Text } from '@mantine/core'
+import { Badge, Button, Card, Group, SegmentedControl, Select, Stack, Text } from '@mantine/core'
 import { useState } from 'react'
 
 import { type Manager, type Vacancy, useApply, useWithdraw } from '../../api/manager'
 import { longDate, money } from '../../lib/format'
 import ClubLink from '../ClubLink'
 import { chanceLabel } from './chance'
+import { payAgainst } from './savings'
 
 type Show = 'reach' | 'clubs' | 'college'
+
+const SORTS = {
+  chance: { label: 'Best chance first', by: (v: Vacancy) => v.chance },
+  pay: { label: 'Best paid first', by: (v: Vacancy) => v.salary_eur },
+  club: { label: 'Biggest club first', by: (v: Vacancy) => v.reputation },
+  newest: { label: 'Newest first', by: (v: Vacancy) => Date.parse(v.opened) },
+} as const
+type Sort = keyof typeof SORTS
+
+/** What a job pays beside the one he has. */
+function against(pay: number, now: number): string {
+  const more = payAgainst(pay, now)
+  if (more === null) return ''
+  return more === 0 ? ' (as now)' : ` (${money(Math.abs(pay - now))} ${more > 0 ? 'more' : 'less'} than now)`
+}
 
 /** Clubs and programs without a manager. Those he has a chance at come first. */
 export default function JobMarket({ me }: { me: Manager }) {
   const [show, setShow] = useState<Show>('reach')
+  const [sort, setSort] = useState<Sort>('chance')
   const apply = useApply()
   const withdraw = useWithdraw()
-  const shown = me.vacancies.filter((v) =>
-    show === 'reach' ? v.chance >= 0.1 || v.applied : show === 'college' ? v.college : !v.college,
-  )
+  // the ones he has asked about stay at the top
+  const shown = me.vacancies
+    .filter((v) => (show === 'reach' ? v.chance >= 0.1 || v.applied : show === 'college' ? v.college : !v.college))
+    .sort((a, b) => Number(b.applied) - Number(a.applied) || SORTS[sort].by(b) - SORTS[sort].by(a))
   const full = me.applications >= me.max_applications
   const error = apply.error ?? withdraw.error
   const offered = new Set(me.offers.map((o) => o.club.id))
@@ -48,6 +66,14 @@ export default function JobMarket({ me }: { me: Manager }) {
             { value: 'college', label: 'All NCAA' },
           ]}
         />
+        <Select
+          aria-label="Order"
+          w={180}
+          allowDeselect={false}
+          value={sort}
+          onChange={(v) => v && setSort(v as Sort)}
+          data={Object.entries(SORTS).map(([value, { label }]) => ({ value, label }))}
+        />
         <Text size="sm" c="dimmed">
           {me.applications} of {me.max_applications} applications in
         </Text>
@@ -75,7 +101,7 @@ export default function JobMarket({ me }: { me: Manager }) {
                   </Badge>
                 </Group>
                 <Text size="sm" c="dimmed">
-                  {[v.college ? 'NCAA Division I' : v.league, `about ${money(v.salary_eur)} a year`, v.sacked ? 'last manager sacked' : 'last manager moved on'].filter(Boolean).join(' · ')}
+                  {[v.college ? 'NCAA Division I' : v.league, `about ${money(v.salary_eur)} a year${against(v.salary_eur, me.salary_eur)}`, `reputation ${v.reputation}`, v.sacked ? 'last manager sacked' : 'last manager moved on'].filter(Boolean).join(' · ')}
                 </Text>
                 {v.applied && v.answer_by && <Text size="sm">Answer due by {longDate(v.answer_by)}</Text>}
               </div>

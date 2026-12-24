@@ -171,6 +171,7 @@ export interface LiveState {
   speed: number
   speeds: number[]
   mode: string
+  gentle: boolean // it doesn't speed through quiet play
   finished: boolean
   atBreak: boolean
   restart: { kind: string; variant: string; team: number } | null

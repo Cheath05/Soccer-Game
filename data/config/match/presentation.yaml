@@ -18,6 +18,8 @@ pace:                         # how that time is shared out (match/live/pace.py)
   quick_range: [9, 26]        # ...and its limits. 9 is the average: a half with nothing to see
   dead: 1.6                   # times quicker still while the ball is dead...
   fastest: 30                 # ...but never quicker than this
+  gentle: 6                   # ...nor than this with "Speed through quiet play" switched off: a half
+                              # then takes about ten minutes
   setup: 14                   # and no quicker than this while a set piece in range is set up
   set_pieces: [corner, penalty, dangerous_free_kick]
   ahead: 12                   # match seconds the engine keeps ahead, to slow down before something

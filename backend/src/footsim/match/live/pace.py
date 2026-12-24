@@ -126,6 +126,7 @@ class PacePlanner:
         self.rules = rules
         self.per_half = real_seconds_per_half
         self.pace = Pace()
+        self.gentle = Pace()  # the same, but without the quick stretches (rules.gentle)
         swing = math.log(rules.quick / rules.action)
         self.down = swing / rules.ease_in  # match seconds a second, a match second
         self.up = swing / rules.ease_out
@@ -145,8 +146,7 @@ class PacePlanner:
         self.want: list[float] = []  # the rate each step would like
         self.points = 0  # how many of them are settled
         self.rate = r.action  # the plan's rate at the last of those
-        self.pace.add(t, self.rate)
-        self.final = t
+        self._draw(t)
         self.spent = 0.0  # real seconds that what's settled takes
         self.extra = 0.0  # ...and how many of them went on having something to see
         self.dead = 0  # steps with the ball dead
@@ -236,8 +236,7 @@ class PacePlanner:
         while self.points < len(self.want):
             self._settle(self.rules.quick)
         if t > self.final + 1e-6:
-            self.pace.add(t, self.rate)
-            self.final = t
+            self._draw(t)
 
     def paused(self, seconds: float) -> None:
         """The picture stands still on a goal for so many real seconds: they count too."""
@@ -306,8 +305,13 @@ class PacePlanner:
         self.extra += real - STEP / quick * self._even(self.dead / len(self.want))
         self.points += 1
         self.rate = rate
-        self.final = self.origin + self.points * STEP
-        self.pace.add(self.final, rate)
+        self._draw(self.origin + self.points * STEP)
+
+    def _draw(self, t: float) -> None:
+        """The plan is settled up to ``t``, where it goes at ``rate``."""
+        self.final = t
+        self.pace.add(t, self.rate)
+        self.gentle.add(t, min(self.rate, self.rules.gentle))
 
 
 def _over(span: tuple[float, float], x: float) -> float:

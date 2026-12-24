@@ -10,12 +10,15 @@ import { useBids, useExpiring } from '../../api/transfers'
 import type { Career, SquadPlayer } from '../../api/types'
 import { careerKind } from '../../lib/career'
 import { daysBetween, money, shortDate } from '../../lib/format'
+import { payAgainst } from '../manager/savings'
 
 // "Needs you" on Home: what is waiting for a decision, the most pressing first, each a tap from
 // where it's made. Nothing here is news: it goes once it's dealt with.
 
 const SHOWN = 4
 const TIRED = 80 // condition under this is worth a change, close to a match
+const NEW_JOB = 14 // days a job counts as new
+const FAIR = 0.3 // the chance at which one is worth telling him about
 const CONTRACT_DAYS = 200 // contracts running out within this are worth a look
 
 interface Todo {
@@ -72,6 +75,9 @@ function useTodos(career: Career, nation: boolean): Todo[] {
   }
   const renewal = me?.offers.find((o) => o.renewal)
   if (renewal) todos.push({ key: 'renewal', tone: 'blue', title: 'Your club offers you a new contract', detail: `${money(renewal.salary_eur)} a year; answer by ${shortDate(renewal.until)}`, to: '/manager' })
+  const better = (me?.vacancies ?? []).filter((v) => v.chance >= FAIR && !v.applied && !v.refused && payAgainst(v.salary_eur, me!.salary_eur) === 1 && !me!.offers.some((o) => o.club.id === v.club.id) && daysBetween(v.opened, career.date) <= NEW_JOB)
+  if (better.length > 0)
+    todos.push({ key: 'openings', tone: 'gray', title: `${plural(better.length, 'better-paid job')} within your reach`, detail: names([...better].sort((a, b) => b.salary_eur - a.salary_eur).map((v) => v.club.name)), to: '/manager', search: { tab: 'jobs' } })
   if (me && !me.course) {
     const affordable = me.skills.filter((s) => s.cost_eur !== null && s.cost_eur <= me.savings_eur)
     if (affordable.length > 0) todos.push({ key: 'course', tone: 'gray', title: 'You can afford a coaching course', detail: names(affordable.map((s) => s.name)), to: '/manager' })

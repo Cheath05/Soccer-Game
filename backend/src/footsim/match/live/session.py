@@ -141,6 +141,7 @@ class LiveSession:
         self.speed = float(presentation.default_speed)
         self.paused = True
         self.mode = "full"  # full | highlights
+        self.gentle = False  # without the quick stretches between attacks (pace.gentle)
         self.debug = False  # send the engine's debug snapshot with each update
         self.anchor_sim = engine.t  # the match time on screen at real time anchor_wall
         self.anchor_wall = 0.0
@@ -185,7 +186,9 @@ class LiveSession:
 
     @property
     def pace(self) -> Pace:
-        return self.clip.pace if self.clip is not None else self.planner.pace
+        if self.clip is not None:
+            return self.clip.pace
+        return self.planner.gentle if self.gentle else self.planner.pace
 
     @property
     def ready(self) -> float:
@@ -270,6 +273,9 @@ class LiveSession:
                     return f"speed must be one of {self.p.speeds}"
                 self._reanchor(now)
                 self.speed = value
+            elif kind == "gentle":
+                self._reanchor(now)
+                self.gentle = bool(cmd.get("value"))
             elif kind == "debug":  # the viewer's overlay: doesn't change the match
                 self.debug = engine.debug = bool(cmd.get("value"))
                 engine.shape_debug = [{}, {}]
@@ -566,6 +572,7 @@ class LiveSession:
                 "clock": _clock(clock), "paused": self.paused, "speed": self.speed,
                 "rate": self.rate, "play_rate": round(self.play_rate(now), 3),
                 "pace": self.pace.between(t, max(t, self.ready)), "mode": self.mode,
+                "gentle": self.gentle,
                 "finished": e.finished and whistled,
                 "at_break": e.at_break and whistled,
                 "restart": self.scenes.now["restart"],

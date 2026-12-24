@@ -11,6 +11,7 @@ import GoalBanner from '../match-viewer/GoalBanner'
 import HalfTimePanel from '../match-viewer/HalfTimePanel'
 import LineNotice from '../match-viewer/LineNotice'
 import MatchView from '../match-viewer/MatchView'
+import PaceNote from '../match-viewer/PaceNote'
 import PlaybackControls from '../match-viewer/PlaybackControls'
 import PlayerCard from '../match-viewer/PlayerCard'
 import { AgainOffer, ReplayBar, WatchAgain } from '../match-viewer/ReplayControls'
@@ -85,6 +86,12 @@ export default function LivePage() {
     document.addEventListener('visibilitychange', away)
     return () => document.removeEventListener('visibilitychange', away)
   }, [touch, copy, send])
+  // How this device likes the pace, told to the match when it isn't going that way.
+  const gentle = !settings.quick
+  const differs = link === 'open' && !!live && !live.finished && live.gentle !== gentle
+  useEffect(() => {
+    if (differs) send({ type: 'gentle', value: gentle })
+  }, [differs, gentle, send])
   // Half-time lies over the picture, and over a card left open. One opened then lies on top.
   const [resting, setResting] = useState(false)
   if (live && live.atBreak !== resting) {
@@ -172,6 +179,7 @@ export default function LivePage() {
         <div className="fs-live-picture" ref={picture}>
           <MatchView match={match} fixture={Number(fixtureId)} view={view} debug={debug} upright={portrait} selected={selected} onSelect={setSelected} onGoalView={onGoalView} heightFor={heightFor} replay={replay} onReplayOver={endReplay} onClip={onClip} />
           <GoalBanner goal={replay || ended ? null : goalView.banner} live={live} />
+          {live && !replay && !live.paused && !live.atBreak && !live.finished && <PaceNote copy={copy} />}
           <LineNotice link={link} again={again} />
           {replay && (
             <div className="fs-live-replay">

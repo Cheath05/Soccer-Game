@@ -18,6 +18,7 @@ class PlaybackPaceDef(DefModel):
     quick_range: Range  # ...and its limits
     dead: float = Field(ge=1)  # times that while the ball is dead...
     fastest: float = Field(gt=0)  # ...but no quicker than this
+    gentle: float = Field(gt=0)  # ...or than this for a player who asked not to be hurried along
     setup: float = Field(gt=0)  # but no quicker than this before a set piece in range
     set_pieces: list[str]  # restart variants worth slowing down for
 
@@ -62,6 +63,8 @@ class PlaybackPaceDef(DefModel):
                 raise ValueError(f"pace: {name} must be within {name}_range")
         if not self.close <= self.action_range[0] < self.action_range[1] < self.quick_range[0]:
             raise ValueError("pace: close, action and quick must go from slow to quick")
+        if not self.action_range[1] <= self.gentle <= self.fastest:
+            raise ValueError("pace: gentle must be between action and fastest")
         if self.fastest < self.quick_range[1]:
             raise ValueError("pace: fastest can't be slower than quick")
         for name in ("danger", "wide", "breaks_from", "outnumbered", "patience"):

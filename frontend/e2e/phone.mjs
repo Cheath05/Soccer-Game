@@ -75,6 +75,7 @@ await toMatchDay(page)
 await page.getByRole('button', { name: 'Watch match' }).tap()
 await page.getByRole('button', { name: 'Play' }).waitFor({ timeout: 30000 })
 const canvas = page.locator('canvas').first()
+await page.waitForFunction(() => document.querySelector('canvas')?.dataset.t) // its first picture gives it its size
 const wide = await canvas.boundingBox()
 if (!(wide && wide.width >= 389 && wide.height > 280)) errors.push(`the picture doesn't fill the phone's width: ${JSON.stringify(wide)}`)
 await page.getByRole('button', { name: 'Play' }).tap()

@@ -27,6 +27,18 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.226"
+  date: "2026-12-24"
+  title: Your pace, and an easier job market
+  changes:
+    - "Keepers dive across their goal. For a ball that came from beside them they used to dive out into the pitch."
+    - "A very hard pass is seen all the way. In fast-forward it used to vanish and turn up at the other end."
+    - "Watching a match: a small Fast-forward label shows while it hurries through play with nothing much on. It slows down again for attacks, shots and set pieces, as before."
+    - "Would you rather it didn't hurry? Turn off Speed through quiet play under Picture and sound (the button with two sliders). A half then takes about ten minutes instead of five. This device remembers it."
+    - "Job market: put the jobs in order by your chance, the pay, the size of the club or the newest, and see what each pays against your job now."
+    - "Home tells you when a better-paid job opens that you have a fair chance of getting."
+    - "Coaching courses you can't afford yet say how long you'd need to save."
+
 - version: "1.225"
   date: "2026-12-24"
   title: The ball goes where it should

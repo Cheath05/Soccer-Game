@@ -4,7 +4,7 @@ import { Cast, MEN, PLAYERS, TALL, wrap, type Scene } from './bodies'
 import type { PlayerInfo, Snapshot } from './pitch'
 import type { Action, Kit } from './protocol'
 import { J } from './rig/skeleton'
-import { Tape } from './track'
+import { Tape, Track } from './track'
 
 const KIT = (shirt: string): Kit => ({ pattern: 'plain', shirt, second: '#ffffff', shorts: '#ffffff', socks: shirt, number: '#ffffff', keeper: { shirt: '#c8e645', number: '#111111' } })
 const LINEUP: PlayerInfo[] = Array.from({ length: 22 }, (_, i) => ({ index: i, team: i < 11 ? 0 : 1, name: `P${i}`, number: (i % 11) + 1, position: i % 11 === 0 ? 'GK' : 'CM', player_id: 500 + i * 7, active: true, stamina: 1 }))
@@ -279,8 +279,7 @@ describe('the men on the pitch', () => {
 
   // Number 9 shoots at 5.0 from (88, 36), the ball crosses the line at 5.8, 1.9 metres up and out of the
   // keeper's reach. ``dead``: it's a penalty or a free kick, waiting since the start.
-  const scored = (dead: string | null): Cast => {
-    const from: [number, number] = [88, 36]
+  const scored = (dead: string | null, from: [number, number] = [88, 36], to = 31.5): Cast => {
     const frames: Snapshot[] = []
     for (let k = 0; k <= 140; k++) {
       const t = k / 10
@@ -288,15 +287,15 @@ describe('the men on the pitch', () => {
       for (let i = 0; i < 22; i++) players.set(i === 9 ? [from[0] - 0.7, from[1]] : BASE(i), i * 2)
       const u = (t - 5) / 0.8
       // over the line, the engine has it dead on the grass
-      const ball: [number, number, number] = t <= 5 ? [...from, 0] : t < 5.75 ? [from[0] + 17 * u, from[1] - 4.5 * u, 0.1 + 1.8 * u] : [105.6, 31.4, 0]
+      const ball: [number, number, number] = t <= 5 ? [...from, 0] : t < 5.75 ? [from[0] + (105 - from[0]) * u, from[1] + (to - from[1]) * u, 0.1 + 1.8 * u] : [105.6, to, 0]
       frames.push({ t, ball, owner: t <= 5 && !dead ? 9 : -1, players })
     }
     const place = { x: from[0], y: from[1] }
     const tape = new Tape()
     tape.add(frames, [
       ...(dead ? [{ t: 0, k: 'restart', p: -1, ...place, kind: dead, variant: dead, team: 0 }, { t: 5, k: 'taken', p: 9, ...place, kind: dead, variant: dead }] as Action[] : []),
-      { t: 5, k: 'shot', p: 9, ...place, header: false, penalty: dead === 'penalty', free_kick: false, outcome: 'goal', aim: [31.5, 1.9], xg: 0.3 },
-      { t: 5.7, k: 'goal', p: 9, x: 105, y: 31.5, team: 0, own_goal: false, penalty: dead === 'penalty', assist: null },
+      { t: 5, k: 'shot', p: 9, ...place, header: false, penalty: dead === 'penalty', free_kick: false, outcome: 'goal', aim: [to, 1.9], xg: 0.3 },
+      { t: 5.7, k: 'goal', p: 9, x: 105, y: to, team: 0, own_goal: false, penalty: dead === 'penalty', assist: null },
     ])
     const cast = new Cast(tape)
     cast.dress(LINEUP, [KIT('#111188'), KIT('#c01020')])
@@ -313,6 +312,23 @@ describe('the men on the pitch', () => {
     })
     expect(dived).toBe(true)
     expect(high).toBeLessThan(2)
+  })
+
+  it('a keeper dives across his goal, even for a ball from beside it', () => {
+    for (const to of [31.2, 36.8]) {
+      const cast = scored(null, [102.5, to > 34 ? 27 : 41], to)
+      let along = 0
+      let out = 0
+      watch(cast, 6.1, () => {
+        const man = cast.men[11]
+        if (man.act?.kind !== 'dive' || man.a < 0) return
+        const [head, foot] = [joint(cast, 11, J.head), joint(cast, 11, J.ankleL)]
+        along = Math.max(along, (head[1] - foot[1]) * Math.sign(to - 34))
+        out = Math.max(out, Math.abs(head[0] - foot[0]))
+      })
+      expect(along, `to ${to}`).toBeGreaterThan(1)
+      expect(out, `to ${to}`).toBeLessThan(along)
+    }
   })
 
   it('a shot leaves from where the ball is, in open play and from a run-up', () => {
@@ -342,6 +358,19 @@ describe('the men on the pitch', () => {
     const cast = new Cast(tape)
     cast.dress(LINEUP, [KIT('#111188'), KIT('#c01020')])
     watch(cast, 5, () => expect([105.4, 99.5].some((x) => Math.abs(cast.ball.x - x) < 0.05)).toBe(true))
+  })
+
+  it('a pass is seen all the way, however hard it was hit', () => {
+    const players = new Float32Array(44)
+    for (let i = 0; i < 22; i++) players.set(BASE(i), i * 2)
+    const tape = new Tape()
+    // frames 0.7 s apart, as in fast-forward, and a ball doing 47 m/s
+    tape.add(Array.from({ length: 6 }, (_, k): Snapshot => ({ t: k * 0.7, ball: [k < 2 ? 20 : Math.min(20 + 33 * (k - 1), 86), 20, 0], owner: -1, players })),
+      [{ t: 0.7, k: 'pass', p: 5, x: 20, y: 20, to: 9, kind: 'pass', lofted: false, restart: null, headed: false } as Action])
+    const track = new Track(tape)
+    const out = new Float64Array(3)
+    track.ball(1.05, out)
+    expect(out[0]).toBeCloseTo(36.5, 0)
   })
 
   it('keeps a man who is sent off on the pitch for the card, then walks him off', () => {

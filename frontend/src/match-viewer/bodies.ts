@@ -29,6 +29,7 @@ export const TALL = 1.2
 const MIX = 0.16 // seconds from one thing to the next
 const TURN = 9 // the fastest a man turns, radians a second
 const FRONT = 1.15 // how far round to the side of him the ball gets at his feet (radians)
+const DIVE = 0.55 // how far round from straight up the pitch a keeper faces as he dives (radians)
 const CADENCE = 2.6 // the most strides his legs go through in a second
 
 /** What a man's body is doing when no act has hold of it. */
@@ -605,10 +606,13 @@ export class Cast implements Roles {
         break
       case 'dive':
       case 'tip': {
-        const off = -Math.sin(came) * (act.x - rx) + Math.cos(came) * (act.y - ry)
-        act.side = off >= 0 ? 1 : -1
+        // he faces up the pitch, turned to the ball, and goes along his goal: one from beside him
+        // doesn't send him diving out into the field
+        const up = act.x > 52.5 ? Math.PI : 0
+        const front = clamp(wrap(came - up), -DIVE, DIVE)
+        act.side = (act.y - ry) * Math.cos(up) >= 0 ? 1 : -1
         // across the goal and out toward the ball, not straight along the line
-        act.face = act.kind === 'dive' ? came - act.side * 0.6 * act.far : came
+        act.face = up + (act.kind === 'dive' ? clamp(front - act.side * 0.6 * act.far, -DIVE, DIVE) : front)
         break
       }
       case 'tackle':
@@ -1105,7 +1109,7 @@ export class Cast implements Roles {
     const ex = b3[0]
     const ey = b3[1]
     const key = has >= 0 ? 1e6 + has : last ? Math.round(last.t * 10) : 0
-    const moved = Math.hypot(tx - px, ty - py)
+    const moved = Math.hypot(ex - ball.ex, ey - ball.ey) // by the engine: put down somewhere else?
     const jumped = moved > 1.5 + 45 * Math.max(0, s.dm)
     if (jumped) ball.hop = moved
     if (s.fresh || (jumped && has < 0)) {
@@ -1153,7 +1157,8 @@ export class Cast implements Roles {
       // to the next man's head, his hands or his boot, which may not be quite where the engine has it
       const next = this.nextMet(s.pt)
       if (next && next.known && !next.own) {
-        const lead = Math.min(0.75, last ? next.t - last.t : 0.75)
+        // from when he starts for it, so it bends to him and doesn't step
+        const lead = Math.min(0.75, -next.from / tempo(s.rate), last ? next.t - last.t : 0.75)
         const q = lead > 0 ? smooth((s.pt - next.t + lead) / lead) : 1
         if (q > 0) {
           this.offPath(next, s, spot)

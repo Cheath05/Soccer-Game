@@ -603,3 +603,24 @@ def test_a_player_fills_the_slot_a_red_card_left_and_roles_change(world: World) 
     now = _play(watched, now, 5.0)
     watched.finish()
     assert [cmd["type"] for _, cmd in watched.log] == ["move", "role"]
+
+
+def test_quiet_play_need_not_be_hurried_through(world: World, seen: Viewer) -> None:
+    """The same match, plan and slow stretches, without the quick ones."""
+    gentle, usual = seen.session.planner.gentle, seen.session.planner.pace
+    most, end = seen.session.p.pace.gentle, seen.session.engine.t
+    assert gentle.times[-1] == pytest.approx(usual.times[-1])
+    for t in range(int(end)):
+        assert gentle.at(t) <= min(usual.at(t), most) + 0.01
+    half = seen.session.engine.clock.regulation
+    assert 7 * 60 < gentle.seconds(0.0, half) < 11 * 60
+
+    session = _session(world)
+    session.apply({"type": "resume"}, 0.0)
+    now = _play(session, 0.0, 20.0)
+    before = session.shown(now)
+    assert session.apply({"type": "gentle", "value": True}, now) is None
+    assert session.state(now)["gentle"] and session.shown(now) == pytest.approx(before, abs=0.01)
+    after = _play(session, now, 60.0)
+    assert session.shown(after) - before <= 60.2 * most
+    assert max(rate for _, rate in session.state(after)["pace"]) <= most

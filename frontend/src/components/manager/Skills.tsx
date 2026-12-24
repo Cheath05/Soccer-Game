@@ -2,6 +2,7 @@ import { Button, Card, Group, Progress, SimpleGrid, Stack, Text } from '@mantine
 
 import { type Manager, useStartCourse } from '../../api/manager'
 import { longDate, money } from '../../lib/format'
+import { payDaysTo } from './savings'
 
 /** The four coaching skills, each with the course to its next level. */
 export default function Skills({ me }: { me: Manager }) {
@@ -12,6 +13,7 @@ export default function Skills({ me }: { me: Manager }) {
         {me.skills.map((skill) => {
           const learning = me.course?.skill === skill.key
           const short = skill.cost_eur !== null && skill.cost_eur > me.savings_eur
+          const wait = short ? payDaysTo(me, skill.cost_eur!) : null
           return (
             <Card key={skill.key} withBorder>
               <Group justify="space-between" align="baseline">
@@ -42,6 +44,7 @@ export default function Skills({ me }: { me: Manager }) {
                   <>
                     <Text size="sm" c="dimmed" style={{ flex: 1 }}>
                       Next: {skill.next}
+                      {wait !== null && ` You can afford it in ${wait === 1 ? 'a month' : `about ${wait} months`}.`}
                     </Text>
                     <Button
                       size="sm"

@@ -24,6 +24,7 @@ function always(msg: Message) {
     paused: msg.paused,
     speed: msg.speed,
     mode: msg.mode,
+    gentle: msg.gentle ?? false,
     finished: msg.finished,
     atBreak: msg.at_break,
     restart: msg.restart,

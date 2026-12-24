@@ -6,7 +6,8 @@ import type { Snapshot } from './pitch'
 import type { Action } from './protocol'
 
 const TICK = 0.1 // the engine's step (match seconds): the ball reaches a man in the step after the action
-const FASTEST = 40 // metres a second: no ball is kicked harder than this
+const FASTEST = 40 // metres a second: a ball that covers the ground quicker is being carried...
+const FLIGHT = 4 // ...unless it was kicked in the last few seconds
 
 /** The frames and actions to hand, oldest first. */
 export class Tape {
@@ -156,10 +157,20 @@ export class Track {
     }
     let s = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 1
     // carried to where play starts again: it's put down there, and doesn't slide across the pitch
-    if (s < 1 && Math.hypot(x1 - x0, y1 - y0) > 1.5 + FASTEST * (t1 - t0)) s = 0
+    if (s < 1 && Math.hypot(x1 - x0, y1 - y0) > 1.5 + FASTEST * (t1 - t0) && !this.kicked(b.t)) s = 0
     out[0] = x0 + (x1 - x0) * s
     out[1] = y0 + (y1 - y0) * s
     out[2] = z0 + (z1 - z0) * s
+  }
+
+  /** Whether the last thing done with the ball before ``t`` was to kick it, a moment ago. */
+  private kicked(t: number): boolean {
+    const list = this.tape.actions
+    for (let i = this.since(t) - 1; i >= 0 && list[i].t > t - FLIGHT; i--) {
+      if (list[i].k === 'restart' && list[i].t < t - TICK * 1.5) return false // out, and not only just
+      if (onBall(list[i])) return list[i].k === 'pass' || list[i].k === 'shot'
+    }
+    return false
   }
 
   /** The first action at or after ``t``. */

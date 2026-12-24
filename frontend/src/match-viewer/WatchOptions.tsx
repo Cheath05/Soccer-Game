@@ -55,6 +55,13 @@ export default function WatchOptions({ view, size, more }: { view: ViewChoice; s
           {more?.(() => setOpened(false))}
           <Switch {...toggle} label="Everyone's name" checked={names[view]} onChange={(e) => setSettings({ names: { ...names, [view]: e.currentTarget.checked } })} />
           {view === 'broadcast' && <Switch {...toggle} label="Radar" checked={settings.radar} onChange={(e) => setSettings({ radar: e.currentTarget.checked })} />}
+          <Switch
+            {...toggle}
+            label="Speed through quiet play"
+            description="Off: a half takes about ten minutes"
+            checked={settings.quick}
+            onChange={(e) => setSettings({ quick: e.currentTarget.checked })}
+          />
           <Switch {...toggle} label="Sound" checked={settings.sound} onChange={(e) => turnSound(e.currentTarget.checked, settings.volume)} />
           {settings.sound && (
             <Box>

@@ -406,6 +406,7 @@ class UserRecruitingDef(DefModel):
     leader_knowledge: float = Field(ge=0, le=1)
     leader_rank: int = Field(ge=0)
     decommit_penalty: float = Field(ge=0)
+    hold_patience: float = Field(default=3.0, ge=1)
     min_roster: int = Field(ge=11)
     class_points: dict[int, float]
     fit_labels: list[tuple[float, str]] = []  # (threshold, label), best first

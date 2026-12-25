@@ -67,6 +67,10 @@ class CareerMeta:
     # The recruits the recruiting assistant offered (world/college/assistant.py), so it pulls
     # only its own offers, never the coach's.
     assistant_offers: list[int] = field(default_factory=list)
+    # A college coach's places saved for better recruits (world/college/holding.py): whether he
+    # does, and the recruits ready to commit who are waiting.
+    hold_places: bool = True
+    recruits_waiting: list[int] = field(default_factory=list)
 
     @property
     def seed(self) -> int:
@@ -105,6 +109,8 @@ def read_meta(conn: Connection) -> CareerMeta:
         stay_pitches={int(k): (int(v[0]), int(v[1]))
                       for k, v in values.get("stay_pitches", {}).items()},
         assistant_offers=[int(r) for r in values.get("assistant_offers", [])],
+        hold_places=bool(values.get("hold_places", True)),
+        recruits_waiting=[int(r) for r in values.get("recruits_waiting", [])],
     )
 
 
@@ -133,6 +139,8 @@ def write_meta(conn: Connection, meta: CareerMeta) -> None:
         "hall_of_fame_favorites": meta.hall_of_fame_favorites,
         "stay_pitches": {str(k): list(v) for k, v in meta.stay_pitches.items()},
         "assistant_offers": meta.assistant_offers,
+        "hold_places": meta.hold_places,
+        "recruits_waiting": meta.recruits_waiting,
     }
     for key, value in values.items():
         conn.execute(game_meta.delete().where(game_meta.c.key == key))

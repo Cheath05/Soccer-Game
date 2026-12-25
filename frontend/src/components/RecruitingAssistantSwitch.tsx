@@ -1,6 +1,6 @@
 import { Switch, Text } from '@mantine/core'
 
-import { useRecruitingAssistant, useSetRecruitingAssistant } from '../api/recruiting'
+import { useRecruitingAssistant, useSetHoldPlaces, useSetRecruitingAssistant } from '../api/recruiting'
 import Details from './Details'
 
 const GROUP: Record<string, string> = { GK: 'keepers', CB: 'centre-backs', FB: 'full-backs', DM: 'defensive mids', CM: 'central mids', AM: 'attacking mids', W: 'wingers', ST: 'strikers' }
@@ -10,6 +10,7 @@ const GROUP: Record<string, string> = { GK: 'keepers', CB: 'centre-backs', FB: '
 export default function RecruitingAssistantSwitch() {
   const a = useRecruitingAssistant().data
   const set = useSetRecruitingAssistant()
+  const hold = useSetHoldPlaces()
   if (!a) return null
   const leaving = Object.entries(a.leaving)
   const needs = Object.entries(a.needs ?? {})
@@ -38,9 +39,17 @@ export default function RecruitingAssistantSwitch() {
           Your roster has {Math.max(0, places)} place{places === 1 ? '' : 's'} left next season for {short} needed: the assistant can’t offer more than your places allow. Pull an offer, or a commitment at a position you have too many of, to make room.
         </Text>
       )}
-      {set.error && (
+      <Switch
+        mt="sm"
+        label="Save places for better recruits"
+        description="A recruit ready to commit to you waits while a better one you've offered is still deciding and there isn't room for both."
+        checked={a.hold_places ?? true}
+        disabled={hold.isPending}
+        onChange={(e) => hold.mutate(e.currentTarget.checked)}
+      />
+      {(set.error ?? hold.error) && (
         <Text size="xs" c="red">
-          {set.error.message}
+          {(set.error ?? hold.error)?.message}
         </Text>
       )}
     </div>

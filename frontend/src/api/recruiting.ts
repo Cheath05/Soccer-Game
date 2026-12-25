@@ -66,6 +66,7 @@ export interface Recruit {
   visited_on?: string | null // his official visit to you, if made
   visit_fixture?: number | null // the home game he's invited to
   portal_from?: string | null // a transfer portal player's D-II/D-III school
+  waiting?: boolean // ready to commit to you: his place is saved for better recruits
 }
 
 export interface RecruitPage {
@@ -165,8 +166,11 @@ export interface RecruitingAssistant {
   leaving: Record<string, number> // your leavers after this season, by position group
   needs?: Record<string, number> // places next season is still short of a balanced roster, by group
   places_left?: number | null // next season's roster places not yet taken
+  hold_places?: boolean // places are saved for better recruits still deciding
 }
 
 export const useRecruitingAssistant = (enabled = true) => useQuery({ queryKey: [...KEY, 'assistant'], queryFn: () => api.get<RecruitingAssistant>('/recruiting/assistant'), enabled })
 
 export const useSetRecruitingAssistant = () => useRecruitAction((auto: boolean) => api.put<RecruitingAssistant>('/recruiting/assistant', { auto }))
+
+export const useSetHoldPlaces = () => useRecruitAction((hold: boolean) => api.put<RecruitingAssistant>('/recruiting/hold-places', { hold }))

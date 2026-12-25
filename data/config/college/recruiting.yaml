@@ -146,6 +146,10 @@ user:
   # Pulling an offer a recruit committed to costs the program this much interest with every
   # recruit it's targeting.
   decommit_penalty: 10.0
+  # A recruit ready to commit waits while his place is saved for better ones still deciding
+  # (world/college/holding.py), until his readiness (1 when he's ready, growing each week as above)
+  # passes this; then he takes his next best offer.
+  hold_patience: 3.0
   # At the rollover, generated walk-ons fill the user's roster only to this many (AI programs
   # fill to programs.roster_target).
   min_roster: 22

@@ -326,6 +326,11 @@ function Mine({ r }: { r: Recruit }) {
           {scholarshipLabel(r.offer)}
         </Badge>
       )}
+      {r.waiting && (
+        <Badge size="xs" color="yellow" variant="light" title="Ready to commit to you: his place is saved for better recruits still deciding">
+          Waiting
+        </Badge>
+      )}
     </Group>
   )
 }
@@ -506,6 +511,11 @@ function RecruitDetail({ r, summary }: { r: Recruit; summary: Recruiting }) {
 
       <div>
         <span className="fs-label">Where he stands</span>
+        {r.waiting && (
+          <Text size="sm" c="yellow">
+            Ready to commit to you. His place is saved for better recruits still deciding, and he won’t wait for ever. To take him now, turn off Save places for better recruits (under Assistant) or pull an offer to one of them.
+          </Text>
+        )}
         {r.committed_to ? (
           <Text size="sm">
             {r.status === 'signed' || r.status === 'enrolled' ? 'Signed with ' : 'Committed to '}

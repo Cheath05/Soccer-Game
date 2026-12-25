@@ -297,7 +297,8 @@ def take_club(conn: Connection, world: World, meta: CareerMeta, club_id: int, da
         profile.until_season = meta.season_id + world.defs.manager.pay.years[0] - 1
     meta.user_club_id = club_id
     stop_gone(conn, meta)
-    meta.asking_prices, meta.gameday_visits, meta.assistant_offers = {}, {}, []
+    meta.asking_prices, meta.gameday_visits = {}, {}
+    meta.assistant_offers, meta.recruits_waiting = [], []
     write_meta(conn, meta)
     pf.save(conn, profile)
     new_side(conn, meta)

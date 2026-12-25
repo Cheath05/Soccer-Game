@@ -152,6 +152,7 @@ class RecruitView:
     visited_on: str | None = None  # his official visit to the user's program, if made
     visit_fixture: int | None = None  # the home game he's invited to (world/college/visits.py)
     portal_from: str | None = None  # a transfer portal player's D-II/D-III school (W9e)
+    waiting: bool = False  # ready to commit, waiting for a place (world/college/holding.py)
 
 
 WANTS = {
@@ -161,6 +162,19 @@ WANTS = {
     "home": "To stay close to home",
     "attention": "Coaches who show they care",
 }
+
+
+def seen(board: rc.Board, user: int, r: rc.Recruit, sharp: float) -> tuple[Estimate, Estimate]:
+    """The staff's estimates of a recruit's overall and potential: ``sharp`` is what the coach's
+    own eye for a player adds to what they know of him (world/managing)."""
+    ux = board.hs.user
+    row = board.interest.get((r.id, user))
+    knows = min(1.0, (row.knowledge if row else 0.0) + sharp)
+    overall = estimate(board.meta.seed, r.id, "overall", r.overall, knows,
+                       ux.overall_error_sd, ux.overall_width, ux.width_floor)
+    potential = estimate(board.meta.seed, r.id, "potential", r.potential, knows,
+                         ux.potential_error_sd, ux.potential_width, ux.width_floor)
+    return overall, rc_max(potential, overall)
 
 
 def _view(board: rc.Board, user: int, r: rc.Recruit, names: dict[int, str],
@@ -181,13 +195,7 @@ def _view(board: rc.Board, user: int, r: rc.Recruit, names: dict[int, str],
         leader = (r.club_id, names[r.club_id])
     elif known and ranked:
         leader = (ranked[0][1].club_id, names[ranked[0][1].club_id])
-    truth_potential = r.potential
-    seen = min(1.0, knowledge + sharp)  # the coach's own eye for a player (world/managing)
-    overall = estimate(board.meta.seed, r.id, "overall", r.overall, seen,
-                       ux.overall_error_sd, ux.overall_width, ux.width_floor)
-    potential = estimate(board.meta.seed, r.id, "potential", truth_potential, seen,
-                         ux.potential_error_sd, ux.potential_width, ux.width_floor)
-    potential = rc_max(potential, overall)
+    overall, potential = seen(board, user, r, sharp)
     wants = [WANTS[k] for k, _ in sorted(((k, r.priorities.get(k, 1.0)) for k in WANTS),
                                          key=lambda kv: -kv[1])[:2]]
     born = date.fromisoformat(r.birth_date)
@@ -209,7 +217,9 @@ def _view(board: rc.Board, user: int, r: rc.Recruit, names: dict[int, str],
         fit=fit_label(hs, rc.prestige_part(board, r, board.programs[user])),
         expects=round(r.expected_prestige, 1),
         visited_on=row.visited_on if row else None,
-        visit_fixture=board.meta.gameday_visits.get(r.id))
+        visit_fixture=board.meta.gameday_visits.get(r.id),
+        waiting=(r.status == rc.OPEN and offer is not None and offer.status == rc.OFFERED
+                 and r.id in board.meta.recruits_waiting))
 
 
 def fit_label(hs: HsRecruitingDef, part: float) -> str:

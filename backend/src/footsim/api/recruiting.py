@@ -78,6 +78,7 @@ class RecruitOut(BaseModel):
     visited_on: str | None = None  # his official visit to you, if made
     visit_fixture: int | None = None  # the home game he's invited to (game-day visit)
     portal_from: str | None = None  # a transfer portal player's D-II/D-III school
+    waiting: bool = False  # ready to commit to you: his place is saved for better recruits
 
 
 class RecruitPage(BaseModel):
@@ -117,7 +118,7 @@ def _out(v: coach.RecruitView) -> RecruitOut:
         leader=_ref(v.leader), hopes=v.hopes, wants=v.wants,
         top=[OfferingOut(club=ClubRef(id=c, name=n), share=s) for c, n, s in v.top],
         fit=v.fit, expects=v.expects, visited_on=v.visited_on, visit_fixture=v.visit_fixture,
-        portal_from=v.portal_from)
+        portal_from=v.portal_from, waiting=v.waiting)
 
 
 def _refused(exc: coach.RecruitingError) -> HTTPException:
@@ -363,10 +364,15 @@ class AssistantOut(BaseModel):
     # The places next season's squad is still short of a balanced roster, by group (22 Nov).
     needs: dict[str, int] = {}
     places_left: int | None = None  # next season's roster places not yet taken
+    hold_places: bool = True  # places are saved for better recruits still deciding
 
 
 class AssistantIn(BaseModel):
     auto: bool
+
+
+class HoldIn(BaseModel):
+    hold: bool
 
 
 def _assistant(session: Session) -> AssistantOut:
@@ -377,7 +383,8 @@ def _assistant(session: Session) -> AssistantOut:
         world = get_world()
         return AssistantOut(auto=meta.auto_recruiting, leaving=dict(leaving(conn, world, meta)),
                             needs=dict(needs(conn, world, meta)),
-                            places_left=places_left(conn, world, meta))
+                            places_left=places_left(conn, world, meta),
+                            hold_places=meta.hold_places)
 
 
 @router.get("/assistant")
@@ -399,5 +406,22 @@ def put_assistant(body: AssistantIn, session: Session) -> AssistantOut:
         write_meta(conn, meta)
         if body.auto:
             recruit_for_leavers(conn, get_world(), meta, meta.current_date)
+    session.autosave()
+    return _assistant(session)
+
+
+@router.put("/hold-places")
+def put_hold_places(body: HoldIn, session: Session) -> AssistantOut:
+    """Whether recruits ready to commit wait while better ones you've offered are still deciding
+    and there isn't room for both (world/college/holding.py)."""
+    from footsim.world.meta import write_meta
+
+    _not_simulating(session)
+    with session.write() as conn:
+        meta = read_meta(conn)
+        meta.hold_places = body.hold
+        if not body.hold:
+            meta.recruits_waiting = []
+        write_meta(conn, meta)
     session.autosave()
     return _assistant(session)

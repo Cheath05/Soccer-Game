@@ -10,7 +10,8 @@ realistic recruits at it (a good fit or a reach for the program's prestige; the 
 staff's estimate of their potential, then by national rank), each a Top target offered the
 scholarship he hopes for. Where a group is covered, or more is out than it needs, it pulls its
 own offers still open (remembered in ``assistant_offers``), the least wanted first; never the
-coach's own offers or targets. It stops where the program's money or places run out.
+coach's own offers or targets. It stops where the program's money or places run out. While places
+are saved for the better recruits (holding.py), the lesser ones it offered wait for them.
 
 Until 22 Nov it replaced leavers one for one with twice the offers and never pulled any, so a
 position where every offer was accepted ended up with twice the players it needed, and a squad
@@ -25,10 +26,9 @@ from sqlalchemy import Connection, text
 from footsim.world.college import coach
 from footsim.world.college import recruiting as rc
 from footsim.world.college.common import ENROLLED, PROSPECT, is_college_club
+from footsim.world.college.holding import REALISTIC, wanted_first
 from footsim.world.context import World
 from footsim.world.meta import CareerMeta, write_meta
-
-REALISTIC = ("good", "reach")
 
 
 def leaving(conn: Connection, world: World, meta: CareerMeta) -> Counter[str]:
@@ -134,7 +134,8 @@ def recruit_for_leavers(conn: Connection, world: World, meta: CareerMeta, day: d
         if extra <= 0:
             continue
         own = sorted((by_id[r] for r in mine if _group(world, by_id[r].position) == group),
-                     key=lambda v: ((v.potential.low + v.potential.high), -v.national_rank))
+                     key=lambda v: wanted_first(v.potential.low + v.potential.high,
+                                                v.national_rank), reverse=True)
         for v in own[:extra]:
             try:
                 coach.pull_offer(conn, world, meta, v.id)
@@ -151,7 +152,7 @@ def recruit_for_leavers(conn: Connection, world: World, meta: CareerMeta, day: d
             (v for v in views if v.status == rc.OPEN and v.fit in REALISTIC
              and v.offer_status is None and v.priority is None
              and _group(world, v.position) == group),
-            key=lambda v: (-(v.potential.low + v.potential.high), v.national_rank))
+            key=lambda v: wanted_first(v.potential.low + v.potential.high, v.national_rank))
         for v in candidates[:want[group] - offered[group]]:
             share = min(1.0, max(step, round(round(v.hopes / step) * step, 2)))
             try:

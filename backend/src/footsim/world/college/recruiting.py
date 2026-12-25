@@ -49,6 +49,7 @@ from footsim.persistence.schema import (
     recruit_offer,
     season,
 )
+from footsim.world.college import holding
 from footsim.world.college.common import ENROLLED, PROSPECT
 from footsim.world.college.roster import RecruitPerson, _Maker
 from footsim.world.context import World
@@ -517,6 +518,7 @@ class Board:
     interest: dict[tuple[int, int], Interest]
     offers: dict[tuple[int, int], Offer]
     news: list[str] = field(default_factory=list)
+    holding: "holding.Holding | None" = None  # the user's places saved for better recruits
     # Indexes: offers by recruit and by program, interest rows by program.
     by_recruit: dict[int, dict[int, Offer]] = field(default_factory=lambda: defaultdict(dict))
     by_club: dict[int, dict[int, Offer]] = field(default_factory=lambda: defaultdict(dict))
@@ -908,7 +910,8 @@ def _choices(board: Board, r: Recruit, starters_by_group: Counter[str]
 def _decide(board: Board, r: Recruit, starters_by_group: Counter[str], now: bool,
             signing: bool) -> None:
     """An open recruit decides if he's ready (or ``now``): the best offer whose program can take
-    him, if it is clearly best (or ``now``). Offers that can't be honoured are declined."""
+    him, if it is clearly best (or ``now``). Offers that can't be honoured are declined. The user's
+    program may ask him to wait for better recruits (world/college/holding.py)."""
     hs = board.hs
     if not now and r.readiness < 1.0:
         return
@@ -924,6 +927,20 @@ def _decide(board: Board, r: Recruit, starters_by_group: Counter[str], now: bool
                                   f"{why} left for him: he's looking elsewhere.")
             choices.pop(0)
             continue
+        if board.holding is not None and p.club_id == board.user_program():
+            if board.holding.covered(r):
+                board.set_offer_status(best, PULLED)
+                board.news.append(f"Your assistant withdrew its offer to {r.name} ({r.position}): "
+                                  "the position is covered.")
+                choices.pop(0)
+                continue
+            ahead = board.holding.ahead(r, best.share)
+            if ahead:
+                if r.readiness < hs.user.hold_patience or len(choices) == 1:
+                    board.holding.wait(r, ahead)
+                    return
+                choices.pop(0)  # he's waited long enough: his next best
+                continue
         runner_up = choices[1][0] if len(choices) > 1 else -1e9
         if now or r.readiness >= 2.0 or best_score - runner_up >= hs.decision.margin:
             _commit(board, r, p, best.share, signed=signing)
@@ -942,6 +959,9 @@ def _maybe_flip(board: Board, r: Recruit, starters_by_group: Counter[str]) -> No
     best_score, best = rivals[0]
     other = board.programs[best.club_id]
     if best_score - mine < hs.decision.flip_margin or not other.can_take(hs, best.share):
+        return
+    if (board.holding is not None and other.club_id == board.user_program()
+            and board.holding.ahead(r, best.share)):
         return
     if derive_rng(board.meta.seed, "recruit-flip", r.id, board.day.isoformat()).random() \
             >= hs.decision.flip_chance:
@@ -981,7 +1001,9 @@ def _signing_day(board: Board) -> None:
         if r.status == COMMITTED:
             r.status, r.signed_on, r.changed = SIGNED, board.day.isoformat(), True
             signed += 1
-    for r in board.recruits.values():
+    # The user's own offers first, the best first, so nobody takes a better one's place.
+    first = board.holding.order if board.holding is not None else []
+    for r in [board.recruits[rid] for rid in first] + list(board.recruits.values()):
         if r.status == OPEN and board.offers_to(r.id):
             _decide(board, r, starters_by_group, now=True, signing=True)
             signed += r.status == SIGNED
@@ -994,7 +1016,14 @@ def _signing_day(board: Board) -> None:
 
 
 def _close(board: Board) -> None:
-    """The class closes: the AI programs' last places, and the rest leave the game."""
+    """The class closes: those waiting for a place with the user sign if there's one left, then
+    the AI programs' last places, and the rest leave the game."""
+    starters_by_group = starters(board.world)
+    if board.holding is not None:
+        for rid in board.holding.order:
+            r = board.recruits[rid]
+            if r.status == OPEN and rid in board.meta.recruits_waiting:
+                _decide(board, r, starters_by_group, now=True, signing=True)
     _ai_close(board)
     gone = 0
     for r in board.recruits.values():
@@ -1025,15 +1054,20 @@ def progress_recruiting(conn: Connection, world: World, meta: CareerMeta, day: d
         return []
     board = load_board(conn, world, meta, class_season, day)
     if day == dates.close:
+        board.holding = holding.prepare(conn, board)
         _close(board)
+        board.holding = None  # nobody waits any more
     else:
         if weekly:
             _ai_offers(board, after_signing=day > dates.signing_day)
             _effort(board)
+        board.holding = holding.prepare(conn, board)
+        if weekly:
             _decisions(board, after_signing=day > dates.signing_day)
         if day == dates.signing_day:
             _signing_day(board)
     save_board(conn, board)
+    holding.keep(conn, board)
     # Recruiting is news for a college coach; a professional club's manager sees it on the
     # College page.
     return board.news if board.user_program() is not None else []

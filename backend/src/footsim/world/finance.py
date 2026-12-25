@@ -79,10 +79,10 @@ def post(conn: Connection, day: date, season_id: int, entries: Iterable[Entry]) 
                  [{"club": c, "amount": a} for c, a in sorted(totals.items())])
 
 
-def wage_bills(conn: Connection) -> dict[int, int]:
-    """Each club's weekly wage bill in cents: its active contracts (its loans in included), less
-    the share a borrowing club pays for each of its players out on loan, so every euro of a wage
-    is paid once (W4-8)."""
+def wage_bills(conn: Connection, only: int | None = None) -> dict[int, int]:
+    """Each club's weekly wage bill in cents (``only``: one club's): its active contracts (its
+    loans in included), less the share a borrowing club pays for each of its players out on loan,
+    so every euro of a wage is paid once (W4-8)."""
     rows = conn.execute(text(
         "SELECT club_id, SUM(w) AS bill FROM ("
         "  SELECT club_id, wage_weekly_cents AS w FROM contract WHERE is_active = 1"
@@ -90,7 +90,8 @@ def wage_bills(conn: Connection) -> dict[int, int]:
         "  SELECT o.club_id, -l.wage_weekly_cents FROM contract l JOIN contract o"
         "    ON o.person_id = l.person_id AND o.is_active = 1 AND o.kind != 'loan'"
         "  WHERE l.is_active = 1 AND l.kind = 'loan'"
-        ") GROUP BY club_id"))
+        f") {'WHERE club_id = :only' if only is not None else ''} GROUP BY club_id"),
+        {} if only is None else {"only": only})
     return {int(r.club_id): int(r.bill) for r in rows}
 
 

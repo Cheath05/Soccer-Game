@@ -3,12 +3,17 @@
 Presentation layer only: no simulation logic lives here.
 """
 
-from collections.abc import Awaitable, Callable
+import os
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
+from starlette.staticfiles import PathLike
+from starlette.types import Scope
 
 from footsim import __version__
 from footsim.api import auth
@@ -31,6 +36,7 @@ from footsim.api.simulation import router as simulation_router
 from footsim.api.training import learners_router
 from footsim.api.training import router as training_router
 from footsim.api.transfers import router as transfers_router
+from footsim.api.unchanged import SameAnswers
 from footsim.core.build_info import build_info
 from footsim.core.paths import REPO_ROOT
 from footsim.persistence.database import SchemaMismatch
@@ -38,16 +44,35 @@ from footsim.persistence.database import SchemaMismatch
 FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 
 
+class BuiltFiles(StaticFiles):
+    """The built pages' files. Each has its contents' hash in its name, so a browser that has one
+    never needs to ask for it again."""
+
+    def file_response(self, full_path: PathLike, stat_result: os.stat_result, scope: Scope,
+                      status_code: int = 200) -> Response:
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 def create_app(session: CareerSession | None = None, frontend: Path | None = FRONTEND_DIST,
                registry: SessionRegistry | None = None) -> FastAPI:
     """The app. ``session`` (tests): one career for everyone, without accounts. ``registry``:
     the careers as given. Neither: as configured (``default_registry``, FOOTSIM_AUTH)."""
     build_info()  # read git now, so the build reported is the code this process loaded
-    app = FastAPI(title="footsim", version=__version__)
     if registry is None:
         registry = SessionRegistry.single(session) if session else default_registry()
+    careers = registry
+
+    @asynccontextmanager
+    async def _until_saved(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        await run_in_threadpool(careers.settle)  # an autosave being made is finished first
+
+    app = FastAPI(title="footsim", version=__version__, lifespan=_until_saved)
     app.state.registry = registry
     app.state.login_throttle = auth.Throttle()
+    app.add_middleware(SameAnswers)  # inside _signed_in, which says whose career it is
 
     @app.middleware("http")
     async def _signed_in(request: Request,
@@ -91,14 +116,15 @@ def create_app(session: CareerSession | None = None, frontend: Path | None = FRO
     app.include_router(manager_router)
 
     if frontend is not None and (frontend / "index.html").exists():
-        app.mount("/assets", StaticFiles(directory=frontend / "assets"), name="assets")
+        app.mount("/assets", BuiltFiles(directory=frontend / "assets"), name="assets")
 
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str) -> FileResponse:
             candidate = (frontend / path).resolve()
             if path and candidate.is_file() and frontend.resolve() in candidate.parents:
                 return FileResponse(candidate)
-            return FileResponse(frontend / "index.html")
+            # It names the build's files, so it's always asked for again: never an old build's.
+            return FileResponse(frontend / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
 

@@ -57,13 +57,17 @@ class HallOfFameOut(BaseModel):
     favorites: list[int]  # the starred players' ids, in the order starred
 
 
-_PLAYERS_SQL = """
+# A club's players' matches, by way of its own fixtures (player_match has no index on the club, and
+# a career's grow by tens of thousands a season).
+_THEIR_MATCHES = """fixture f CROSS JOIN player_match pm ON pm.fixture_id = f.id
+    WHERE (f.home_club_id = :club OR f.away_club_id = :club) AND pm.club_id = :club"""
+
+_PLAYERS_SQL = f"""
     SELECT pm.player_id, COUNT(*) AS apps, SUM(pm.started) AS starts, SUM(pm.minutes) AS minutes,
            SUM(pm.goals) AS goals, SUM(pm.assists) AS assists, SUM(pm.rating) AS rating_sum,
            SUM(pm.yellow) AS yellow, SUM(pm.red) AS red, MIN(f.season_id) AS first_season,
            MAX(f.season_id) AS last_season, COUNT(DISTINCT f.season_id) AS seasons
-    FROM player_match pm JOIN fixture f ON f.id = pm.fixture_id
-    WHERE pm.club_id = :club
+    FROM {_THEIR_MATCHES}
     GROUP BY pm.player_id
 """
 
@@ -101,8 +105,7 @@ def hall_of_fame(session: Session) -> HallOfFameOut:
             f"AND person_id IN ({marks})"))}
         seasons_of: dict[int, set[int]] = defaultdict(set)
         for r in conn.execute(text(
-                "SELECT DISTINCT pm.player_id, f.season_id FROM player_match pm "
-                "JOIN fixture f ON f.id = pm.fixture_id WHERE pm.club_id = :club"),
+                f"SELECT DISTINCT pm.player_id, f.season_id FROM {_THEIR_MATCHES}"),
                 {"club": user}):
             seasons_of[int(r.player_id)].add(int(r.season_id))
         titles: dict[int, list[tuple[str, bool]]] = defaultdict(list)  # season -> (title, national)

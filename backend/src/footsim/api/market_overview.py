@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import text
 
+from footsim.api.market_view import market_view
 from footsim.api.routes import Session
 from footsim.api.schemas import ClubRef
 from footsim.scouting.estimates import (
@@ -17,7 +18,7 @@ from footsim.scouting.estimates import (
 )
 from footsim.world.context import get_world
 from footsim.world.managing.profile import sharper
-from footsim.world.market import FREE, _Market, season_calendar_end
+from footsim.world.market import FREE
 from footsim.world.meta import read_meta
 from footsim.world.money import quote
 from footsim.world.squads import display_name
@@ -66,7 +67,7 @@ def overview(session: Session) -> MarketOverviewOut:
     world = get_world()
     with session.read() as conn:
         meta = read_meta(conn)
-        market = _Market(conn, world, meta, meta.current_date, season_calendar_end(world, meta))
+        market = market_view(session, conn, world, meta)
         p = market.players
         season = conn.execute(text("SELECT label, start_date, end_date FROM season WHERE id = :s"),
                               {"s": meta.season_id}).one()

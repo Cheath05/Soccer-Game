@@ -115,8 +115,8 @@ def main(port: int | None = None, secret: str | None = None) -> None:
     while True:
         _awake.wait()
         config = uvicorn.Config(app, host="127.0.0.1", port=port, http="h11", loop="asyncio",
-                                ws="websockets-sansio", lifespan="off", log_level="warning",
-                                access_log=False)
+                                ws="websockets-sansio", log_level="warning", access_log=False,
+                                lifespan="on")  # stopping waits for the last autosave
         with _lock:
             if not _awake.is_set():  # paused since the wait: don't start listening
                 continue

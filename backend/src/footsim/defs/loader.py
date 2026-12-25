@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
 from pydantic import BaseModel, ValidationError
 
 from footsim.core.paths import config_dir
@@ -58,6 +57,7 @@ from footsim.defs.mls import MlsRulesDef
 from footsim.defs.nations import NationDef, NationsFile
 from footsim.defs.overall import OverallDef
 from footsim.defs.positions import AdjacencyDef, PositionDef, PositionGroup, PositionsFile
+from footsim.defs.reading import read_yaml
 from footsim.defs.reputation import ReputationDriftDef
 from footsim.defs.rescheduling import ReschedulingDef
 from footsim.defs.roles import RoleDef
@@ -131,11 +131,6 @@ class GameDefinitions:
         return [r for r in self.roles.values() if r.group is group]
 
 
-def _read_yaml(path: Path) -> Any:
-    with path.open(encoding="utf-8") as fh:
-        return yaml.safe_load(fh)
-
-
 def _validate[M: BaseModel](model: type[M], raw: Any, path: Path) -> M:
     try:
         return model.model_validate(raw)
@@ -144,14 +139,14 @@ def _validate[M: BaseModel](model: type[M], raw: Any, path: Path) -> M:
 
 
 def _parse[M: BaseModel](model: type[M], path: Path) -> M:
-    return _validate(model, _read_yaml(path), path)
+    return _validate(model, read_yaml(path), path)
 
 
 def _load_dir[M: BaseModel](model: type[M], directory: Path, key_attr: str = "key") -> dict[str, M]:
     """Load every YAML file in ``directory``. A file holds one definition or a list of them."""
     items: dict[str, M] = {}
     for path in sorted(directory.rglob("*.yaml")):
-        raw = _read_yaml(path)
+        raw = read_yaml(path)
         for entry in raw if isinstance(raw, list) else [raw]:
             item = _validate(model, entry, path)
             key = getattr(item, key_attr)
@@ -162,7 +157,7 @@ def _load_dir[M: BaseModel](model: type[M], directory: Path, key_attr: str = "ke
 
 
 def _load_styles(path: Path) -> dict[str, StyleDef]:
-    styles = [_validate(StyleDef, entry, path) for entry in _read_yaml(path)]
+    styles = [_validate(StyleDef, entry, path) for entry in read_yaml(path)]
     if len({s.key for s in styles}) < len(styles):
         raise DefinitionError(f"{path}: two styles with one key")
     return {s.key: s for s in styles}
@@ -179,11 +174,11 @@ def load_international(root: Path) -> InternationalDef:
     teams = _parse(TeamsFile, base / "teams.yaml").teams
     return _validate(InternationalDef, {
         "teams": {t.code: t for t in teams},
-        "names": _read_yaml(base / "names.yaml"),
-        "rules": _read_yaml(base / "rules.yaml"),
-        "qualifiers": _read_yaml(base / "qualifiers.yaml"),
-        "club_world_cup": _read_yaml(base / "club_world_cup.yaml"),
-        "world_cup": _read_yaml(base / "world_cup.yaml"),
+        "names": read_yaml(base / "names.yaml"),
+        "rules": read_yaml(base / "rules.yaml"),
+        "qualifiers": read_yaml(base / "qualifiers.yaml"),
+        "club_world_cup": read_yaml(base / "club_world_cup.yaml"),
+        "world_cup": read_yaml(base / "world_cup.yaml"),
     }, base)
 
 
@@ -195,14 +190,14 @@ def load_college(root: Path) -> CollegeDef:
     lower_path = root / "college" / "lower.yaml"
     lower = None
     if lower_path.exists():  # Divisions II and III (W9e): each division's programs file
-        lower = _read_yaml(lower_path)
+        lower = read_yaml(lower_path)
         for division in lower["divisions"].values():
             division["conferences"] = _parse(
                 ProgramsFile, root / "college" / division["programs"]).conferences
-    return _validate(CollegeDef, {"rules": _read_yaml(rules_path),
+    return _validate(CollegeDef, {"rules": read_yaml(rules_path),
                                   "conferences": programs.conferences,
-                                  "recruiting": _read_yaml(root / "college" / "recruiting.yaml"),
-                                  "program": _read_yaml(root / "college" / "program.yaml"),
+                                  "recruiting": read_yaml(root / "college" / "recruiting.yaml"),
+                                  "program": read_yaml(root / "college" / "program.yaml"),
                                   "lower": lower},
                      rules_path)
 

@@ -37,6 +37,25 @@ export default defineConfig({
     __BUILD_COMMIT__: JSON.stringify(buildCommit()),
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
+  build: {
+    // A page's file is only ever asked for by its import. (Vite also asks by a <link>, for files
+    // that need more files; ours don't, and where that failed once, as when the app is left while
+    // the pages are being fetched, Safari won't ask again.)
+    modulePreload: { resolveDependencies: (_file, needed, { hostType }) => (hostType === 'js' ? [] : needed) },
+    chunkSizeWarningLimit: 800, // kB: the libraries, which every page needs
+    rolldownOptions: {
+      output: {
+        // Each page is a file of its own (src/pages/later.ts). What they share comes in two, not in
+        // the forty little ones it would otherwise: the game's own server answers one at a time.
+        codeSplitting: {
+          groups: [
+            { name: 'libraries', test: /[\\/]node_modules[\\/]/, priority: 2 },
+            { name: 'shared', test: /[\\/]src[\\/]/, minShareCount: 2, priority: 1 },
+          ],
+        },
+      },
+    },
+  },
   server: {
     host: '127.0.0.1',
     proxy: {

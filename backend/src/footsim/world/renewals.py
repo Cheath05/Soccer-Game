@@ -19,6 +19,7 @@ leave the game (world/lifecycle.py). Nothing here is random except through the c
 from dataclasses import dataclass, field
 from datetime import date
 
+import numpy as np
 from sqlalchemy import Connection, text
 
 from footsim.core.rng import derive_rng
@@ -36,7 +37,7 @@ from footsim.world.college.common import COLLEGE_CONTRACT
 from footsim.world.context import World
 from footsim.world.finance import signing_cost_cents, weeks_left
 from footsim.world.managing.profile import wage_factor
-from footsim.world.market import FREE, _Market
+from footsim.world.market import FREE, _Market, read_players
 from footsim.world.meta import CareerMeta
 from footsim.world.mls import sync_clubs
 from footsim.world.mls_market import filter_renewals, wage_problem
@@ -77,6 +78,31 @@ def _expiring_rows(conn: Connection, season_end: date, club_id: int | None = Non
              f"AND kind NOT IN ('loan', '{COLLEGE_CONTRACT}') AND end_date <= :e {where} "
              "ORDER BY id"),
         {"e": season_end.isoformat(), "c": club_id})]
+
+
+class _OwnMarket(_Market):
+    """The market as far as one club's own players go: what ``_terms`` asks of it for them, the
+    same as the whole market's, without reading every contract in the world first (Home shows
+    whose contracts are ending each time it opens)."""
+
+    def __init__(self, conn: Connection, world: World, meta: CareerMeta, day: date,
+                 season_end: date, club_id: int) -> None:
+        self.conn, self.world, self.meta, self.day = conn, world, meta, day
+        self.rules, self.season_end = world.defs.market, season_end
+        wages: dict[int, int] = {int(r[0]): int(r[1]) for r in conn.execute(text(
+            "SELECT person_id, wage_weekly_cents FROM contract WHERE is_active = 1 "
+            "AND kind != 'loan' AND club_id = :c"), {"c": club_id})}
+        plays_here: list[int] = list(conn.execute(text(
+            "SELECT person_id FROM playing WHERE club_id = :c"), {"c": club_id}).scalars())
+        p = self.players = read_players(conn, world, {*wages, *plays_here})
+        self.age = (day.toordinal() - p.born) / 365.25
+        self.wage = np.zeros(len(p.ids), dtype=np.int64)
+        for person, cents in wages.items():
+            if person in p.index:
+                self.wage[p.index[person]] = cents // 100
+        self.clubs = self._load_clubs(only=club_id)
+        self.by_club = {club_id: {p.index[person] for person in plays_here if person in p.index}}
+        self.views = {}
 
 
 def _terms(market: _Market, club_id: int, k: int) -> tuple[int, int, bool]:
@@ -236,7 +262,7 @@ def expiring_for_user(conn: Connection, world: World, meta: CareerMeta, day: dat
     rows = _expiring_rows(conn, season_end, meta.user_club_id)
     if not rows:
         return []
-    market = _Market(conn, world, meta, day, season_end)
+    market = _OwnMarket(conn, world, meta, day, season_end, meta.user_club_id)
     cheaper = wage_factor(conn, world, meta)  # the user's way with players
     result = []
     for _, person, _, end in rows:

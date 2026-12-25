@@ -3,7 +3,8 @@
 # the game's own paths hold (core/paths.py's REPO_ROOT is the `app` folder):
 #   backend/src/footsim   the game (without the calibration tools, the CLI and the importers
 #                         that only build worlds), with bytecode
-#   data/config, data/changelog.yaml
+#   data/config, data/changelog.yaml, and data/already-read.pickle (what they say, read ahead:
+#                         defs/reading.py)
 #   data/worlds/<world>   one file, checkpointed, no WAL
 #   frontend/dist         the pages, built now
 #   build.json            the version and commit (there's no git on a phone)
@@ -53,6 +54,9 @@ cat > "$OUT/build.json" <<JSON
  "FOOTSIM_COMMIT_DATE": "$(git log -1 --format=%cI)", "FOOTSIM_BRANCH": "$(git rev-parse --abbrev-ref HEAD)",
  "FOOTSIM_BUILD_PROFILE": "$PROFILE"}
 JSON
+
+# The YAML read ahead: PyYAML on the phone is without its fast parser.
+(cd "$ROOT/backend" && uv run --frozen python -m footsim.defs.reading "$OUT/data" >/dev/null)
 
 # Bytecode beside the sources: the bundle is read-only, and importing is twice as fast with it.
 (cd "$ROOT/backend" && uv run --frozen python -m compileall -q \

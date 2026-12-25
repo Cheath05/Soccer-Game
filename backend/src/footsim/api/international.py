@@ -132,7 +132,8 @@ def qualifiers_view(session: Session, year: int | None = None) -> QualifiersOut:
         ref = {code: ClubRef(id=c, name=teams.name[c]) for c, code in teams.code.items()}
         stages = []
         for stage in ed.stages:
-            rows = conn.execute(text("SELECT * FROM fixture WHERE stage = :s ORDER BY date, id"),
+            rows = conn.execute(text("SELECT * FROM fixture WHERE stage = :s AND season_id IN "
+                                     "(SELECT id FROM season) ORDER BY date, id"),
                                 {"s": ed.qualifier_stage(stage.key)}).all()
             groups, ties = [], []
             if stage.format == "groups":
@@ -252,7 +253,8 @@ def world_cup_view(session: Session, year: int | None = None) -> WorldCupOut:
             "SELECT club_id, elo FROM national_team"))}
         played: dict[int, int] = {}
         for f in conn.execute(text("SELECT home_club_id, away_club_id FROM fixture "
-                                   "WHERE stage = :s AND status = 'played'"), {"s": ed.groups}):
+                                   "WHERE stage = :s AND season_id IN (SELECT id FROM season) "
+                                   "AND status = 'played'"), {"s": ed.groups}):
             for c in (f.home_club_id, f.away_club_id):
                 played[c] = played.get(c, 0) + 1
         groups = [GroupOut(name=f"Group {letter}", rows=[GroupRowOut(
@@ -411,7 +413,8 @@ def _world_cup_status(conn: Any, world: Any, today: date, team: int, code: str |
                 suffix = {1: "st", 2: "nd", 3: "rd"}.get(place, "th")
                 return (f"World Cup {ed.year} qualifying: {place}{suffix} in {stage.name}, "
                         f"group {letter}")
-    started = any(conn.execute(text("SELECT 1 FROM fixture WHERE stage = :s LIMIT 1"),
+    started = any(conn.execute(text("SELECT 1 FROM fixture WHERE stage = :s AND season_id "
+                                    "IN (SELECT id FROM season) LIMIT 1"),
                                {"s": ed.qualifier_stage(s.key)}).first() for s in ed.stages)
     return (f"World Cup {ed.year} qualifying" + ("" if started else ": not started yet"))
 

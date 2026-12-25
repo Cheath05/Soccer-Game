@@ -1,7 +1,7 @@
 import { AppShell, Box, Button, Center, Group, Loader, Menu, Modal, ScrollArea, Stack, Text, Title } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 
 import { ApiError } from '../api/client'
 import { MLS_LEAGUE } from '../api/americas'
@@ -23,7 +23,7 @@ import SectionTabs from './SectionTabs'
 import Sidebar from './Sidebar'
 import SimToDate, { SimWindows } from './SimToDate'
 import VersionTag from './VersionTag'
-import StartPage from '../pages/StartPage'
+import { StartPage } from '../pages/later'
 
 export default function Layout() {
   const [opened, { toggle, close }] = useDisclosure()
@@ -54,16 +54,19 @@ export default function Layout() {
     }
   }, [careerCurrency])
 
-  if (career.isPending) {
-    return (
-      <Center h="100vh">
-        <Loader />
-      </Center>
-    )
-  }
+  const loading = (
+    <Center h="100vh">
+      <Loader />
+    </Center>
+  )
+  if (career.isPending) return loading
   const noCareer = career.error instanceof ApiError && career.error.status === 409
   if (noCareer || path === '/start' || !career.data) {
-    return <StartPage hasCareer={!noCareer && !!career.data} error={noCareer ? null : career.error} />
+    return (
+      <Suspense fallback={loading}>
+        <StartPage hasCareer={!noCareer && !!career.data} error={noCareer ? null : career.error} />
+      </Suspense>
+    )
   }
 
   const data = career.data

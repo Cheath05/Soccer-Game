@@ -125,6 +125,7 @@ def world_national_teams() -> list[NationOption]:
 
 @router.get("/saves")
 def saves(session: Session) -> list[SaveSlotOut]:
+    session.settle()  # an autosave being made is one of them
     result = []
     for s in session.saves.list_slots():
         meta = s.meta

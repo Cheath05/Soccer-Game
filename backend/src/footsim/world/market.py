@@ -16,9 +16,10 @@ the same way. The user's club and players are left out here: W4-6 brings them in
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from operator import itemgetter
 from typing import Any
 from weakref import WeakKeyDictionary
 
@@ -147,45 +148,56 @@ def _players(conn: Connection, world: World, meta: CareerMeta, day: date) -> _Pl
     cached = _CACHE.get(conn.engine)
     if cached is not None and cached[0] == key:
         return cached[1]
+    players = read_players(conn, world)
+    _CACHE[conn.engine] = (key, players)
+    return players
+
+
+def read_players(conn: Connection, world: World, only: Iterable[int] | None = None) -> _Players:
+    """Every active player of the market's (``only``: those of these), read from the save."""
+    marks = "" if only is None else ", ".join(str(int(i)) for i in only) or "NULL"
+    which = f"AND p.person_id IN ({marks}) " if marks else ""
     # College players are outside the market until they turn pro (world/college), and the
     # made-up home-based players of national teams always are (world/international): leaving
     # them out here keeps them out of every club's view, search and offer, and the cache smaller.
-    rows = conn.execute(text(
+    result = conn.execute(text(
         "SELECT p.person_id AS id, pe.birth_date AS birth, p.reputation AS reputation, "
         "COALESCE(p.value_premium, 0) AS premium, a.* FROM player p "
         "JOIN person pe ON pe.id = p.person_id JOIN player_attr a ON a.player_id = p.person_id "
         f"WHERE p.retired_on IS NULL AND p.person_id NOT IN ({IN_COLLEGE_SQL}) "
-        f"AND p.person_id NOT IN ({IN_POOL_SQL}) "
-        "ORDER BY p.person_id")).all()
+        f"AND p.person_id NOT IN ({IN_POOL_SQL}) {which}"
+        "ORDER BY p.person_id"))
+    ratings = itemgetter(*map(list(result.keys()).index, ATTRIBUTES))  # by place: far quicker
+    rows = result.all()
     ids = np.array([r.id for r in rows], dtype=np.int64)
     index = {int(i): n for n, i in enumerate(ids)}
-    attrs = np.array([[getattr(r, a) for a in ATTRIBUTES] for r in rows], dtype=float)
+    attrs = np.array([ratings(r) for r in rows], dtype=float).reshape(-1, len(ATTRIBUTES))
     by_group = world.model.group_overalls(attrs)
     in_group = {g.value: np.asarray(by_group[g], dtype=float) for g in PositionGroup}
     can_play = {g: np.zeros(len(ids), dtype=bool) for g in GROUPS}
     best: dict[int, tuple[int, str]] = {}
-    for r in conn.execute(text("SELECT player_id, position, familiarity FROM player_position "
-                               "ORDER BY player_id, position")):
-        n = index.get(int(r.player_id))
+    group_of = {key: p.group.value for key, p in world.defs.positions.items()}
+    for player_id, position, familiarity in conn.execute(text(
+            "SELECT player_id, position, familiarity FROM player_position "
+            f"{f'WHERE player_id IN ({marks}) ' if marks else ''}ORDER BY player_id, position")):
+        n = index.get(int(player_id))
         if n is None:
             continue
-        group = world.defs.positions[r.position].group.value
-        if r.familiarity >= FAMILIAR:
+        group = group_of[position]
+        if familiarity >= FAMILIAR:
             can_play[group][n] = True
-        if r.player_id not in best or r.familiarity > best[r.player_id][0]:
-            best[r.player_id] = (r.familiarity, group)
+        if player_id not in best or familiarity > best[player_id][0]:
+            best[player_id] = (familiarity, group)
     primary = np.array([best.get(int(i), (0, "CM"))[1] for i in ids])
     for n, g in enumerate(primary):
         can_play[str(g)][n] = True
     overall = np.array([in_group[str(g)][n] for n, g in enumerate(primary)], dtype=float)
     births = [r.birth for r in rows]
-    players = _Players(ids, index, in_group, can_play, primary, np.round(overall),
-                       births, np.array([r.premium for r in rows], dtype=float),
-                       np.array([r.reputation for r in rows], dtype=float),
-                       np.array([date.fromisoformat(b).toordinal() for b in births],
-                                dtype=np.int64))
-    _CACHE[conn.engine] = (key, players)
-    return players
+    return _Players(ids, index, in_group, can_play, primary, np.round(overall),
+                    births, np.array([r.premium for r in rows], dtype=float),
+                    np.array([r.reputation for r in rows], dtype=float),
+                    np.array([date.fromisoformat(b).toordinal() for b in births],
+                             dtype=np.int64))
 
 
 # --- clubs ----------------------------------------------------------------------------
@@ -306,14 +318,14 @@ class _Market:
 
     # --- loading -----------------------------------------------------------------------
 
-    def _load_clubs(self) -> dict[int, _Club]:
+    def _load_clubs(self, only: int | None = None) -> dict[int, _Club]:
         world, season = self.world, self.meta.season_id
         leagues = {int(r.club_id): str(r.key) for r in self.conn.execute(text(
             "SELECT m.club_id, c.key FROM club_league_membership m JOIN competition c "
             "ON c.id = m.competition_id WHERE m.season_id = :s"), {"s": season})}
         formations = {int(r.club_id): str(r.formation) for r in self.conn.execute(text(
             "SELECT club_id, formation FROM tactic"))}
-        bills = {club: bill // 100 for club, bill in wage_bills(self.conn).items()}
+        bills = {club: bill // 100 for club, bill in wage_bills(self.conn, only).items()}
         # MLS's clubs pay at least its senior minimum (world/mls.py).
         mls = {int(r.club_id) for r in self.conn.execute(text(
             "SELECT club_id FROM mls_club_season WHERE season_id = :s"), {"s": season})}
@@ -325,7 +337,8 @@ class _Market:
                 "f.transfer_budget_cents AS budget, f.balance_cents AS balance, "
                 "f.wage_budget_cents AS capacity FROM club c "
                 "JOIN club_finance f ON f.club_id = c.id LEFT JOIN nation n ON n.id = c.nation_id "
-                "ORDER BY c.id")):
+                f"{'WHERE c.id = :only' if only is not None else ''} ORDER BY c.id"),
+                {} if only is None else {"only": only}):
             league = leagues.get(int(r.id))
             source = (world.defs.leagues[league].source_leagues[:1] if league else []) or [
                 r.source_league or ""]
@@ -1005,8 +1018,10 @@ def _ask_with_clauses(market: _Market, k: int, buyer: _Club, window: DateRange
 
 
 def player_terms(conn: Connection, world: World, meta: CareerMeta, day: date,
-                 player_id: int) -> Terms:
-    market = _user_market(conn, world, meta, day)
+                 player_id: int, market: _Market | None = None) -> Terms:
+    """What a player would cost the user (``market``: today's, when it's been read already)."""
+    if market is None or meta.user_club_id is None:
+        market = _user_market(conn, world, meta, day)
     k = market.players.index.get(player_id)
     if k is None:
         raise MoveRefused("No such player.")

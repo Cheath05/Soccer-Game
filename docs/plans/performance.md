@@ -195,3 +195,47 @@ Phase P comes **after** these, in order (`progress.md`, "The approved order (1 O
 It's late on purpose. Transfers, Europe and international football change what a simulated day does (more fixtures, transfer-window processing, new tables), so profiling earlier would measure a workload that's about to change.
 
 **Allowed before then, as observation only:** at engine checkpoints, record the timings that already exist (an agent match's seconds against the 8 s budget; `footsim sim-season`'s time), so regressions show up.
+
+# Opening, pages and buttons (25 Dec 2026)
+
+The other half of speed: what a player waits for between simulations. Measured on the M3 MacBook Air while it was busy with other work, so A (before) and B (after) took turns, and CPU time, queries and bytes count for more than the clock. Every GET a page makes was compared as JSON before and after, on careers at the start, in October and in March, plus an MLS club's and a college program's: the same, apart from the server's version number. So were screenshots of 33 pages of those careers, as on a computer and on a phone: the same pixels (one page differed by 1/255 in 14 of them, as the old build does from itself).
+
+## What it costs now
+
+| What the player does | Before | After |
+|---|---|---|
+| Press a button that changes something (list a player, sign, set tactics...; about 45 endpoints) | about 1,300 ms | 8 ms |
+| Home, coming back to it | 305 ms | 45 ms |
+| Squad, coming back to it | 175 ms | 91 ms |
+| Club page, coming back to it | 196 ms | 46 ms |
+| Hall of fame (October; it grew with the career) | 499 ms | 78 ms |
+| Reload the game | 473 ms | 157 ms |
+| JavaScript read before the first page shows | 1,332 KB | 851-869 KB |
+| First page shown, Safari's engine | 199-214 ms | 180-194 ms |
+| First page shown, Chromium slowed 4 times | 600-675 ms | 488-553 ms |
+| Reading the definitions when the game starts, on a computer | 1,150-1,230 ms CPU | 140-150 ms |
+| The same with the phone's slower parser (measured on the Mac) | 735-743 ms CPU | 31 ms |
+
+The page times are the median of three runs over an October career, a click until the last answer.
+
+## What was done
+
+- **The autosave is made behind the answer** (`api/session.py`, `autosave`). Copying, checking and hashing the career took 380-440 ms of CPU, and every action waited for it. The action is committed to the working copy first, as before. Loading, starting or deleting a career, listing the saves, and stopping or pausing the server all wait for it (`settle`). Sim to date still makes its own in step (`autosave_now`). If one fails, it's logged, and the next action reports it. What's given up: if the app is killed in the second after an action, the last autosave may be from the action before.
+- **What hasn't changed isn't worked out again** (`api/unchanged.py`). A page's answers are kept until anyone commits to the career, which SQLite itself reports (`PRAGMA data_version`, on a connection that never writes, so a sim worker's commit counts too). All of the common pages' GETs together, asked again: October 2,405 ms of CPU to 196, March 3,640 to 132, with no queries. At most 16 MB a career. New read-only career endpoints are covered if their prefix is in `CAREER`; an answer that depends on anything but the career file must stay out of it.
+- **Slow queries** (March career, first time after a change): the hall of fame 874 ms to 9, a squad 128 to 12, a club's page 144 to 19, contracts running out (on Home) 148 to 11, World Cup qualifiers 99 to 8, coaches 86 to 30. The planner was reading every match ever played; the queries now start from the club's or the season's own matches, on indexes that were already there.
+- **One look at the market** serves the overview, searches and asking prices until something changes (`api/market_view.py`). An asking price, once a search has been made, no longer reads every player in the world.
+- **A file per page** (`frontend/src/pages/later.ts`), the libraries and shared code apart. The page being opened is asked for at once, the others while the browser is idle, all within about 2.5 s. A click before that waits with the old page showing. `vite.config.ts` turns off Vite's `<link rel="modulepreload">` for them: where one failed (the app left while the pages were being fetched), Safari's engine never asked for that file again, and the page stayed broken.
+- **The definitions are read by libyaml** where there is one. The phone has only PyYAML's own parser, so the bundle carries what the files say, already read (`defs/reading.py`), found by the files' contents: an edited file is simply read again.
+- **The built files are kept by the browser** (`immutable`; their names change with their contents), and the page that names them is always asked for.
+
+## Tried and dropped
+
+- `staleTime` in TanStack Query: fewer requests, but a page could show something old after an action that forgets to invalidate it. Reusing the server's answer costs about 2 ms a request and can't.
+- `quick_check` in place of `integrity_check` for autosaves: weaker, and no longer waited for.
+- Splitting shared code automatically: some forty small files, and no faster than the single bundle in Safari's engine.
+
+## Left
+
+- The first search of the market after a change still reads every player (150-210 ms; about 750 for the first of all).
+- `/api/europe` (on every page, for the menu) and `/api/manager` make 35 and up to 281 small queries: 20-40 ms after a change.
+- A league's whole fixture list is 230 KB.

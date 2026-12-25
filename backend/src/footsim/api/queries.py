@@ -1025,10 +1025,12 @@ def _positions(conn: Connection, ids: list[int]) -> dict[int, dict[str, int]]:
 def _season_stats(conn: Connection, ids: list[int], season_id: int) -> dict[int, Row[Any]]:
     if not ids:
         return {}
+    # CROSS JOIN: from each player's own matches to their fixtures. Left to choose, SQLite goes
+    # through every match of the season in the world, which takes longer as it goes on.
     query = text("""
         SELECT pm.player_id, COUNT(*) AS apps, SUM(pm.goals) AS goals, SUM(pm.assists) AS assists,
                AVG(pm.rating) AS rating
-        FROM player_match pm JOIN fixture f ON f.id = pm.fixture_id
+        FROM player_match pm CROSS JOIN fixture f ON f.id = pm.fixture_id
         WHERE f.season_id = :season AND pm.player_id IN :ids
         GROUP BY pm.player_id
     """).bindparams(bindparam("ids", expanding=True))

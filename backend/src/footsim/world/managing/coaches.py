@@ -10,10 +10,11 @@ coaches come with him.
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date, timedelta
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Row, text
 
 from footsim.core.rng import derive_rng
 from footsim.defs.coaches import CoachTierDef
@@ -101,6 +102,9 @@ def market(conn: Connection, world: World, meta: CareerMeta, reputation: float) 
         "SELECT p.first_name, p.last_name, n.code FROM person p LEFT JOIN nation n "
         "ON n.id = p.nation_id WHERE p.first_name != '' AND p.last_name != '' ORDER BY p.id "
         "LIMIT 20000")).all()
+    by_nation: dict[str | None, list[Row[Any]]] = {}
+    for person in people:
+        by_nation.setdefault(person[2], []).append(person)
     top = best_tier(world, reputation)
     have = {coach.id for coach in load(conn).hired}
     found = []
@@ -113,7 +117,7 @@ def market(conn: Connection, world: World, meta: CareerMeta, reputation: float) 
         pay = _nice(rules.tiers[tier].pay * float(rng.uniform(*rules.pay_range)))
         # A first name and a last one from two people of one country.
         one = people[int(rng.integers(len(people)))]
-        same = [p for p in people if p.code == one.code]
+        same = by_nation[one.code]
         other = same[int(rng.integers(len(same)))]
         has_second = float(rng.random()) < rules.market.second
         coach = Coach(f"{month}-{n}", f"{one.first_name} {other.last_name}", one.code, tier, style,

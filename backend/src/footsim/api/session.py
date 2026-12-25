@@ -2,6 +2,7 @@
 held by the ``SessionRegistry``. Without accounts (FOOTSIM_AUTH unset) there is one player,
 the owner, playing from the saves folder itself, as before accounts existed."""
 
+import logging
 import os
 import threading
 import time
@@ -14,6 +15,7 @@ from typing import Any
 from sqlalchemy import Connection, Engine
 
 from footsim.accounts.store import Account, AccountStore, saves_root
+from footsim.api.unchanged import Watch
 from footsim.core.paths import data_dir, saves_dir
 from footsim.defs.loader import load_server
 from footsim.defs.server import ServerDef
@@ -28,6 +30,8 @@ from footsim.world.finance import set_sandbox_budget
 from footsim.world.market import forget_players
 from footsim.world.meta import read_meta
 from footsim.world.money import set_currency
+
+log = logging.getLogger(__name__)
 
 
 class NoCareer(Exception):
@@ -69,6 +73,13 @@ class CareerSession:
         self.sim_workers = 0
         # The career being started, while it is (``new_career``): the start page shows it.
         self.starting: StartProgress | None = None
+        # The autosave after an action is made behind its answer (``autosave``).
+        self._saver: threading.Thread | None = None  # making one now
+        self._due = False  # another is wanted after it
+        self._failed: Exception | None = None  # the last one's error, for the next action
+        self._saver_state = threading.Lock()  # guards the three above, for moments only
+        self._writing = threading.Lock()  # one save file at a time (they share slot.json)
+        self.watch: Watch | None = None  # what was worked out from the career as it now stands
 
     @property
     def busy(self) -> bool:
@@ -96,6 +107,7 @@ class CareerSession:
             raise
         self._engine = engine
         self.slot = slot
+        self.watch = Watch(working)
 
     def new_career(self, slot: int, club_id: int | None, manager_name: str,
                    budget_eur: int | None = None, board_enabled: bool = True,
@@ -146,17 +158,73 @@ class CareerSession:
         with self.lock:
             if self.slot is None:
                 raise NoCareer("no career loaded")
-            self.saves.save(self.slot)
+            with self._writing:
+                self.saves.save(self.slot)
 
     def autosave(self) -> None:
+        """Save the career as it is now, or as it is a moment later, without waiting for it.
+
+        Copying, checking and hashing a whole career takes most of a second, and what the player
+        did is already committed to the working copy: his answer needn't wait for that. The copy
+        is one read of the database, so what he does meanwhile neither waits nor gets half in.
+        Actions that come while one is being made share the next. ``settle`` waits for it: every
+        way out of the career (another one loaded or started, a deletion) does, and so does the
+        server when it stops. An autosave that fails is logged, and raised by the next action."""
+        with self.lock:
+            if self.slot is None:
+                return
+            with self._saver_state:
+                failed, self._failed = self._failed, None
+                self._due = True
+                if self._saver is None:
+                    saver = threading.Thread(target=self._keep_saving, args=(self.slot,),
+                                             name="autosave")
+                    saver.start()  # it waits for this lock first
+                    self._saver = saver
+        if failed is not None:
+            raise failed
+
+    def _keep_saving(self, slot: int) -> None:
+        """The autosave thread, until none is wanted. It never takes ``lock``, so whoever holds
+        that can wait for it; the career can't change under it, as ``close`` waits first."""
+        while True:
+            with self._saver_state:
+                if not self._due:
+                    self._saver = None
+                    return
+                self._due = False
+            failed: Exception | None = None
+            try:
+                with self._writing:
+                    self.saves.autosave(slot)
+            except Exception as exc:
+                log.exception("the autosave of slot %d failed", slot)
+                failed = exc
+            with self._saver_state:
+                self._failed = failed
+
+    def settle(self) -> None:
+        """Wait until the last autosave asked for is on disk."""
+        saver = self._saver
+        if saver is not None:
+            saver.join()
+
+    def autosave_now(self) -> None:
+        """An autosave that's on disk when this returns (sim to date's, between its steps)."""
         with self.lock:
             if self.slot is not None:
-                self.saves.autosave(self.slot)
+                with self._writing:
+                    self.saves.autosave(self.slot)
 
     def close(self) -> None:
+        self.settle()
+        if self.watch is not None:
+            self.watch.close()
+            self.watch = None
         if self._engine is not None:
             self._engine.dispose()
         self._engine = None
+        self._failed = None
         self.slot = None
         self.live_matches.clear()
         self.sim = None
@@ -236,11 +304,18 @@ class SessionRegistry:
             session = self._sessions[key]
             if now - used > idle and not session.busy and session.active:
                 session.engine.dispose()
+                if session.watch is not None:
+                    session.watch.rest()
                 del self._used[key]
 
     def sessions(self) -> list[CareerSession]:
         with self._lock:
             return list(self._sessions.values())
+
+    def settle(self) -> None:
+        """Wait for the autosaves being made: the server is stopping."""
+        for session in self.sessions():
+            session.settle()
 
     @property
     def in_use(self) -> bool:

@@ -131,7 +131,7 @@ def _run(session: CareerSession, job: SimJob, user: tuple[int, ...],
                 step = workers.simulate(session, sim_step, job.until)
                 if step.fixture_id is not None:
                     job.results.append(_result(session, step.fixture_id, user))
-                    session.autosave()
+                    session.autosave_now()
             job.day = step.date
             job.messages += step.messages
             if step.stop is not None:
@@ -147,7 +147,7 @@ def _run(session: CareerSession, job: SimJob, user: tuple[int, ...],
     finally:
         with session.lock:
             if session.generation == job.generation and session.slot is not None:
-                session.autosave()
+                session.autosave_now()
 
 
 @router.post("/career/sim")

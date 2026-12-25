@@ -98,7 +98,9 @@ class _Teams:
 
 
 def _fixtures(conn: Connection, stage: str) -> list[Any]:
-    return list(conn.execute(text("SELECT * FROM fixture WHERE stage = :s ORDER BY id"),
+    # In any season: the index on a stage starts with the season.
+    return list(conn.execute(text("SELECT * FROM fixture WHERE stage = :s AND season_id IN "
+                                  "(SELECT id FROM season) ORDER BY id"),
                              {"s": stage}).all())
 
 

@@ -73,7 +73,7 @@ def finances(conn: Connection, world: World) -> FinancesOut:
     name = str(conn.execute(select(club.c.name).where(club.c.id == club_id)).scalar_one())
     league = club_leagues(conn, meta.season_id).get(club_id)
     key = league[0] if league else None
-    bill = wage_bills(conn).get(club_id, 0)
+    bill = wage_bills(conn, club_id).get(club_id, 0)
     parts = monthly_parts(world, key, row.club_income_cents, bill)
     tv, commercial = _cents_to_eur(parts.broadcast), _cents_to_eur(parts.club_income)
     wages, running = _cents_to_eur(parts.wages), _cents_to_eur(parts.operating)

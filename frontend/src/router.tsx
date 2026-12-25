@@ -1,36 +1,46 @@
-import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router'
 
 import Layout from './components/Layout'
-import CalendarPage from './pages/CalendarPage'
-import CollegePage from './pages/CollegePage'
-import ProgramPage from './pages/ProgramPage'
-import HallOfFamePage from './pages/HallOfFamePage'
-import RecruitingPage from './pages/RecruitingPage'
-import ClubPage from './pages/ClubPage'
-import CupsPage from './pages/CupsPage'
-import DraftPage from './pages/DraftPage'
-import DashboardPage from './pages/DashboardPage'
-import EuropePage from './pages/EuropePage'
-import FinancesPage from './pages/FinancesPage'
-import FixturesPage from './pages/FixturesPage'
-import InternationalPage from './pages/InternationalPage'
-import LeaguePage from './pages/LeaguePage'
-import LivePage from './pages/LivePage'
-import ManagerPage from './pages/ManagerPage'
-import MatchdayPage from './pages/MatchdayPage'
-import MatchReportPage from './pages/MatchReportPage'
-import MlsRosterPage from './pages/MlsRosterPage'
-import PlayerPage from './pages/PlayerPage'
-import SettingsPage from './pages/SettingsPage'
-import SquadPage from './pages/SquadPage'
-import TacticsPage from './pages/TacticsPage'
-import TransfersPage from './pages/TransfersPage'
+import {
+  CalendarPage,
+  ClubPage,
+  CollegePage,
+  CupsPage,
+  DashboardPage,
+  DraftPage,
+  EuropePage,
+  FinancesPage,
+  FixturesPage,
+  HallOfFamePage,
+  InternationalPage,
+  LeaguePage,
+  LivePage,
+  ManagerPage,
+  MatchReportPage,
+  MatchdayPage,
+  MlsRosterPage,
+  PlayerPage,
+  ProgramPage,
+  RecruitingPage,
+  SettingsPage,
+  SquadPage,
+  StartPage,
+  TacticsPage,
+  TransfersPage,
+} from './pages/later'
+
+// The start page takes the whole window, so Layout shows it in place of the rest and this shows
+// nothing: it only has the click wait for the page's code, as any other page's does.
+const startPage = lazyRouteComponent(async () => {
+  await StartPage.preload?.()
+  return { default: () => null }
+})
 
 const rootRoute = createRootRoute({ component: Layout })
 
 const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/', component: DashboardPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: '/start', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/start', component: startPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/squad', component: SquadPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/players/$playerId', component: PlayerPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/clubs/$clubId', component: ClubPage }),
@@ -63,6 +73,26 @@ const routes = [
 ]
 
 export const router = createRouter({ routeTree: rootRoute.addChildren(routes) })
+
+// The page being opened is wanted whatever the server answers first (who's playing, which career).
+for (const route of router.getMatchedRoutes(window.location.pathname)[0]) void router.loadRouteChunk(route)
+
+/** Fetch every page's code, one at a time and only while the browser has nothing better to do: from
+ * then on a page opens at once, even if the server can't be reached (or has been updated). */
+export async function preloadPages(): Promise<void> {
+  for (const route of routes) {
+    await idle()
+    await router.loadRouteChunk(route)
+  }
+}
+
+// Safari has no requestIdleCallback: a short pause between two pages lets everything else in.
+function idle(): Promise<void> {
+  return new Promise((resolve) => {
+    if ('requestIdleCallback' in window) window.requestIdleCallback(() => resolve(), { timeout: 1000 })
+    else setTimeout(resolve, 30)
+  })
+}
 
 declare module '@tanstack/react-router' {
   interface Register {

@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
+from footsim.api.market_view import market_view
 from footsim.api.queries import players_named
 from footsim.api.routes import Session, _not_simulating
 from footsim.api.schemas import ClubRef
@@ -237,7 +238,7 @@ def search(session: Session, position: str | None = None, min_overall: int = 0,
     world = get_world()
     with session.read() as conn:
         meta = read_meta(conn)
-        market = _Market(conn, world, meta, meta.current_date, season_calendar_end(world, meta))
+        market = market_view(session, conn, world, meta)
         p = market.players
         leagues = _leagues(conn, meta)
         rows = []
@@ -277,7 +278,7 @@ def shortlist(session: Session) -> list[MarketPlayerOut]:
         if not ids:
             return []
         meta = read_meta(conn)
-        market = _Market(conn, world, meta, meta.current_date, season_calendar_end(world, meta))
+        market = market_view(session, conn, world, meta)
         rows = [k for k in (market.players.index.get(int(i)) for i in reversed(ids))
                 if k is not None and int(market.owner[k]) != meta.user_club_id]
         return _market_players(conn, world, meta, market, rows, _leagues(conn, meta))
@@ -304,10 +305,12 @@ def set_shortlisted(player_id: int, body: ShortlistIn, session: Session) -> Shor
 
 @router.get("/terms/{player_id}")
 def terms(player_id: int, session: Session) -> TermsOut:
+    world = get_world()
     with session.read() as conn:
         meta = read_meta(conn)
         try:
-            t = player_terms(conn, get_world(), meta, meta.current_date, player_id)
+            t = player_terms(conn, world, meta, meta.current_date, player_id,
+                             market_view(session, conn, world, meta))
         except MoveRefused as exc:
             raise HTTPException(404, str(exc)) from exc
     return TermsOut(player_id=t.player_id, value_eur=t.value_eur, wage_eur=t.wage_eur,

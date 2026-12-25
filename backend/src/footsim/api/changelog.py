@@ -6,6 +6,7 @@ is an error (the endpoint answers 500 and the tests fail), never a quietly empty
 """
 
 import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
@@ -15,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapte
 
 from footsim.core.build_info import build_info
 from footsim.core.paths import REPO_ROOT
+from footsim.defs.reading import read_yaml
 
 CHANGELOG = REPO_ROOT / "data" / "changelog.yaml"
 
@@ -55,7 +57,16 @@ def load_changelog(path: Path | None = None) -> list[ChangelogEntry]:
     field present and well formed, each version once. Raises ChangelogError otherwise."""
     path = path or CHANGELOG
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        stat = path.stat()
+    except OSError as exc:
+        raise ChangelogError(f"{path.name} can't be read: {exc}") from exc
+    return list(_entries(path, stat.st_mtime_ns, stat.st_size))
+
+
+@lru_cache(maxsize=1)  # reading it is slow (it only grows), so once for as long as it's the same
+def _entries(path: Path, _modified: int, _size: int) -> tuple[ChangelogEntry, ...]:
+    try:
+        raw = read_yaml(path)
     except (OSError, yaml.YAMLError) as exc:
         raise ChangelogError(f"{path.name} can't be read: {exc}") from exc
     try:
@@ -67,7 +78,7 @@ def load_changelog(path: Path | None = None) -> list[ChangelogEntry]:
         if entry.version in seen:
             raise ChangelogError(f"{path.name}: version {entry.version} appears twice")
         seen.add(entry.version)
-    return entries
+    return tuple(entries)
 
 
 @router.get("/changelog")

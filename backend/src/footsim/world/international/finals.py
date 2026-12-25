@@ -174,7 +174,9 @@ class _Row:
 def group_tables(conn: Connection, ed: Edition, elo: dict[int, float]
                  ) -> dict[str, list[_Row]]:
     rows: dict[str, dict[int, _Row]] = {}
-    for f in conn.execute(text("SELECT * FROM fixture WHERE stage = :s ORDER BY id"),
+    # In any season: the index on a stage starts with the season.
+    for f in conn.execute(text("SELECT * FROM fixture WHERE stage = :s AND season_id IN "
+                               "(SELECT id FROM season) ORDER BY id"),
                           {"s": ed.groups}):
         group = rows.setdefault(f.tie, {})
         for c in (f.home_club_id, f.away_club_id):
@@ -234,8 +236,8 @@ def _loser(f: Any) -> int | None:
 
 def round_fixtures(conn: Connection, ed: Edition, rnd: str) -> list[Any]:
     """A knockout round's fixtures, in the bracket's order."""
-    return list(conn.execute(text("SELECT * FROM fixture WHERE stage = :s "
-                                  "ORDER BY CAST(tie AS INTEGER)"),
+    return list(conn.execute(text("SELECT * FROM fixture WHERE stage = :s AND season_id IN "
+                                  "(SELECT id FROM season) ORDER BY CAST(tie AS INTEGER), id"),
                              {"s": ed.finals_stage(rnd)}).all())
 
 

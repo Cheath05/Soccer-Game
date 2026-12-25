@@ -15,11 +15,11 @@ from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
-import yaml
 from pydantic import BaseModel, ConfigDict
 
 from footsim.defs.loader import GameDefinitions
 from footsim.defs.positions import PositionGroup
+from footsim.defs.reading import read_yaml
 from footsim.defs.roles import RoleDef
 from footsim.domain.attributes import ATTR_INDEX, ATTRIBUTES
 from footsim.ratings.face import GOALKEEPER_FACE, OUTFIELD_FACE
@@ -73,7 +73,7 @@ class OverallScaling(BaseModel):
 def load_overall_scaling(path: Path) -> OverallScaling:
     if not path.exists():
         return OverallScaling()
-    return OverallScaling.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    return OverallScaling.model_validate(read_yaml(path))
 
 
 @dataclass(frozen=True)

@@ -112,7 +112,7 @@ def temper(eng: "MatchEngine", k: int) -> float:
     his. A rating rises with ability, and a man is no calmer for playing in a lower league."""
     side = eng.sheets[int(eng.team_of[k])].overall
     level = eng.defs.duels.temper_level
-    group = eng.players[k].group
+    group = eng.defs.positions[eng.players[k].player.primary_position].group  # wherever he plays
     lower = usual_rating(group, "aggression", level) - usual_rating(
         group, "aggression", side or level)
     return clamp(eng.a(k, "aggression") + lower, 1.0, 99.0)
@@ -147,8 +147,9 @@ def _foul_chance(eng: "MatchEngine", k: int, i: int, sliding: bool, from_behind:
     foul = p.foul_chance * temper(eng, k) / 65
     foul *= (1.3 if sliding else 1.0) * (1.25 if from_behind else 1.0)
     timing = p.foul_timing
-    foul *= max(timing.least, 1 + timing.per_point * (
-        timing.reference - eng.skill(k, "slide" if sliding else "tackle")))
+    foul *= clamp(1 + timing.per_point * (
+        timing.reference - eng.skill(k, "slide" if sliding else "tackle")),
+        timing.least, timing.most)
     foul *= p.fouls_by_place.at(carrier_x)
     if in_own_box(carrier_x, carrier_y):
         foul *= p.box_foul_scale
@@ -263,7 +264,7 @@ def commit_foul(eng: "MatchEngine", fouler: int, victim: int, *, sliding: bool =
     pid = eng.players[fouler].player_id
     eng.player_fouls[pid] = eng.player_fouls.get(pid, 0) + 1
     low, high = p.aggression_cards
-    aggressive = clamp((eng.a(fouler, "aggression") - low) / (high - low), 0.0, 1.0)
+    aggressive = clamp((temper(eng, fouler) - low) / (high - low), 0.0, 1.0)
     if tactical:
         yellow, red = p.yellow.tactical, 0.0
     else:

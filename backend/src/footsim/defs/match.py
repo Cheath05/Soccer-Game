@@ -265,6 +265,7 @@ class FoulTimingDef(DefModel):
     reference: float = Field(ge=0, le=100)
     per_point: float = Field(ge=0)
     least: float = Field(ge=0, le=1)
+    most: float = Field(ge=1)
 
 
 class FoulsByPlaceDef(DefModel):
@@ -802,6 +803,7 @@ class ShotPressureDef(DefModel):
 class TouchPressureDef(DefModel):
     reference: float = Field(ge=0, le=100)
     per_point: float = Field(ge=0)
+    most: float = Field(ge=1)
 
 
 class ClearedDef(DefModel):

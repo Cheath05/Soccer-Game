@@ -102,8 +102,7 @@ keeper:
                            # his goal, give or take this (radians)
 
 marking:
-  # Ratings at which the values below are as they were before 2.3f: an average marker
-  # behaves as before, and a better or worse one tighter or looser.
+  # The marking the values below are for: a better marker is tighter and a worse one looser.
   reference: 60
   goal_side: 1.5            # m he stands goal-side of his man at the reference...
   goal_side_per_point: 0.05 # ...less this per point of marking above it (more below)
@@ -155,9 +154,10 @@ shot_pressure:
   composure_nerveless: 300  # he is short of this, where nothing would put him off
 touch_pressure:
   reference: 60
-  per_point: 0.035          # an opponent at a receiver's first touch puts him off this much
-                            # more per point of marking above the reference (1.7x at 80, 0.65x
-                            # at 50), as his own first touch makes it matter less
+  per_point: 0.03           # an opponent at a receiver's first touch puts him off this much
+                            # more per point of marking above the reference (0.7x at 50)...
+  most: 1.4                 # ...up to this (73 or better), or no first touch would be good
+                            # enough in their box; his own makes it matter less
 clearances:
   # A defender who reaches a loose ball, an interception or a stray pass in his own danger zone
   # with an attacker closing in often clears it first time instead of controlling it

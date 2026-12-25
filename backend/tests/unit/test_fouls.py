@@ -69,6 +69,37 @@ def test_a_poor_tackler_fouls_more(world: World) -> None:
     assert chances[0] > 1.2 * chances[1] > 1.2 * chances[2]
 
 
+def test_the_worst_tackler_fouls_only_so_much_more(world: World) -> None:
+    engine = _engine(world, 70.0)
+    k, i = _pair(engine)
+    chances = []
+    for tackling in (72.0, 30.0, 5.0):
+        _rate(engine, k, standing_tackle=tackling, def_positioning=tackling, strength=tackling)
+        chances.append(duels._foul_chance(engine, k, i, False, False))
+    most = engine.defs.duels.foul_timing.most
+    assert chances[1] == pytest.approx(chances[2]) == pytest.approx(most * chances[0])
+
+
+def test_where_a_man_plays_does_not_change_his_temper(world: World) -> None:
+    engine = _engine(world, 50.0)
+    k, _ = _pair(engine)
+    before = duels.temper(engine, k)
+    engine.group[k] = PositionGroup.ST
+    engine.players[k].group, engine.players[k].position = PositionGroup.ST, "ST"
+    assert duels.temper(engine, k) == before
+
+
+def test_a_marker_never_makes_a_first_touch_worthless(world: World) -> None:
+    engine = _engine(world, 70.0)
+    k, _ = _pair(engine)
+    factors = []
+    for marking in (50.0, 60.0, 80.0, 99.0):
+        _rate(engine, k, marking=marking)
+        factors.append(float(actions._marker_factor(engine, k)))
+    assert factors[0] < factors[1] == 1.0 < factors[2] == factors[3]
+    assert factors[3] * engine.defs.passing.box.marked < 1.0
+
+
 def test_a_keeper_cannot_hold_a_shot_out_of_reach(world: World) -> None:
     """He gets fingers to one that passes him too far off, and neither he nor the ball jumps."""
     engine = _engine(world, 70.0)

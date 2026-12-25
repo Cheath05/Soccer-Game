@@ -1015,7 +1015,9 @@ def estimate(eng: "MatchEngine", i: int, team: int, receivers: list[int], kinds:
         runs = run_distance(eng, opps[None, :], seconds[:, None] - eng.reads_pass[opps][None, :],
                             pace)
         marker = gaps.min(axis=1)
-        closes = np.maximum(0.0, gaps - rules.estimate.closing * runs).min(axis=1)
+        reaching = np.maximum(0.0, gaps - rules.estimate.closing * runs)
+        closes = reaching.min(axis=1)
+        marked = _marker_factor(eng, opps[reaching.argmin(axis=1)])  # by whom
         if len(raised):  # it can hit a man on its way up, and with one under it it's a header
             hit = np.prod(1 - lanes.blocked(
                 eng, ball, unit[raised], length[raised] / flight[raised], target[raised], opps,
@@ -1031,7 +1033,8 @@ def estimate(eng: "MatchEngine", i: int, team: int, receivers: list[int], kinds:
     close = clip(1 - closes / control.pressure_radius, 0.0, 1.0)
     most = np.where(lanes.into_box(target), rules.box.marked, control.pressure_penalty)
     keeps = np.maximum(control.least,
-                       (1 - slips(eng, touch)) * (1 - most * close * put_off(eng, touch)))
+                       (1 - slips(eng, touch))
+                       * (1 - most * close * marked * put_off(eng, touch)))
     free, pressed = rules.estimate.regather  # a heavy touch he gets back
     keeps = keeps + (1 - keeps) * (free + (pressed - free) * close)
     skill = np.array([pass_skill(eng, i, "throw" if mode == "throw" else kind, float(far))
@@ -1489,7 +1492,7 @@ def _marker_factor(eng: "MatchEngine", k: Any) -> Any:
     puts a player receiving the ball off: his marking (defending.yaml touch_pressure)."""
     rules = eng.defs.defending.touch_pressure
     marking = eng.attr[k, ATTR_INDEX["marking"]]
-    return np.maximum(0.0, 1 + rules.per_point * (marking - rules.reference))
+    return clip(1 + rules.per_point * (marking - rules.reference), 0.0, rules.most)
 
 
 def _heavy_touch(eng: "MatchEngine", c: int, info: PassInfo) -> None:

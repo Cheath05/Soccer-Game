@@ -7,7 +7,8 @@
 # shot's xG. The choice to shoot, the header's choice to go for goal and the recorded xG all
 # use it. The shooter's finishing and the keeper then move the real chance around it.
 chance:
-  intercept: -0.29     # the fit said -0.2377, 5% more: the engine's chances ran .125 a shot, real ones .12
+  intercept: -0.29     # the fit said -0.2377, give or take 0.48: 5% less than that a shot, as the
+                       # engine's shots were .125 each on average and real ones .12 (E6)
   angle: 1.1699        # per radian the posts make from the ball
   distance: -0.1127    # per metre to the goal's centre
   header: -0.8583
@@ -27,7 +28,7 @@ reference:
   long_shot: 75
   free_kick: 78
   header: 79
-  keeper: 78           # (starters' own average is 82: at 78 as many are saved as in real matches)
+  keeper: 78           # their average is 82: from 78 as many are saved as in real matches (E6)
 long: 18.0            # m from goal: from further out it's a long shot
 
 # How the shooter's skill and the keeper's move a chance around its xG. Ten points more of the
@@ -49,7 +50,8 @@ free_kick:            # a direct one, over the wall
   least: 0.02         # ...down to this
 
 # How often a shot that isn't blocked is on target, for a shooter at the reference rating (one that's
-# a goal always is). Fitted to the same shots: by foot it doesn't matter who's near him.
+# a goal always is). Fitted to the same shots (foot 0.60, per_ten 0.04; a little more, and
+# less by skill, since E6, for League Two's real number): by foot it doesn't matter who's near him.
 on_target:
   foot: [0.62, 0.0127]    # from `close` or nearer, and this much less for every metre further out
   header: [0.49, 0.0041]
@@ -62,7 +64,7 @@ on_target:
 # 16-22 m, 59% from 22-28 m and half of all headers, which come slower); 20% went behind for a
 # corner, 20% to a team-mate and 14% to an opponent.
 saved:
-  holds: [0.08, 0.52]     # the chance he holds it: this, and this for every second it took to reach him...
+  holds: [0.06, 0.52]     # the chance he holds it: this, and this for every second it took to reach him...
   handling: 0.5           # ...and this for every 100 points of handling above the reference keeper's...
   most: 0.95              # ...up to this
   corner: 0.36            # of the rest, this many he tips behind

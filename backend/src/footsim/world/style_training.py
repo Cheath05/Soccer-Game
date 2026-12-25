@@ -50,7 +50,7 @@ class Learner:
     # Points gained (or lost: below 0) by it, over his career.
     gained: dict[str, int] = field(default_factory=dict)
     picked: bool = False  # by the user's coaches (world/style_coaching.py), not by him
-    declined: bool = False  # he stopped him: his coaches leave him alone
+    declined: bool = False  # he stopped him, or chose what he learned: his coaches leave him be
 
     def stop(self) -> None:
         self.style = self.since = None
@@ -214,14 +214,15 @@ def set_style(conn: Connection, world: World, meta: CareerMeta, player_id: int,
             raise TrainingRefused("He suits it as well as training can make him.")
         others = [pid for pid, m in learners.items()
                   if m.style is not None and pid != player_id and trains(conn, meta, pid)]
-        if len(others) >= places(conn, world):
-            theirs = [pid for pid in others if learners[pid].picked]
-            if not theirs:
-                raise TrainingRefused(f"{len(others)} players are learning a style already, and "
-                                      "that's all you have room for. Hire a coach, or stop one of "
-                                      "them.")
-            # The last one his coaches chose makes way.
-            learners[max(theirs, key=lambda pid: (learners[pid].since or "", pid))].stop()
+        room = places(conn, world)
+        theirs = sorted((pid for pid in others if learners[pid].picked),
+                        key=lambda pid: (learners[pid].since or "", pid))
+        if len(others) - len(theirs) >= room:
+            raise TrainingRefused(f"{len(others) - len(theirs)} players are learning a style "
+                                  "already, and that's all you have room for. Hire a coach, or "
+                                  "stop one of them.")
+        for pid in theirs[len(theirs) - max(0, len(others) + 1 - room):]:
+            learners[pid].stop()  # the last ones his coaches chose make way
         mine.style, mine.since, mine.start = style, day.isoformat(), view.fit
         mine.picked = mine.declined = False
     learners[player_id] = mine
@@ -241,10 +242,12 @@ def stop_gone(conn: Connection, meta: CareerMeta) -> None:
 
 def working(conn: Connection, world: World, meta: CareerMeta, learners: Mapping[int, Learner]
             ) -> list[int]:
-    """Who gets the coaches' time: those who train with the user, as many as he has room for, the
-    first to start first. The others wait (he has let a coach go since)."""
+    """Who gets the coaches' time: those who train with the user, as many as he has room for, his
+    own choices before his coaches', and the first to start first. The others wait (he has let a
+    coach go since)."""
     found = [pid for pid, m in learners.items() if m.style is not None and trains(conn, meta, pid)]
-    return sorted(found, key=lambda pid: (learners[pid].since or "", pid))[:places(conn, world)]
+    return sorted(found, key=lambda pid: (
+        learners[pid].picked, learners[pid].since or "", pid))[:places(conn, world)]
 
 
 def focus(conn: Connection, world: World, meta: CareerMeta, day: date, ids: list[int],
@@ -306,6 +309,7 @@ def train_styles(conn: Connection, world: World, meta: CareerMeta, day: date) ->
             news.append(f"{man.name} has learned to play {style.name}"
                         if view.fit >= world.defs.development.style_training.goal - 0.05 else
                         f"{man.name} has gone as far as he can in learning {style.name}")
+            mine.declined = not mine.picked  # his coaches don't undo what he chose
             mine.stop()
         elif moved:
             news.append(f"{man.name} is learning {style.name} ({_told(moved)})")

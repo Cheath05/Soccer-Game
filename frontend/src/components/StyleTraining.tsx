@@ -148,7 +148,7 @@ function WhoPicks({ data }: { data: LearnersData }) {
     <div>
       <NativeSelect
         label="Who chooses the players"
-        value={data.auto ?? ''}
+        value={(set.isPending ? set.variables : data.auto) ?? ''}
         disabled={set.isPending}
         onChange={(e) => set.mutate(e.currentTarget.value || null)}
         data={[
@@ -160,8 +160,8 @@ function WhoPicks({ data }: { data: LearnersData }) {
       {data.auto !== null && (
         <Text size="xs" c={data.auto === 'played' && !plays ? 'orange' : 'dimmed'} mt={4}>
           {data.auto === 'played' && !plays
-            ? 'You play Balanced, which asks nothing special of anybody, so there is nothing to train for. Choose a style on the Tactics page, or name one here.'
-            : 'They fill the free places with the players it would do most for, your best players first, now and on the 1st of each month. They leave alone anyone you choose or stop yourself.'}
+            ? 'The way you play isn’t close to a style that asks for anything special, so there is nobody to train. Choose a style on the Tactics page, or name one here.'
+            : 'They fill the free places with the players it would do most for, your best players first, now and on the 1st of each month. They never touch a player you chose, and leave anyone you stop alone until you change this. You don’t need to have hired a coach.'}
         </Text>
       )}
       {set.error && (

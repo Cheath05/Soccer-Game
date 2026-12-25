@@ -91,6 +91,9 @@ export function useSetStyleCoaching() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (auto: string | null) => api.put<Learners>('/style-training', { auto }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['style-training'] }),
+    onSuccess: (data) => {
+      client.setQueryData(['style-training', 'all'], data)
+      void client.invalidateQueries({ queryKey: ['style-training'] }) // the players' own pages
+    },
   })
 }

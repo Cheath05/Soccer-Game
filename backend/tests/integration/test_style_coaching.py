@@ -68,6 +68,7 @@ def test_they_fill_the_places_with_those_it_does_most_for(conn: Connection, worl
     picked = _learning(conn)
     assert len(picked) == st.places(conn, world) and set(picked.values()) == {"gegenpress"}
     style = world.defs.styles["gegenpress"]
+    assert all(m.picked for pid, m in st.load(conn).items() if pid in picked)
     for man in st.men(conn, world, list(picked), meta.current_date).values():
         view = st.outlook(world, man, style, st.Learner(), 0.0)
         assert view.months is not None and view.goal - view.fit >= 1
@@ -95,6 +96,64 @@ def test_they_follow_the_way_his_side_plays(conn: Connection, world: World) -> N
     now = _learning(conn)
     assert now.pop(mine) == his  # the user's own choice stays
     assert now and set(now.values()) == {"gegenpress"}
+    _play(conn, world, meta, "balanced")
+    sc.pick(conn, world, meta, date(2026, 10, 1))
+    assert _learning(conn) == {mine: his}  # nothing to train them for now
+    # Far from every style: a match gives him nothing for any, so there's none to train for.
+    conn.execute(text("UPDATE tactic SET instructions = :i WHERE club_id = :c"), {
+        "c": meta.user_club_id, "i": json.dumps({
+            "mentality": "attacking", "pressing": "low", "line": "high", "width": "narrow",
+            "tempo": "slow", "passing": "direct"})})
+    assert sc.played(conn, world, meta) is None
+
+
+def test_what_he_chose_isnt_undone(conn: Connection, world: World) -> None:
+    """A man who has finished the style he chose isn't started on theirs."""
+    meta = read_meta(conn)
+    sc.choose(conn, world, meta, "gegenpress", meta.current_date)
+    theirs = next(iter(_learning(conn)))
+    st.set_style(conn, world, meta, theirs, None, meta.current_date)
+    sc.choose(conn, world, meta, None, meta.current_date)
+    st.set_style(conn, world, meta, theirs, "direct", meta.current_date)
+    learners = st.load(conn)
+    asked = world.defs.styles["direct"]
+    man = st.men(conn, world, [theirs], meta.current_date)[theirs]
+    learners[theirs].gained = dict.fromkeys(st.asks(asked, man.group), 99)  # no more to gain
+    st.save(conn, learners)
+    sc.write_key(conn, sc.KEY, "gegenpress")
+    st.train_styles(conn, world, meta, date(2026, 9, 1))
+    assert theirs not in _learning(conn)
+    sc.pick(conn, world, meta, date(2026, 9, 1))
+    assert theirs not in _learning(conn)
+
+
+def test_his_choices_come_first_when_a_coach_goes(conn: Connection, world: World) -> None:
+    meta = read_meta(conn)
+    room = st.places(conn, world)
+    squad = [m.id for m in st.men(conn, world, [int(r.person_id) for r in conn.execute(text(
+        "SELECT person_id FROM contract WHERE club_id = :c AND is_active = 1"),
+        {"c": meta.user_club_id})], meta.current_date).values()
+        if st.asks(world.defs.styles["tiki_taka"], m.group)]
+    learners = {pid: st.Learner("tiki_taka", "2026-06-01", picked=True) for pid in squad[:room + 1]}
+    his, another = squad[room + 1:room + 3]
+    learners[his] = st.Learner("tiki_taka", "2026-06-20")
+    st.save(conn, learners)
+    assert st.working(conn, world, meta, learners)[0] == his
+    st.set_style(conn, world, meta, another, "tiki_taka", meta.current_date)
+    now = st.load(conn)
+    assert len(_learning(conn)) == room and {his, another} <= set(_learning(conn))
+    assert set(st.working(conn, world, meta, now)) == set(_learning(conn))
+
+
+def test_nobody_about_to_leave(conn: Connection, world: World) -> None:
+    meta = read_meta(conn)
+    conn.execute(text("UPDATE contract SET end_date = :d WHERE club_id = :c"),
+                 {"d": "2026-08-01", "c": meta.user_club_id})
+    sc.choose(conn, world, meta, "tiki_taka", meta.current_date)
+    style, men = world.defs.styles["tiki_taka"], st.men(
+        conn, world, list(_learning(conn)), meta.current_date)
+    assert all((st.outlook(world, m, style, st.Learner(), 0.0).months or 0) <= 1
+               for m in men.values())
 
 
 def test_they_leave_alone_a_man_he_stopped(conn: Connection, world: World) -> None:

@@ -41,7 +41,7 @@ for (const [name, viewport] of [['tablet', { width: 1194, height: 834 }], ['phon
   await page.getByText('coaches’ choice').first().waitFor()
   await look('auto')
   await page.getByLabel('Who chooses the players').selectOption('played')
-  await page.getByText(/They fill the free places|You play Balanced/).waitFor()
+  await page.getByText(/They fill the free places|nobody to train/).waitFor()
   await look('played')
   await page.getByLabel('Who chooses the players').selectOption('')
   if (name === 'tablet') {

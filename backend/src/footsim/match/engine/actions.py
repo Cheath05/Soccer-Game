@@ -1689,7 +1689,8 @@ def shot_pressure(eng: "MatchEngine", i: int, team: int, bx: float, by: float) -
     k = int(opps[int(np.argmin(gaps))])
     closeness = clamp((rules.radius - float(np.min(gaps))) / rules.radius, 0, 1)
     closer = eng.skill(k, "closes_a_shot")
-    composure = (1.2 - eng.a(i, "composure") / 100) / (1.2 - rules.composure_reference / 100)
+    composure = (rules.composure_nerveless - eng.a(i, "composure")) / (
+        rules.composure_nerveless - rules.composure_reference)
     return closeness * composure * max(0.0, 1 + rules.per_point * (closer - rules.reference))
 
 

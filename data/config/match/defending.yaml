@@ -151,8 +151,8 @@ shot_pressure:
   reference: 75
   per_point: 0.01           # ...more the better he is: positioning and tackling, per point
                             # above the reference (so 1.05x at 80, 0.75x at 50)...
-  composure_reference: 74   # ...and less the more composed the shooter: (1.2 - composure / 100)
-                            # against (1.2 - this / 100)
+  composure_reference: 74   # ...and less the more composed the shooter, in proportion to how far
+  composure_nerveless: 120  # he is short of this, where nothing would put him off
 touch_pressure:
   reference: 60
   per_point: 0.015          # an opponent at a receiver's first touch puts him off this much

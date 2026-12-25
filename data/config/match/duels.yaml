@@ -116,6 +116,10 @@ foul_chance: 0.150        # of a challenge, before aggression, sliding and posit
 temper_level: 78.0        # aggression counts as it would in a side of this overall (the Premier League's):
                           # ratings fall with ability (69 on average there, 58 in League Two), but
                           # lower leagues foul as often as higher ones, 22-23 a match
+foul_timing:              # a poor tackler gets the man more often: x this much more for each point his
+  reference: 72           # tackling (skills.yaml tackle, slide) is short of this, and less above it...
+  per_point: 0.015
+  least: 0.6              # ...down to this
 fouls_by_place:           # x that, m from the fouler's own goal: a foul near it costs more, and he
   near: [16.5, 0.6]       # takes more care. Real fouls for every challenge: 0.10 in the box, 0.23
   far: [60.0, 1.8]        # up to 35 m out, 0.48 in his own half and 0.6 or more beyond it

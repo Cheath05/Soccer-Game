@@ -147,6 +147,9 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
     from_behind = tackler_x > carrier_x + 0.5  # he's chasing, not goal-side
     foul = p.foul_chance * temper(eng, k) / 65
     foul *= (1.3 if sliding else 1.0) * (1.25 if from_behind else 1.0)
+    timing = p.foul_timing
+    foul *= max(timing.least, 1 + timing.per_point * (
+        timing.reference - eng.skill(k, "slide" if sliding else "tackle")))
     foul *= p.fouls_by_place.at(carrier_x)
     if in_own_box(carrier_x, carrier_y):
         foul *= p.box_foul_scale

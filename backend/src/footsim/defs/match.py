@@ -261,6 +261,12 @@ class AerialDef(DefModel):
     drops: DropsDef
 
 
+class FoulTimingDef(DefModel):
+    reference: float = Field(ge=0, le=100)
+    per_point: float = Field(ge=0)
+    least: float = Field(ge=0, le=1)
+
+
 class FoulsByPlaceDef(DefModel):
     """How much likelier a challenge is to be a foul the further it is from the fouler's goal."""
 
@@ -298,6 +304,7 @@ class DuelsDef(DefModel):
     aerial: AerialDef
     foul_chance: float = Field(ge=0, le=1)
     temper_level: float = Field(gt=0, le=99)
+    foul_timing: FoulTimingDef
     fouls_by_place: FoulsByPlaceDef
     tactical_foul_chance: float = Field(ge=0, le=1)
     booked_caution: float = Field(ge=0, le=1)
@@ -789,6 +796,7 @@ class ShotPressureDef(DefModel):
     reference: float = Field(ge=0, le=100)
     per_point: float = Field(ge=0)
     composure_reference: float = Field(ge=0, le=100)
+    composure_nerveless: float = Field(gt=100)
 
 
 class TouchPressureDef(DefModel):

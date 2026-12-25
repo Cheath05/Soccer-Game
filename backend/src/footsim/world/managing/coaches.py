@@ -26,6 +26,8 @@ from footsim.world.managing.drills import KEY
 from footsim.world.managing.jobs import JobRefused
 from footsim.world.meta import CareerMeta, read_key, write_key
 
+ANYBODY = "any_coach"  # game_meta: coaches work for him whatever his reputation (the sandbox)
+
 
 @dataclass(frozen=True)
 class Coach:
@@ -79,6 +81,13 @@ def comes(reputation: float, tier: CoachTierDef) -> bool:
     return round(reputation) >= tier.reputation
 
 
+def standing(conn: Connection, world: World, reputation: float) -> float:
+    """His ``reputation`` as coaches see it: in a sandbox (world/sandbox.py) the best would come."""
+    if not read_key(conn, ANYBODY, False):
+        return reputation
+    return max(reputation, *(tier.reputation for tier in world.defs.coaches.tiers))
+
+
 def best_tier(world: World, reputation: float) -> int:
     """The best tier of coach who would work for a manager of ``reputation``."""
     return max((k for k, tier in enumerate(world.defs.coaches.tiers)
@@ -93,7 +102,8 @@ def _nice(pay: float) -> int:
 def market(conn: Connection, world: World, meta: CareerMeta, reputation: float) -> list[Coach]:
     """Who's looking for work this month: mostly coaches who would come to a manager of
     ``reputation``, and a few to aim for. The same list all month
-    (reputations move only when a season ends), less whoever he has."""
+    (reputations move only when a season ends), less whoever he has. The sandbox's any coach
+    (``ANYBODY``) makes it another list, of the best."""
     rules = world.defs.coaches
     month = meta.current_date.strftime("%Y-%m")
     rng = derive_rng(meta.seed, "coaches", month)
@@ -105,7 +115,7 @@ def market(conn: Connection, world: World, meta: CareerMeta, reputation: float) 
     by_nation: dict[str | None, list[Row[Any]]] = {}
     for person in people:
         by_nation.setdefault(person[2], []).append(person)
-    top = best_tier(world, reputation)
+    top = best_tier(world, standing(conn, world, reputation))
     have = {coach.id for coach in load(conn).hired}
     found = []
     for n in range(rules.market.size):
@@ -151,7 +161,7 @@ def hire(conn: Connection, world: World, meta: CareerMeta, coach_id: str, day: d
         raise JobRefused("He isn't looking for work any more.")
     if len(staff.hired) >= rules.staff:
         raise JobRefused(f"You can have {rules.staff} coaches: let one go first.")
-    if not comes(profile.reputation, rules.tiers[coach.tier]):
+    if not comes(standing(conn, world, profile.reputation), rules.tiers[coach.tier]):
         raise JobRefused(f"{coach.name} won't work for a manager of your reputation yet.")
     fee = signing_fee(world, coach)
     if fee > profile.savings:

@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { type Coach, type Coaches as Staff, useCoaches, useHireCoach, useLetCoachGo } from '../../api/manager'
 import { money } from '../../lib/format'
+import SandboxCard from '../SandboxCard'
 import { Learners } from '../StyleTraining'
 
 const TIER_COLORS = ['gray', 'blue', 'grape', 'yellow']
@@ -54,6 +55,7 @@ export default function Coaches() {
   const hire = useHireCoach()
   const letGo = useLetCoachGo()
   const [style, setStyle] = useState<string | null>(null)
+  const [sandbox, setSandbox] = useState(false)
   const [leaving, setLeaving] = useState<string | null>(null) // asked once more before he goes
   if (error) return <Text c="dimmed">No coaches to show: {error.message}</Text>
   if (!staff) return null
@@ -146,6 +148,14 @@ export default function Coaches() {
           <Text c="red" size="sm" mb="xs">
             {wrong.message}
           </Text>
+        )}
+        {(sandbox || staff.market.some((c) => !c.would_come || c.fee_eur > staff.savings_eur)) && (
+          <Stack gap="xs" mb="sm" align="flex-start">
+            <Button size="compact-sm" variant="subtle" aria-expanded={sandbox} onClick={() => setSandbox((s) => !s)}>
+              {sandbox ? 'Hide the sandbox' : 'Can’t get the coach you want? Use the sandbox'}
+            </Button>
+            {sandbox && <SandboxCard own />}
+          </Stack>
         )}
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
           {found.map((coach) => {

@@ -3,8 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from './client'
+import { FOUND, type FoundPlayers } from './findPlayers'
 import type { ClubRef, PlayerDetail } from './types'
 
+/** What the offer and loan screens need to know of a player. */
 export interface MarketPlayer {
   id: number
   name: string
@@ -12,11 +14,6 @@ export interface MarketPlayer {
   position: string
   overall: number
   club: ClubRef | null
-  league: string | null
-  value_eur: number
-  contract_end: string | null
-  listed: boolean
-  shortlisted?: boolean
 }
 
 export interface Terms {
@@ -108,45 +105,15 @@ export interface HistoryRow {
   yours: boolean
 }
 
-export interface SearchFilters {
-  position?: string
-  min_overall?: number
-  max_overall?: number
-  max_age?: number
-  max_value_eur?: number
-  league?: string
-  free_agents?: boolean
-  listed_only?: boolean
-  name?: string
-}
-
-function query(filters: SearchFilters): string {
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(filters)) {
-    if (value !== undefined && value !== '' && value !== false) params.set(key, String(value))
-  }
-  return params.toString()
-}
-
-export const useMarketSearch = (filters: SearchFilters | null) =>
-  useQuery({
-    queryKey: ['market-search', filters],
-    queryFn: () => api.get<MarketPlayer[]>(`/transfers/search?${query(filters ?? {})}`),
-    enabled: filters !== null,
-  })
-
-/** The players you keep an eye on, the last added first. */
-export const useShortlist = (enabled = true) => useQuery({ queryKey: ['shortlist'], queryFn: () => api.get<MarketPlayer[]>('/transfers/shortlist'), enabled })
-
-/** Puts a player on the shortlist or takes him off. */
+/** Saves a player to look at later, or takes him off the list. */
 export function useSetShortlisted() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (args: { playerId: number; shortlisted: boolean }) => api.put<{ shortlisted: boolean }>(`/transfers/shortlist/${args.playerId}`, { shortlisted: args.shortlisted }),
     onSuccess: ({ shortlisted }, { playerId }) => {
       client.setQueryData<PlayerDetail>(['player', playerId], (p) => p && { ...p, shortlisted })
-      client.setQueriesData<MarketPlayer[]>({ queryKey: ['market-search'] }, (list) => list?.map((p) => (p.id === playerId ? { ...p, shortlisted } : p)))
-      void client.invalidateQueries({ queryKey: ['shortlist'] })
+      client.setQueriesData<FoundPlayers>({ queryKey: [FOUND], predicate: (q) => q.queryKey[1] !== 'choices' }, (page) => page && { ...page, players: page.players.map((p) => (p.id === playerId ? { ...p, shortlisted } : p)) })
+      void client.invalidateQueries({ queryKey: [FOUND] })
     },
   })
 }
@@ -317,15 +284,6 @@ export function useAskLoan() {
   })
 }
 
-export interface OverviewPlayer {
-  player: ClubRef
-  age: number
-  position: string
-  overall: number
-  club: ClubRef | null
-  value_eur: number
-}
-
 export interface OverviewTransfer {
   date: string
   player: ClubRef
@@ -338,18 +296,12 @@ export interface OverviewTransfer {
   yours: boolean
 }
 
-export interface OverviewProspect extends OverviewPlayer {
-  potential_low: number
-  potential_high: number
-  potential_label: string
-}
-
 export interface MarketOverview {
   season: string
+  total: number // the season's transfers for a fee, of which these are the biggest
   biggest_transfers: OverviewTransfer[]
-  most_valuable: OverviewPlayer[]
-  prospects: OverviewProspect[]
 }
 
-/** The world's biggest moves this season, most valuable players and best young prospects. */
-export const useMarketOverview = () => useQuery({ queryKey: ['market-overview'], queryFn: () => api.get<MarketOverview>('/market/overview') })
+/** The world's biggest moves this season. */
+export const useMarketOverview = (limit: number) =>
+  useQuery({ queryKey: ['market-overview', limit], queryFn: () => api.get<MarketOverview>(`/market/overview?limit=${limit}`), placeholderData: (previous) => previous })

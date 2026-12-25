@@ -38,6 +38,7 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
   const [manager, setManager] = useState('')
   // The sandbox budget, typed in millions of the money shown (dollars unless changed here).
   const [budgetMillions, setBudgetMillions] = useState<number | string>('')
+  const [ownMillions, setOwnMillions] = useState<number | string>('')
   const [board, setBoard] = useState(true)
   const [boardTouched, setBoardTouched] = useState(false)
   const [league, setLeague] = useState('ENG1')
@@ -87,6 +88,7 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
         nationCode: country ? nationCode : null,
         manager: manager || (college ? 'Coach' : 'Manager'),
         budget: noClub || budgetMillions === '' ? null : Math.min(MAX_BUDGET_EUR, toEuros(Number(budgetMillions) * 1_000_000)),
+        ownMoney: ownMillions === '' ? null : Math.min(MAX_BUDGET_EUR, toEuros(Number(ownMillions) * 1_000_000)),
         boardEnabled: board && !noClub,
         fastLeagues: fast.filter((k) => k !== userLeague),
       })
@@ -306,7 +308,7 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
                 <Step n={4} title="Options" />
                 <Text size="sm" c="dimmed">
                   {college ? 'College' : country ? 'Country' : board ? 'Board on' : 'No board'} · {CURRENCIES[currency].label}
-                  {!noClub && budgetMillions !== '' ? ' · sandbox' : ''}
+                  {ownMillions !== '' || (!noClub && budgetMillions !== '') ? ' · sandbox' : ''}
                   {fast.filter((k) => k !== userLeague).length > 0 ? ' · fast leagues' : ''} {options ? '▴' : '▾'}
                 </Text>
               </Group>
@@ -354,6 +356,16 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
                     if (!boardTouched) setBoard(v === '')
                   }}
                 />}
+                <NumberInput
+                  label={`Sandbox: your own money (${CURRENCIES[currency].symbol}M)`}
+                  description="Optional. To spend on coaches, and any coach will work for you. You can add more later in Settings"
+                  placeholder="None"
+                  min={0}
+                  max={Math.floor((MAX_BUDGET_EUR / 1_000_000) * CURRENCIES[currency].perEuro)}
+                  thousandSeparator=","
+                  value={ownMillions}
+                  onChange={setOwnMillions}
+                />
                 <div>
                   <Text size="sm" fw={500} mb={4}>
                     Simulation

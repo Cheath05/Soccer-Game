@@ -21,6 +21,7 @@ const LINE_LABEL: Record<string, string> = {
   upkeep: 'Facility upkeep',
   travel: 'Travel',
   build: 'Building work',
+  donation: 'Sandbox money',
 }
 
 const FACILITY: Record<string, { title: string; about: string }> = {

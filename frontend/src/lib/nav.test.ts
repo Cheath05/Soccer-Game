@@ -13,7 +13,7 @@ const active = (c: NavContext, path: string, tab = '') => {
 describe('each career’s menu', () => {
   it.each(Object.keys(MENUS) as CareerKind[])('%s: a short menu, no two entries alike, four of them the phone’s tabs', (kind) => {
     const shown = items(context(kind, { mls: true, country: kind !== 'nation' }))
-    expect(shown.length).toBeLessThanOrEqual(11)
+    expect(shown.length).toBeLessThanOrEqual(12)
     expect(new Set(shown.map((i) => i.label)).size).toBe(shown.length)
     expect(shown.filter((i) => i.phoneTab)).toHaveLength(4)
   })

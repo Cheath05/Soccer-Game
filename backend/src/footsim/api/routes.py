@@ -182,7 +182,7 @@ def new_career(slot: int, body: NewCareerIn, session: Session) -> CareerOut:
                        [k for k in body.fast_leagues if k in fast_sim.selectable(get_world())],
                        college_program=body.college_program,
                        college_mode="builder" if body.college_mode == "builder" else "classic",
-                       nation_code=body.nation_code)
+                       nation_code=body.nation_code, own_money_eur=body.own_money_eur)
     _record_club_name(session)
     session.save()
     return _career(session)

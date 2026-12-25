@@ -152,19 +152,22 @@ def _players(conn: Connection, world: World, meta: CareerMeta, day: date) -> _Pl
     return players
 
 
-def read_players(conn: Connection, world: World, only: Iterable[int] | None = None) -> _Players:
-    """Every active player of the market's (``only``: those of these), read from the save."""
+def read_players(conn: Connection, world: World, only: Iterable[int] | None = None,
+                 college: bool = False) -> _Players:
+    """Every active player of the market's (``only``: those of these), read from the save, or
+    every ``college`` player instead."""
     marks = "" if only is None else ", ".join(str(int(i)) for i in only) or "NULL"
     which = f"AND p.person_id IN ({marks}) " if marks else ""
     # College players are outside the market until they turn pro (world/college), and the
     # made-up home-based players of national teams always are (world/international): leaving
     # them out here keeps them out of every club's view, search and offer, and the cache smaller.
+    where = "IN" if college else "NOT IN"
     result = conn.execute(text(
         "SELECT p.person_id AS id, pe.birth_date AS birth, p.reputation AS reputation, "
         f"COALESCE(p.value_premium, 0) AS premium, {', '.join(f'a.{a}' for a in ATTRIBUTES)} "
         "FROM player p "
         "JOIN person pe ON pe.id = p.person_id JOIN player_attr a ON a.player_id = p.person_id "
-        f"WHERE p.retired_on IS NULL AND p.person_id NOT IN ({IN_COLLEGE_SQL}) "
+        f"WHERE p.retired_on IS NULL AND p.person_id {where} ({IN_COLLEGE_SQL}) "
         f"AND p.person_id NOT IN ({IN_POOL_SQL}) {which}"
         "ORDER BY p.person_id"))
     rows = result.all()

@@ -50,7 +50,7 @@ def test_a_page_asked_again_isnt_worked_out_again(
         game: tuple[TestClient, CareerSession, int]) -> None:
     client, session, club = game
     pages = ["/api/career", f"/api/clubs/{club}/squad", "/api/tactics", "/api/finances",
-             "/api/transfers/search?position=ST", "/api/transfers/search?position=GK"]
+             "/api/market/players?position=ST", "/api/market/players?position=GK"]
     first = [client.get(page) for page in pages]
     with _queries(session) as seen:
         again = [client.get(page) for page in pages]

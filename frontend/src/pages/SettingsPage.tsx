@@ -6,6 +6,7 @@ import AutoTrainingSwitch from '../components/AutoTrainingSwitch'
 import RecruitingAssistantSwitch from '../components/RecruitingAssistantSwitch'
 import { useCareer } from '../api/hooks'
 import OfferRulesCard from '../components/OfferRulesCard'
+import SandboxCard from '../components/SandboxCard'
 import SimulationPicker from '../components/SimulationPicker'
 
 /** The career's settings: what bids for your players do while the game moves on, and which leagues
@@ -42,6 +43,7 @@ export default function SettingsPage() {
           <RecruitingAssistantSwitch />
         </Card>
       )}
+      <SandboxCard />
       <Card withBorder padding="md">
         <Title order={4} mb={4}>
           Simulation

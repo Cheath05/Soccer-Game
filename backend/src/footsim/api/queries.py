@@ -325,6 +325,7 @@ def search_clubs(conn: Connection, q: str, limit: int = 12) -> list[ClubSearchOu
     return out
 
 
+SHORTLIST = "shortlist"  # game_meta: the players the user keeps an eye on, in the order added
 PLAYERS_WEIGHED = 60  # the best-known matches, whose overalls are worked out to rank them
 
 
@@ -1394,7 +1395,7 @@ def player_detail(conn: Connection, world: World, player_id: int) -> PlayerDetai
         traits=traits, own_player=own, retired=r.retired_on is not None,
         international=_international_career(conn, world, player_id),
         trains_with_you=r.retired_on is None and trains(conn, meta, player_id),
-        shortlisted=player_id in read_key(conn, "shortlist", []),
+        shortlisted=player_id in read_key(conn, SHORTLIST, []),
     )
 
 

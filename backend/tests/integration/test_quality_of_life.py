@@ -4,6 +4,7 @@ before kick-off.
 Skipped when the base world hasn't been built (it needs the locally downloaded EA FC 27 file,
 which isn't in the repository)."""
 
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -52,18 +53,24 @@ def test_a_player_is_found_by_name_wherever_he_plays(game: Game) -> None:
 @needs_world
 def test_the_shortlist_keeps_players_until_they_are_taken_off(game: Game) -> None:
     client, _, _ = game
-    assert client.get("/api/transfers/shortlist").json() == []
-    first, second = client.get("/api/transfers/search", params={"min_overall": 80}).json()[:2]
+
+    def saved() -> list[dict[str, Any]]:
+        return client.get("/api/market/players", params={"shortlisted": True, "sort": "added"}
+                          ).json()["players"]
+
+    assert saved() == []
+    first, second = client.get("/api/market/players", params={"min_overall": 80}
+                               ).json()["players"][:2]
     for p in (first, second):
         assert not p["shortlisted"]
         assert client.put(f"/api/transfers/shortlist/{p['id']}",
                           json={"shortlisted": True}).status_code == 200
-    listed = client.get("/api/transfers/shortlist").json()
+    listed = saved()
     assert [p["id"] for p in listed] == [second["id"], first["id"]]  # the last added first
     assert listed[1] == {**first, "shortlisted": True}
     assert client.get(f"/api/players/{first['id']}").json()["shortlisted"]
     client.put(f"/api/transfers/shortlist/{first['id']}", json={"shortlisted": False})
-    assert [p["id"] for p in client.get("/api/transfers/shortlist").json()] == [second["id"]]
+    assert [p["id"] for p in saved()] == [second["id"]]
     assert client.put("/api/transfers/shortlist/999999999",
                       json={"shortlisted": True}).status_code == 404
 

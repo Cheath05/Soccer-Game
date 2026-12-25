@@ -136,6 +136,11 @@ def _post(conn: Connection, club_id: int, season_id: int, day: date, kind: str, 
                       "WHERE club_id = :c"), {"a": amount, "c": club_id})
 
 
+def donate(conn: Connection, club_id: int, season_id: int, day: date, cents: int) -> None:
+    """The sandbox's money for a program (world/sandbox.py)."""
+    _post(conn, club_id, season_id, day, "donation", cents)
+
+
 # --- attendance and the crowd ----------------------------------------------------------------
 
 

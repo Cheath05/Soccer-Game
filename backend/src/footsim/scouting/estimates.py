@@ -5,6 +5,11 @@ less left to find out) and is wider for players at other clubs. The range's cent
 a fixed per-player bias, so it's an honest-looking estimate rather than a leak of the truth.
 """
 
+from functools import lru_cache
+
+import numpy as np
+import numpy.typing as npt
+
 from footsim.core.rng import derive_rng
 
 OWN_CLUB_KNOWLEDGE = 0.8
@@ -21,6 +26,25 @@ def potential_range(true_potential: int, current: float, age: int, knowledge: fl
     low = min(RATING_MAX, max(round(current), round(centre - uncertainty)))
     high = max(low, min(RATING_MAX, round(centre + uncertainty)))
     return low, high
+
+
+@lru_cache(maxsize=200_000)
+def _bias(seed: int, player_id: int) -> float:
+    """How far off the scouts are about him, for an uncertainty of 2: his for the whole career."""
+    return float(derive_rng(seed, "scout-bias", player_id).normal())
+
+
+def potential_ranges(true_potential: npt.NDArray[np.int64], current: npt.NDArray[np.float64],
+                     age: npt.NDArray[np.int64], knowledge: npt.NDArray[np.float64], seed: int,
+                     player_ids: npt.NDArray[np.int64]
+                     ) -> tuple[npt.NDArray[np.int64], npt.NDArray[np.int64]]:
+    """``potential_range`` for many players at once: the lows and the highs."""
+    uncertainty = np.maximum(1.0, (24 - age) * 1.1) * (1.6 - knowledge)
+    bias = np.array([_bias(seed, i) for i in player_ids.tolist()], dtype=np.float64)
+    centre = true_potential + bias * (uncertainty / 2)
+    low = np.minimum(RATING_MAX, np.maximum(np.round(current), np.round(centre - uncertainty)))
+    high = np.maximum(low, np.minimum(RATING_MAX, np.round(centre + uncertainty)))
+    return low.astype(np.int64), high.astype(np.int64)
 
 
 def potential_label(high: int) -> str:

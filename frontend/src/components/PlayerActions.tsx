@@ -32,12 +32,9 @@ export default function PlayerActions({ player: p, children }: { player: PlayerD
     position: p.position,
     overall: p.overall,
     club: p.club,
-    league: null,
-    value_eur: p.value_eur,
-    contract_end: p.contract_end,
-    listed: false,
   }
-  if (!market && !(ending && contract) && !children) return null
+  const saves = !p.own_player && !p.retired && !p.international?.home_based // in any kind of career
+  if (!saves && !(ending && contract) && !children) return null
   return (
     <Group gap="xs">
       {market && (
@@ -50,9 +47,9 @@ export default function PlayerActions({ player: p, children }: { player: PlayerD
               Borrow
             </Button>
           )}
-          <ShortlistStar labelled playerId={p.id} name={p.name} on={!!p.shortlisted} />
         </>
       )}
+      {saves && <ShortlistStar labelled playerId={p.id} name={p.name} on={!!p.shortlisted} />}
       {ending && contract && (
         <Button size="sm" onClick={() => setRenewing(contract)}>
           Renew contract

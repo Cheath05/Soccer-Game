@@ -1,26 +1,24 @@
-"""The user's transfer market (W4-6): searching for players, a player's terms, offers answered
-at once, transfer-listing, AI clubs' bids for the user's players, and the history. Thin: the
+"""The user's transfer market (W4-6): the shortlist, a player's terms, offers answered at once,
+transfer-listing, AI clubs' bids for the user's players, and the history. Thin: the
 rules are world/market.py's and world/transfers.py's, the same as every AI club's."""
 
 from datetime import date
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import Connection, text
+from sqlalchemy import text
 
 from footsim.api.market_view import market_view
-from footsim.api.queries import players_named
+from footsim.api.queries import SHORTLIST
 from footsim.api.routes import Session, _not_simulating
 from footsim.api.schemas import ClubRef
 from footsim.world.clauses import Clauses, live_clauses_sql
-from footsim.world.context import World, get_world
+from footsim.world.context import get_world
 from footsim.world.loans import LENGTH_NAMES
 from footsim.world.market import (
-    FREE,
     OfferResult,
     SaleClauses,
-    _Market,
     answer_bid,
     loan_options,
     make_loan_offer,
@@ -30,30 +28,13 @@ from footsim.world.market import (
     season_calendar_end,
     use_buy_back,
 )
-from footsim.world.meta import CareerMeta, read_key, read_meta, write_key
-from footsim.world.money import quote
+from footsim.world.meta import read_key, read_meta, write_key
 from footsim.world.renewals import RenewalRefused, expiring_for_user, renew
 from footsim.world.squads import display_name
 from footsim.world.transfers import MoveRefused, owner_contract
 
 router = APIRouter(prefix="/api/transfers")
-SEARCH_LIMIT = 60
-SHORTLIST = "shortlist"  # game_meta: the players the user keeps an eye on, in the order added
-SHORTLIST_LIMIT = 60
-
-
-class MarketPlayerOut(BaseModel):
-    id: int
-    name: str
-    age: int
-    position: str  # his position group
-    overall: int
-    club: ClubRef | None  # None: a free agent
-    league: str | None
-    value_eur: int
-    contract_end: str | None
-    listed: bool
-    shortlisted: bool = False
+SHORTLIST_LIMIT = 200
 
 
 class TalksOut(BaseModel):
@@ -190,98 +171,8 @@ def _offer_out(result: OfferResult) -> OfferOut:
                     rounds_left=result.rounds_left, ended=result.ended)
 
 
-def _leagues(conn: Connection, meta: CareerMeta) -> dict[int, tuple[str, str]]:
-    """Every club's league this season: its key and name."""
-    return {int(r.club_id): (str(r.key), str(r.name)) for r in conn.execute(text(
-        "SELECT m.club_id, c.key, c.name FROM club_league_membership m JOIN competition c "
-        "ON c.id = m.competition_id WHERE m.season_id = :s"), {"s": meta.season_id})}
-
-
-def _market_players(conn: Connection, world: World, meta: CareerMeta, market: _Market,
-                    rows: list[int], leagues: dict[int, tuple[str, str]]
-                    ) -> list[MarketPlayerOut]:
-    """The market's players in ``rows``, in that order, as the lists show them."""
-    p = market.players
-    ids = [int(p.ids[k]) for k in rows]
-    if not ids:
-        return []
-    marks = ", ".join(str(i) for i in ids)
-    info = {r.id: r for r in conn.execute(text(
-        f"SELECT pe.id, pe.first_name, pe.last_name, pe.known_as, k.end_date, c.name AS club "
-        f"FROM person pe LEFT JOIN contract k ON k.person_id = pe.id AND k.is_active = 1 "
-        f"AND k.kind != 'loan' LEFT JOIN club c ON c.id = k.club_id WHERE pe.id IN ({marks})"
-    ))}
-    starred = set(read_key(conn, SHORTLIST, []))
-    result = []
-    for k, player_id in zip(rows, ids, strict=True):
-        r = info[player_id]
-        owner = int(market.owner[k])
-        league = leagues.get(owner)
-        result.append(MarketPlayerOut(
-            id=player_id, name=display_name(r.first_name, r.last_name, r.known_as),
-            age=int(market.age[k]), position=str(p.primary[k]), overall=int(p.overall[k]),
-            club=ClubRef(id=owner, name=r.club) if owner != FREE else None,
-            league=league[1] if league else None,
-            value_eur=quote(float(market.value[k]), world, meta.currency),
-            contract_end=r.end_date, listed=bool(market.listed[k]),
-            shortlisted=player_id in starred))
-    return result
-
-
-@router.get("/search")
-def search(session: Session, position: str | None = None, min_overall: int = 0,
-           max_overall: int = 99, max_age: int = 45, max_value_eur: int | None = None,
-           league: str | None = None, free_agents: bool = False, listed_only: bool = False,
-           name: Annotated[str | None, Query(max_length=40)] = None) -> list[MarketPlayerOut]:
-    """Players anywhere but the user's club, best first: by position group, overall, age,
-    value, league; free agents or listed players only; or by name."""
-    world = get_world()
-    with session.read() as conn:
-        meta = read_meta(conn)
-        market = market_view(session, conn, world, meta)
-        p = market.players
-        leagues = _leagues(conn, meta)
-        rows = []
-        for k in range(len(p.ids)):
-            owner = int(market.owner[k])
-            if owner == meta.user_club_id or (free_agents and owner != FREE):
-                continue
-            if listed_only and not market.listed[k]:
-                continue
-            if position and str(p.primary[k]) != position:
-                continue
-            if not (min_overall <= p.overall[k] <= max_overall) or market.age[k] > max_age:
-                continue
-            if max_value_eur is not None and market.value[k] > max_value_eur:
-                continue
-            if league and leagues.get(owner, ("", ""))[0] != league:
-                continue
-            rows.append(k)
-        if name:
-            people = {pid for pid, _ in players_named(conn, name)}
-            rows = [k for k in rows if int(p.ids[k]) in people]
-        rows.sort(key=lambda k: (-p.overall[k], market.age[k], int(p.ids[k])))
-        return _market_players(conn, world, meta, market, rows[:SEARCH_LIMIT], leagues)
-
-
 class ShortlistIn(BaseModel):
     shortlisted: bool
-
-
-@router.get("/shortlist")
-def shortlist(session: Session) -> list[MarketPlayerOut]:
-    """The players the user keeps an eye on, the last added first. One who has joined the
-    user's club or retired isn't shown."""
-    world = get_world()
-    with session.read() as conn:
-        ids = read_key(conn, SHORTLIST, [])
-        if not ids:
-            return []
-        meta = read_meta(conn)
-        market = market_view(session, conn, world, meta)
-        rows = [k for k in (market.players.index.get(int(i)) for i in reversed(ids))
-                if k is not None and int(market.owner[k]) != meta.user_club_id]
-        return _market_players(conn, world, meta, market, rows, _leagues(conn, meta))
 
 
 @router.put("/shortlist/{player_id}")

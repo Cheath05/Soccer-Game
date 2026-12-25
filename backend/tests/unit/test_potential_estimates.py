@@ -1,11 +1,14 @@
 """The potential a manager sees stays on the 1-99 rating scale."""
 
+import numpy as np
+
 from footsim.api.draft import potential_band
 from footsim.scouting.estimates import (
     OTHER_CLUB_KNOWLEDGE,
     OWN_CLUB_KNOWLEDGE,
     RATING_MAX,
     potential_range,
+    potential_ranges,
 )
 
 
@@ -28,6 +31,18 @@ def test_potential_range_never_goes_above_99() -> None:
 def test_potential_range_at_the_top_of_the_scale() -> None:
     """A 99 overall can't have a range above himself."""
     assert potential_range(99, 99.0, 29, OWN_CLUB_KNOWLEDGE, 7, 1) == (99, 99)
+
+
+def test_many_at_once_get_the_ranges_each_would() -> None:
+    rng = np.random.default_rng(3)
+    n = 400
+    true, age, ids = rng.integers(50, 99, n), rng.integers(15, 36, n), rng.integers(1, 90_000, n)
+    current = true - rng.uniform(0, 25, n)
+    knowledge = np.where(rng.random(n) < 0.2, OWN_CLUB_KNOWLEDGE, OTHER_CLUB_KNOWLEDGE)
+    low, high = potential_ranges(true, current, age, knowledge, 7, ids)
+    assert list(zip(low.tolist(), high.tolist(), strict=True)) == [
+        potential_range(int(true[k]), float(current[k]), int(age[k]), float(knowledge[k]), 7,
+                        int(ids[k])) for k in range(n)]
 
 
 def test_draft_band_stays_on_the_scale() -> None:

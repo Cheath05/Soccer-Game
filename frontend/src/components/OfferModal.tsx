@@ -5,8 +5,10 @@ import { Alert, Badge, Button, Card, Divider, Group, Modal, NumberInput, Select,
 import { useState } from 'react'
 
 import { type MarketPlayer, type OfferResult, useMakeOffer, useTerms } from '../api/transfers'
+import { usePlayer } from '../api/hooks'
 import { describeClauses } from '../lib/clauses'
 import { CURRENCIES, money, positionColor, toEuros, useCurrency, wage } from '../lib/format'
+import ShortlistStar from './ShortlistStar'
 
 interface Round {
   bid: number
@@ -69,6 +71,7 @@ export default function OfferModal({ player, onClose }: { player: MarketPlayer; 
   const { perEuro, symbol } = CURRENCIES[useCurrency()]
   const terms = useTerms(player.id).data
   const offer = useMakeOffer()
+  const saved = !!usePlayer(player.id).data?.shortlisted
   const [rounds, setRounds] = useState<Round[]>([])
   const [years, setYears] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -136,7 +139,14 @@ export default function OfferModal({ player, onClose }: { player: MarketPlayer; 
           </Group>
         </Group>
 
-        {closed && <Alert color="orange">Your transfer window is closed.</Alert>}
+        {closed && (
+          <Alert color="orange">
+            <Group justify="space-between" gap="xs">
+              <Text size="sm">Your transfer window is closed. Save him, and he’s under Saved players when it opens.</Text>
+              <ShortlistStar labelled playerId={player.id} name={player.name} on={saved} />
+            </Group>
+          </Alert>
+        )}
         {describeClauses(terms?.clauses) && (
           <Alert color="blue" title="Clauses">
             {player.club?.name ?? 'His club'} write {describeClauses(terms?.clauses)} into the sale. Their price already allows for it.
@@ -243,7 +253,10 @@ export default function OfferModal({ player, onClose }: { player: MarketPlayer; 
               </Stack>
               {over && (
                 <Alert color="red" mt="xs" p="xs">
-                  This is over your budget.
+                  <Group justify="space-between" gap="xs">
+                    <Text size="sm">This is over your budget.</Text>
+                    {!closed && <ShortlistStar labelled playerId={player.id} name={player.name} on={saved} />}
+                  </Group>
                 </Alert>
               )}
             </Card>

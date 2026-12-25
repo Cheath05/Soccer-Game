@@ -30,6 +30,7 @@ from footsim.world.finance import set_sandbox_budget
 from footsim.world.market import forget_players
 from footsim.world.meta import read_meta
 from footsim.world.money import set_currency
+from footsim.world.sandbox import give_manager, set_any_coach
 
 log = logging.getLogger(__name__)
 
@@ -113,11 +114,13 @@ class CareerSession:
                    budget_eur: int | None = None, board_enabled: bool = True,
                    currency: str = "USD", fast_leagues: list[str] | None = None,
                    college_program: str | None = None, college_mode: str = "classic",
-                   nation_code: str | None = None) -> None:
+                   nation_code: str | None = None, own_money_eur: int | None = None) -> None:
         """Start a career, at ``club_id``, as the coach of the NCAA program named
         ``college_program``, or as only the manager of the national team ``nation_code``. The
         sandbox: ``budget_eur`` is the club's budget to start with for fees and wages (the
-        owner puts in the cash). ``board_enabled`` False plays without a board."""
+        owner puts in the cash), and ``own_money_eur`` the manager's own savings to start with, for
+        his coaches, who then come whatever his reputation. ``board_enabled`` False plays without a
+        board."""
         with self.lock:
             self.starting = StartProgress.at(0)
             try:
@@ -133,6 +136,9 @@ class CareerSession:
                     set_currency(conn, get_world(), currency)
                     if budget_eur is not None and club_id is not None:
                         set_sandbox_budget(conn, read_meta(conn), club_id, budget_eur * 100)
+                    if own_money_eur is not None:
+                        give_manager(conn, get_world(), read_meta(conn), own_money_eur)
+                        set_any_coach(conn, True)
                 self._started(len(CAREER_STEPS))
                 self.saves.save(slot)
             finally:

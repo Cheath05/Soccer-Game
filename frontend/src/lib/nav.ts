@@ -79,6 +79,8 @@ const WORLD_FOOTBALL: NavPage[] = [
   { to: '/cups', label: 'Cups' },
   { to: '/europe', label: 'Europe', when: (c) => c.europe },
 ]
+// Players anywhere, for a career without a Transfers page (which has the same search).
+const PLAYERS: NavItem = { to: '/players', label: 'Find players', icon: 'search' }
 const HALL_OF_FAME: NavPage = { to: '/hall-of-fame', label: 'Hall of fame' }
 
 export const MENUS: Record<CareerKind, NavMenu> = {
@@ -190,7 +192,7 @@ export const MENUS: Record<CareerKind, NavMenu> = {
           },
         ],
       },
-      { label: 'Beyond college', items: [MY_COUNTRY, { to: '/league', label: 'World football', icon: 'europe', pages: [...WORLD_FOOTBALL, { to: '/international', label: 'International' }] }] },
+      { label: 'Beyond college', items: [PLAYERS, MY_COUNTRY, { to: '/league', label: 'World football', icon: 'europe', pages: [...WORLD_FOOTBALL, { to: '/international', label: 'International' }] }] },
     ],
   },
   nation: {
@@ -220,7 +222,7 @@ export const MENUS: Record<CareerKind, NavMenu> = {
           { to: '/international', tab: 'ranking', tabs: ['ranking'], label: 'World rankings', icon: 'rankings' },
         ],
       },
-      { label: 'Clubs', items: [{ to: '/league', label: 'Club football', icon: 'league', pages: [...WORLD_FOOTBALL, { to: '/college', label: 'College', also: ['/draft'] }] }] },
+      { label: 'Clubs', items: [PLAYERS, { to: '/league', label: 'Club football', icon: 'league', pages: [...WORLD_FOOTBALL, { to: '/college', label: 'College', also: ['/draft'] }] }] },
     ],
   },
 }

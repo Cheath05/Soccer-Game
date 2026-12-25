@@ -441,7 +441,7 @@ export function usePickBestXi(team: TacticsTeam = 'club') {
 export function useNewCareer() {
   const invalidate = useInvalidateAll()
   return useMutation({
-    mutationFn: (args: { slot: number; clubId: number | null; collegeProgram?: string | null; collegeMode?: 'classic' | 'builder'; nationCode?: string | null; manager: string; budget?: number | null; boardEnabled?: boolean; fastLeagues?: string[] }) =>
+    mutationFn: (args: { slot: number; clubId: number | null; collegeProgram?: string | null; collegeMode?: 'classic' | 'builder'; nationCode?: string | null; manager: string; budget?: number | null; ownMoney?: number | null; boardEnabled?: boolean; fastLeagues?: string[] }) =>
       api.post<Career>(`/saves/${args.slot}/new`, {
         club_id: args.clubId,
         college_program: args.collegeProgram ?? null,
@@ -449,6 +449,7 @@ export function useNewCareer() {
         nation_code: args.nationCode ?? null,
         manager_name: args.manager,
         budget_eur: args.budget ?? null,
+        own_money_eur: args.ownMoney ?? null,
         board_enabled: args.boardEnabled ?? true,
         currency: shownCurrency(),
         fast_leagues: args.fastLeagues ?? [],

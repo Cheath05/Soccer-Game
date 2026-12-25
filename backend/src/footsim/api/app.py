@@ -21,6 +21,7 @@ from footsim.api.changelog import router as changelog_router
 from footsim.api.college import router as college_router
 from footsim.api.draft import router as draft_router
 from footsim.api.europe import router as europe_router
+from footsim.api.find_players import router as find_players_router
 from footsim.api.hall_of_fame import router as hall_of_fame_router
 from footsim.api.international import router as international_router
 from footsim.api.live import router as live_router
@@ -31,6 +32,7 @@ from footsim.api.program import router as program_router
 from footsim.api.recruiting import router as recruiting_router
 from footsim.api.results import router as results_router
 from footsim.api.routes import router
+from footsim.api.sandbox import router as sandbox_router
 from footsim.api.session import CareerSession, NoCareer, SessionRegistry, default_registry
 from footsim.api.sim import router as sim_router
 from footsim.api.simulation import router as simulation_router
@@ -104,6 +106,8 @@ def create_app(session: CareerSession | None = None, frontend: Path | None = FRO
     app.include_router(training_router)
     app.include_router(learners_router)
     app.include_router(market_overview_router)
+    app.include_router(find_players_router)
+    app.include_router(sandbox_router)
     app.include_router(changelog_router)
     app.include_router(europe_router)
     app.include_router(results_router)

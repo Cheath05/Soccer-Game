@@ -97,6 +97,9 @@ class NewCareerIn(BaseModel):
     budget_eur: int | None = Field(
         default=None, ge=0, le=10_000_000_000,
         validation_alias=AliasChoices("budget_eur", "transfer_budget_eur"))
+    # The manager's own savings to start with, for coaches and his skills; the best coaches then
+    # come whatever his reputation. None: he earns his own.
+    own_money_eur: int | None = Field(default=None, ge=0, le=10_000_000_000)
     # False: play without a board (no expectations or sacking; the budget is all the cash).
     board_enabled: bool = True
     currency: str = "USD"  # the currency money is shown and quoted in (finance.yaml)

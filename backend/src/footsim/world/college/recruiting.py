@@ -55,7 +55,13 @@ from footsim.world.college.roster import RecruitPerson, _Maker
 from footsim.world.context import World
 from footsim.world.lifecycle import _name_pools
 from footsim.world.managing.profile import program_appeal
-from footsim.world.meta import CareerMeta, bump_players_epoch, players_epoch
+from footsim.world.meta import (
+    CareerMeta,
+    bump_players_epoch,
+    players_epoch,
+    read_key,
+    read_meta,
+)
 
 # A recruit's status.
 OPEN = "open"
@@ -224,6 +230,9 @@ def _overalls(conn: Connection, world: World) -> dict[int, tuple[str, float]]:
     return found
 
 
+FULL_RIDES = "full_rides"  # game_meta: his program can afford a full ride for everyone (sandbox)
+
+
 def college_overalls(conn: Connection, world: World, where: str = "1 = 1",
                      params: dict[str, Any] | None = None) -> list[tuple[Any, str, float]]:
     """Every college player (enrolled or declared) matching ``where`` (on ``cp``), with his
@@ -275,6 +284,10 @@ def load_programs(conn: Connection, world: World, class_season: int) -> dict[int
         for p in programs.values():
             p.funding = p.returning_money + budgets.get(p.club_id, 0.0)
             p.prestige += bonus.get(p.club_id, 0.0)
+    elif read_key(conn, FULL_RIDES, False):
+        mine = programs.get(read_meta(conn).user_club_id or 0)
+        if mine is not None:
+            mine.funding = max(mine.funding, float(rules.roster_max))
     for r in conn.execute(select(recruit.c.club_id, recruit.c.position, recruit.c.share,
                                  recruit.c.overall)
                           .where(recruit.c.class_season == class_season,

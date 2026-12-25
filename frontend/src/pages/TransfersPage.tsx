@@ -1,15 +1,12 @@
-import { Alert, Anchor, Badge, Button, Card, Collapse, Group, NumberInput, SegmentedControl, Select, Stack, Switch, Table, Tabs, Text, TextInput, Title } from '@mantine/core'
-import type { ComboboxParsedItem, OptionsFilter } from '@mantine/core'
+import { Alert, Badge, Button, Card, Group, NumberInput, SegmentedControl, Select, Stack, Switch, Table, Tabs, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
-import { useCareer, useNations, useSquad, useWorldLeagues } from '../api/hooks'
+import { useCareer, useSquad } from '../api/hooks'
 import {
   type Bid,
   type Expiring,
   type LoanLength,
-  type MarketPlayer,
   type OfferResult,
-  type SearchFilters,
   useAnswerBid,
   useBids,
   useBuyBack,
@@ -19,196 +16,23 @@ import {
   type AvailabilityStatus,
   useAvailability,
   useLoans,
-  useMarketSearch,
   useSetAvailability,
-  useShortlist,
   useTransferHistory,
 } from '../api/transfers'
 import PlayerLink from '../components/PlayerLink'
 import ClubLink from '../components/ClubLink'
-import LoanModal, { LoanLengthPicker } from '../components/LoanModal'
-import OfferModal from '../components/OfferModal'
+import { LoanLengthPicker } from '../components/LoanModal'
+import PlayerFinder, { SavedPlayers } from '../components/PlayerFinder'
 import RenewModal from '../components/RenewModal'
-import ShortlistStar from '../components/ShortlistStar'
 import { ClauseEditor } from '../components/SaleClauses'
 import { type ClauseDraft, NO_DRAFT, draftClauses } from '../lib/clauses'
 import MarketOverview from '../components/MarketOverview'
 import { useDevice } from '../lib/device'
 import { resultColor } from '../lib/offers'
-import { keep, recall, useRememberedState } from '../lib/remembered'
+import { keep, recall } from '../lib/remembered'
 import { useRenewal } from '../lib/renewal'
 import { useUrlState } from '../lib/urlState'
-import { CURRENCIES, groupByNation, matchesSearch, money, monthYear, nationSearchText, shortDate, toEuros, useCurrency, wage } from '../lib/format'
-
-const POSITIONS = ['GK', 'CB', 'FB', 'DM', 'CM', 'AM', 'W', 'ST']
-
-function SearchTab() {
-  const { phone } = useDevice()
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const currency = useCurrency()
-  const { symbol } = CURRENCIES[currency]
-  const leagues = useWorldLeagues().data ?? []
-  // The league box lists leagues under their country (the big five first, then the server's
-  // ranking) and finds one by its own name or its country's.
-  const countries = groupByNation(leagues, useNations().data)
-  const leagueData = countries.map((c) => ({ group: c.name, items: c.leagues.map((l) => ({ value: l.key, label: l.name })) }))
-  const countryText = new Map(countries.map((c) => [c.name, nationSearchText(c.code, c.name)]))
-  const leagueFilter: OptionsFilter = ({ options, search }) => {
-    const found: ComboboxParsedItem[] = []
-    for (const item of options) {
-      if (!('group' in item)) continue
-      const items = item.items.filter((l) => matchesSearch(`${countryText.get(String(item.group)) ?? ''} ${l.label}`, search))
-      if (items.length > 0) found.push({ group: item.group, items })
-    }
-    return found
-  }
-  // The same form and the same results as when he left, by Back or from the menu.
-  const [form, setForm] = useRememberedState<SearchFilters & { max_value_shown?: number }>('form', { min_overall: 60, max_overall: 99, max_age: 35 }, 'transfers.form', 'visit')
-  const [filters, setFilters] = useRememberedState<SearchFilters | null>('search', null, 'transfers.search', 'visit')
-  const results = useMarketSearch(filters)
-  const runSearch = () => {
-    const { max_value_shown, ...rest } = form
-    setFilters({ ...rest, max_value_eur: max_value_shown === undefined ? undefined : toEuros(max_value_shown * 1e6) })
-    setFiltersOpen(false)
-  }
-  const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }))
-
-  return (
-    <Stack>
-      <Card withBorder>
-        {phone && (
-          <Group justify="space-between" mb={filtersOpen ? 'sm' : 0}>
-            <Button variant="default" onClick={() => setFiltersOpen((o) => !o)}>
-              {filtersOpen ? 'Hide filters' : 'Filters'}
-            </Button>
-            <Button onClick={runSearch}>Search</Button>
-          </Group>
-        )}
-        <Collapse expanded={!phone || filtersOpen}>
-        <Group align="end" wrap="wrap">
-          <TextInput label="Name" value={form.name ?? ''} onChange={(e) => set({ name: e.currentTarget.value })} w={160} />
-          <Select label="Position" data={POSITIONS} value={form.position ?? null} onChange={(v) => set({ position: v ?? undefined })} clearable w={110} />
-          <NumberInput label="Overall from" value={form.min_overall} onChange={(v) => set({ min_overall: Number(v) || 0 })} w={110} />
-          <NumberInput label="to" value={form.max_overall} onChange={(v) => set({ max_overall: Number(v) || 99 })} w={80} />
-          <NumberInput label="Age up to" value={form.max_age} onChange={(v) => set({ max_age: Number(v) || 45 })} w={100} />
-          <NumberInput label={`Value up to (${symbol}M)`} value={form.max_value_shown ?? ''} onChange={(v) => set({ max_value_shown: v === '' ? undefined : Number(v) })} w={150} />
-          <Select
-            label="League"
-            data={leagueData}
-            filter={leagueFilter}
-            nothingFoundMessage="No league found"
-            value={form.league ?? null}
-            onChange={(v) => set({ league: v ?? undefined })}
-            clearable
-            searchable
-            w={190}
-          />
-          <Switch label="Free agents" checked={!!form.free_agents} onChange={(e) => set({ free_agents: e.currentTarget.checked })} />
-          <Switch label="Listed only" checked={!!form.listed_only} onChange={(e) => set({ listed_only: e.currentTarget.checked })} />
-          {!phone && <Button onClick={runSearch}>Search</Button>}
-        </Group>
-        </Collapse>
-      </Card>
-      {!filters && (
-        <Text c="dimmed" size="sm">
-          Say who you’re after, then Search. The best players come first.
-        </Text>
-      )}
-      {results.isFetching && <Text c="dimmed">Searching…</Text>}
-      {results.data && results.data.length === 0 && <Text c="dimmed">Nobody matches.</Text>}
-      {results.data && results.data.length > 0 && <PlayersTable players={results.data} />}
-    </Stack>
-  )
-}
-
-/** Players of other clubs, with what you can do about each: the search's results and the shortlist. */
-function PlayersTable({ players }: { players: MarketPlayer[] }) {
-  const { phone } = useDevice()
-  const [target, setTarget] = useState<MarketPlayer | null>(null)
-  const [borrow, setBorrow] = useState<MarketPlayer | null>(null)
-  const list = players.map((p) => p.id)
-  const star = (p: MarketPlayer) => <ShortlistStar playerId={p.id} name={p.name} on={!!p.shortlisted} />
-  return (
-    <>
-      <Table.ScrollContainer minWidth={phone ? 0 : 760}>
-        <Table highlightOnHover striped horizontalSpacing={phone ? 6 : 'xs'}>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Player</Table.Th>
-              <Table.Th>Pos</Table.Th>
-              <Table.Th ta="right" visibleFrom="sm">Age</Table.Th>
-              <Table.Th ta="right">OVR</Table.Th>
-              <Table.Th visibleFrom="sm">Club</Table.Th>
-              <Table.Th ta="right">Value</Table.Th>
-              <Table.Th visibleFrom="sm">Contract</Table.Th>
-              <Table.Th />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {players.map((p) => (
-              <Table.Tr key={p.id}>
-                <Table.Td>
-                  <Group gap={2} wrap="nowrap" ml={phone ? -8 : 0}>
-                    {phone && star(p)}
-                    <div>
-                      <Anchor component="span" size="sm">
-                        <PlayerLink player={p} list={list} />
-                      </Anchor>
-                      {p.listed && (
-                        <Badge ml={6} size="xs" color="orange" variant="light">
-                          listed
-                        </Badge>
-                      )}
-                      <Text size="xs" c="dimmed" hiddenFrom="sm">
-                        {p.age}y · {p.club?.name ?? 'Free agent'}
-                      </Text>
-                    </div>
-                  </Group>
-                </Table.Td>
-                <Table.Td>{p.position}</Table.Td>
-                <Table.Td ta="right" visibleFrom="sm">{p.age}</Table.Td>
-                <Table.Td ta="right" fw={700}>
-                  {p.overall}
-                </Table.Td>
-                <Table.Td visibleFrom="sm">{p.club ? <ClubLink club={p.club} /> : <Text size="sm" c="dimmed">Free agent</Text>}</Table.Td>
-                <Table.Td ta="right">{money(p.value_eur)}</Table.Td>
-                <Table.Td visibleFrom="sm">{p.contract_end ? monthYear(p.contract_end) : '–'}</Table.Td>
-                <Table.Td>
-                  <Group gap={4} wrap={phone ? 'wrap' : 'nowrap'} justify="flex-end">
-                    {!phone && star(p)}
-                    <Button size="xs" variant="light" onClick={() => setTarget(p)}>
-                      {p.club ? 'Offer' : 'Sign'}
-                    </Button>
-                    {p.club && p.age <= 23 && (
-                      <Button size="xs" variant="subtle" onClick={() => setBorrow(p)}>
-                        Loan
-                      </Button>
-                    )}
-                  </Group>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </Table.ScrollContainer>
-      {target && <OfferModal player={target} onClose={() => setTarget(null)} />}
-      {borrow && <LoanModal player={borrow} onClose={() => setBorrow(null)} />}
-    </>
-  )
-}
-
-function ShortlistTab() {
-  const shortlist = useShortlist()
-  if (!shortlist.data) return <Text c={shortlist.error ? 'red' : 'dimmed'}>{shortlist.error?.message ?? 'Loading…'}</Text>
-  if (shortlist.data.length === 0) {
-    return (
-      <Text c="dimmed" size="sm">
-        Nobody yet. Press the star beside a player, in Find players or on his page, to keep an eye on him here.
-      </Text>
-    )
-  }
-  return <PlayersTable players={shortlist.data} />
-}
+import { CURRENCIES, money, shortDate, toEuros, useCurrency, wage } from '../lib/format'
 
 function BidCard({ bid: b, onAnswer }: { bid: Bid; onAnswer: (r: OfferResult) => void }) {
   const { symbol } = CURRENCIES[useCurrency()]
@@ -606,20 +430,20 @@ export default function TransfersPage() {
       <Tabs value={shown} onChange={choose} keepMounted={false}>
         <Tabs.List style={{ flexWrap: 'nowrap', overflowX: 'auto', overflowY: 'hidden' }}>
           <Tabs.Tab value="search">Find players</Tabs.Tab>
-          <Tabs.Tab value="shortlist">Shortlist</Tabs.Tab>
+          <Tabs.Tab value="shortlist">Saved players</Tabs.Tab>
           <Tabs.Tab value="bids" rightSection={bids.length ? <Badge size="xs" color="orange">{bids.length}</Badge> : undefined}>
             Offers for your players
           </Tabs.Tab>
-          <Tabs.Tab value="market">Market overview</Tabs.Tab>
+          <Tabs.Tab value="market">Biggest transfers</Tabs.Tab>
           <Tabs.Tab value="sell">Sell</Tabs.Tab>
           <Tabs.Tab value="contracts">Contracts</Tabs.Tab>
           <Tabs.Tab value="history">History</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="search" pt="md">
-          <SearchTab />
+          <PlayerFinder />
         </Tabs.Panel>
         <Tabs.Panel value="shortlist" pt="md">
-          <ShortlistTab />
+          <SavedPlayers />
         </Tabs.Panel>
         <Tabs.Panel value="bids" pt="md">
           <BidsTab />

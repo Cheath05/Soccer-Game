@@ -20,6 +20,7 @@ import {
   MatchdayPage,
   MlsRosterPage,
   PlayerPage,
+  PlayersPage,
   ProgramPage,
   RecruitingPage,
   SettingsPage,
@@ -42,6 +43,7 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/', component: DashboardPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/start', component: startPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/squad', component: SquadPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/players', component: PlayersPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/players/$playerId', component: PlayerPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/clubs/$clubId', component: ClubPage }),
   createRoute({

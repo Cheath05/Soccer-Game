@@ -128,7 +128,8 @@ def test_a_national_teams_club_page(tmp_path: Path) -> None:
     assert len(squad) == 26
     # Made-up players don't show in the transfer search.
     names = {p["name"] for p in squad}
-    hits = client.get("/api/transfers/search", params={"min_overall": 40}).json()
+    hits = client.get("/api/market/players", params={"min_overall": 40, "limit": 100}
+                      ).json()["players"]
     assert not names & {p["name"] for p in hits if p.get("club") is None}
     # The International page ranks every team; no results before the first window.
     overview = client.get("/api/international").json()

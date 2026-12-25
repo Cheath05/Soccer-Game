@@ -22,6 +22,7 @@ export const MatchReportPage = lazyRouteComponent(() => import('./MatchReportPag
 export const MatchdayPage = lazyRouteComponent(() => import('./MatchdayPage'))
 export const MlsRosterPage = lazyRouteComponent(() => import('./MlsRosterPage'))
 export const PlayerPage = lazyRouteComponent(() => import('./PlayerPage'))
+export const PlayersPage = lazyRouteComponent(() => import('./PlayersPage'))
 export const ProgramPage = lazyRouteComponent(() => import('./ProgramPage'))
 export const RecruitingPage = lazyRouteComponent(() => import('./RecruitingPage'))
 export const SettingsPage = lazyRouteComponent(() => import('./SettingsPage'))

@@ -36,8 +36,8 @@ def game(tmp_path: Path) -> tuple[TestClient, CareerSession, int]:
 def test_an_offer_is_answered_by_the_club_then_the_player(
         game: tuple[TestClient, CareerSession, int]) -> None:
     client, session, club_id = game
-    found = client.get("/api/transfers/search", params={"min_overall": 66, "max_overall": 72,
-                                                        "max_age": 27}).json()
+    found = client.get("/api/market/players", params={"min_overall": 66, "max_overall": 72,
+                                                        "max_age": 27}).json()["players"]
     assert found and all(p["club"] is None or p["club"]["id"] != club_id for p in found)
     target = next(p for p in found if p["club"] is not None)
     terms = client.get(f"/api/transfers/terms/{target['id']}").json()
@@ -94,7 +94,7 @@ def test_a_free_agent_signs_for_his_wage_and_no_fee(
 def test_the_window_and_the_budget_bind_the_user_too(
         game: tuple[TestClient, CareerSession, int]) -> None:
     client, session, club_id = game
-    target = client.get("/api/transfers/search", params={"min_overall": 85}).json()[0]
+    target = client.get("/api/market/players", params={"min_overall": 85}).json()["players"][0]
     pricey = client.post("/api/transfers/offer", json={"player_id": target["id"],
                                                        "fee_eur": 900_000_000}).json()
     assert pricey["status"] == "refused" and "budget" in pricey["message"]
@@ -183,7 +183,7 @@ def test_prices_are_quoted_in_the_careers_currency(
     default), and in euros once the user switches."""
     client, _, _ = game
     assert client.get("/api/career").json()["currency"] == "USD"
-    target = client.get("/api/transfers/search", params={"min_overall": 75}).json()[0]
+    target = client.get("/api/market/players", params={"min_overall": 75}).json()["players"][0]
     for currency, rate in (("USD", 1.1), ("EUR", 1.0)):
         if currency != "USD":
             assert client.put("/api/career/currency", json={"currency": currency}
@@ -218,15 +218,15 @@ def test_the_user_lists_and_unlists_their_players(
                                  "is_active = 1"), {"p": player}).scalar_one() == 1
     assert client.put(f"/api/transfers/listed/{player}", params={"listed": False}
                       ).json() == {"listed": False}
-    other = client.get("/api/transfers/search").json()[0]["id"]
+    other = client.get("/api/market/players").json()["players"][0]["id"]
     assert client.put(f"/api/transfers/listed/{other}").status_code == 400
 
 
 def test_the_user_borrows_and_lends(game: tuple[TestClient, CareerSession, int]) -> None:
     client, session, club_id = game
     # Borrowing: a young player a bigger club can spare.
-    young = client.get("/api/transfers/search", params={"max_age": 21, "min_overall": 60}
-                       ).json()
+    young = client.get("/api/market/players", params={
+        "max_age": 21, "min_overall": 60}).json()["players"]
     answers = []
     for p in young[:15]:
         answer = client.post("/api/transfers/loan",
@@ -272,8 +272,8 @@ def test_the_user_haggles_over_a_fee(game: tuple[TestClient, CareerSession, int]
     squad = client.get(f"/api/clubs/{club_id}/squad").json()
     for p in sorted(squad, key=lambda p: p["overall"])[:max(0, len(squad) - limit + 2)]:
         client.post(f"/api/players/{p['id']}/release")
-    found = client.get("/api/transfers/search", params={"min_overall": 70, "max_overall": 78,
-                                                        "max_age": 26}).json()
+    found = client.get("/api/market/players", params={"min_overall": 70, "max_overall": 78,
+                                                        "max_age": 26}).json()["players"]
     target = next(p for p in found if p["club"] is not None)
     price = client.post("/api/transfers/offer", json={
         "player_id": target["id"], "fee_eur": int(target["value_eur"] * 0.7)}).json()

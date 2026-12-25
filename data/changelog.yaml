@@ -27,6 +27,18 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.279"
+  date: "2026-12-25"
+  title: "Find anyone, save them for later, and a sandbox for any career"
+  changes:
+    - "Finding players is new. Start from a ready-made list (Best players, Best prospects, Most valuable, Top scorers, For sale, Contract ending, Free agents and more), then narrow it by country or region, league, position, age, overall, potential, value and wage. Results change as you choose."
+    - "Sort by almost anything: overall, potential, room to grow, value, wage, age, country, club, league, contract, goals, assists, matches or average rating, from either end."
+    - "Every player in the world is in the list, 50 to a page, instead of the top 20. You can look through the college players too."
+    - "College and country careers have the search as well: Find players, in the menu."
+    - "Save players for later: press the star beside a player, or Save for later on his page or on the offer screen (when your window is shut or he costs too much). They wait for you under Saved players, which holds 200."
+    - "The sandbox works in any career, at any time: Settings has a Sandbox card to add money to your transfer budget or college program, and to your own savings for coaches. Switch on Any coach will work for you and even World-class coaches will come, whatever your reputation. A classic college program can switch on a full scholarship for everyone."
+    - "A new career can start with money of your own for coaches (Options on the start page)."
+
 - version: "1.278"
   date: "2026-12-25"
   title: College careers no longer stop on signing day

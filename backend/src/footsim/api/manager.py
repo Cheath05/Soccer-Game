@@ -359,6 +359,7 @@ def coaches(session: Session) -> CoachesOut:
         has, club = staff.load(conn), meta.user_club_id is not None
         known = has.known if has.team == staff.side_of(meta) else {}
         limits = staff.limits(world, has.hired)
+        standing = staff.standing(conn, world, p.reputation)
         rows = []
         for style in sorted(set(known) | set(limits), key=lambda s: (-known.get(s, 0.0),
                                                                      -limits.get(s, 0.0), s)):
@@ -368,10 +369,10 @@ def coaches(session: Session) -> CoachesOut:
                                  known=round(now, 3), limit=limits.get(style, 0.0),
                                  weeks=max(1, round(days / 7)) if days else None))
         return CoachesOut(
-            hired=[_coach(world, c, staff.leaving_fee(world, c), p.reputation, club)
+            hired=[_coach(world, c, staff.leaving_fee(world, c), standing, club)
                    for c in has.hired],
             places=world.defs.coaches.staff,
-            market=[_coach(world, c, staff.signing_fee(world, c), p.reputation, club)
+            market=[_coach(world, c, staff.signing_fee(world, c), standing, club)
                     for c in staff.market(conn, world, meta, p.reputation)],
             known=rows, tiers=[t.name for t in world.defs.coaches.tiers],
             savings_eur=p.savings, pay_eur=sum(c.pay for c in has.hired),

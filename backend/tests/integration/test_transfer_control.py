@@ -351,8 +351,8 @@ def test_the_user_borrows_for_a_length(game: tuple[TestClient, CareerSession, in
     client, session, user = game
     with session.write() as conn:
         _make_room(conn, user, 0)
-    young = client.get("/api/transfers/search", params={"max_age": 21, "min_overall": 55,
-                                                        "max_overall": 66}).json()
+    young = client.get("/api/market/players", params={"max_age": 21, "min_overall": 55,
+                                                        "max_overall": 66}).json()["players"]
     for p in young[:30]:
         options = client.get(f"/api/transfers/loan-options/{p['id']}").json()
         assert [o["length"] for o in options] == ["half", "season", "two_seasons"]

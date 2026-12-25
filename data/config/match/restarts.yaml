@@ -28,6 +28,8 @@ timing:
 
 second_phase: 3.5             # s after a ball into the box from one that everyone stays in there...
 second_phase_range: 32.0      # ...while it's still within this far (m) of the goal line
+edges: 3.0                    # m towards the ball each man moves at a time meanwhile, at a walk...
+edges_to: 2.5                 # ...unless he's this near it already
 keeper_stays: 15.0            # m off his own line the attacking side's keeper stands meanwhile
 
 quick_free_kick_chance: 0.2   # a side fouled away from goal restarts before the defence sets
@@ -55,11 +57,25 @@ free_kick:
     - [4.5, 10.0, 2.0]
 corner_attackers: 5           # attackers who go into the box for a corner
 min_corner_attackers: 4       # a corner waits for this many in the box (until max_setup)
+corner_waits: 13.0            # m from the goal line, in the middle: they gather towards there...
+corner_run: 5.0               # ...and run in this far (m) as it's struck, their markers with them
 corner_in: 0.5                # m in from both lines the ball is put down, inside the quarter circle
 long_throw_range: 32          # metres from goal within which a long throw is aimed at the box
 long_throw_strength: 75       # strength needed to throw it that far
 taker_hurry_margin: 2.0       # s: the taker jogs to the ball, and runs only if jogging would
                               # get him there later than this before the restart is due
+
+# A penalty shootout (match/engine/shootout.py). About 40 s from one kick to the next.
+shootout:
+  walk: 0.24                  # share of top speed the takers walk up at...
+  keepers: 0.35               # ...the keepers change places at...
+  runs: 0.85                  # ...and the winners run at
+  ready: [6, 9]               # s from getting to the ball to striking it
+  off_line: 0.3               # m in front of his line the keeper waits
+  apart: 1.5                  # m between the men in the centre circle
+  holds: 0.35                 # share of saves he holds
+  after: 3.0                  # s after a kick before the next man sets off
+  celebrates: 10.0            # s after the last one
 
 # Game management: late on, a side that's ahead takes its time; one behind hurries.
 late_minute: 75

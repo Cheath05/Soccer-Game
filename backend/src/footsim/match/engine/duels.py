@@ -9,7 +9,7 @@ a tactical foul. A foul's severity decides the card. Parameters: data/config/mat
 """
 
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -85,7 +85,8 @@ def contest(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> b
     if eng.t - since < reaction:
         return False
     others = crowd(eng, gaps)
-    if eng.rng.random() >= _tackle_rate(eng, k, i) * (1 + p.crowd.tackles * others) * DT:
+    rate = _tackle_rate(eng, k, i, eng.t - since) * (1 + p.crowd.tackles * others)
+    if eng.rng.random() >= rate * DT:
         return False
     return _duel(eng, k, i, gap, others, take_on=False)
 
@@ -123,8 +124,46 @@ def dribble_score(eng: "MatchEngine", i: int) -> float:
     return eng.skill(i, "dribble")
 
 
-def _tackle_rate(eng: "MatchEngine", k: int, i: int) -> float:
-    """Tackle attempts per second by defender ``k`` engaged with carrier ``i``."""
+def smother_chance(eng: "MatchEngine", keeper: int, i: int) -> float:
+    """How likely ``keeper`` is to get the ball going down at the feet of ``i``."""
+    alone = eng.skill(keeper, "save_alone")
+    return _sigmoid((alone - dribble_score(eng, i)) / 12 + eng.defs.duels.smothers.edge)
+
+
+def smother(eng: "MatchEngine", i: int) -> bool:
+    """A man with the ball in their box has got right up to their keeper, who goes down at his
+    feet: he has it, brings him down, or is left on the ground. True if play has moved on."""
+    rules = eng.defs.duels.smothers
+    team = int(eng.team_of[i])
+    k = eng.keeper(1 - team)
+    if k is None or eng.t < eng.tackle_ready[k] or not in_own_box(
+            *eng.to_att(1 - team, *eng.pos[i].tolist())) or not in_own_box(
+            *eng.to_att(1 - team, *eng.pos[k].tolist())):
+        return False
+    if float(norm(eng.pos[k] - eng.pos[i])) > rules.reach or eng.rng.random() >= rules.rate * DT:
+        return False
+    out, _ = eng.to_att(1 - team, *eng.pos[k].tolist())
+    told: dict[str, Any] = {"carrier": i, "xa": round(out, 1), "sliding": True, "kind": "smother"}
+    if eng.rng.random() < rules.fouls:
+        eng.emit("duel", 1 - team, k, outcome="foul", **told)
+        commit_foul(eng, k, i, sliding=False, source="tackle")
+        return True
+    if eng.rng.random() < smother_chance(eng, k, i):
+        eng.emit("duel", 1 - team, k, outcome="won", **told)
+        eng._announce("claim", 1 - team, f"{eng.players[k].player.name} smothers it at the feet "
+                                         f"of {eng.players[i].player.short_name}")
+        actions.gain_possession(eng, k, how="claim")
+        return True
+    eng.emit("duel", 1 - team, k, outcome="beaten", **told)
+    eng.commentate(team, f"{eng.players[i].player.short_name} goes round the keeper")
+    eng.tackle_ready[k] = eng.t + eng.defs.duels.beaten_recovery
+    eng.vel[k] *= 0.2
+    return False
+
+
+def _tackle_rate(eng: "MatchEngine", k: int, i: int, engaged: float = 0.0) -> float:
+    """Tackle attempts per second by defender ``k`` who has been on carrier ``i`` for ``engaged``
+    seconds."""
     p = eng.defs.duels
     team = int(eng.team_of[k])
     x, y = eng.to_att(team, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
@@ -135,6 +174,8 @@ def _tackle_rate(eng: "MatchEngine", k: int, i: int) -> float:
     rate *= 0.7 + 0.3 * float(eng.stamina[k])
     if in_own_box(x, y):
         rate *= p.careful_in_own_box
+    if x < 35:  # he can't let him stand there with it
+        rate *= 1 + p.patience.grows * max(0.0, engaged - p.patience.after)
     return rate
 
 

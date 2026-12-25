@@ -27,6 +27,9 @@ Event kinds and their data:
   save           how (catch|tip|parry), teleported, z
   block          how (cleared|corner|loose)
   goal           own_goal, penalty, assist
+  pen_kick       a shootout's penalty: outcome (goal|saved|off), aim, xg
+  pen_save       ...the keeper gets to it: how, z
+  pen_over       ...and it's over: outcome, winner (-1: nobody yet)
   instruction    key, value, by (user|manager)
   offside, sub, injury, period
 Positions (x, y) are pitch coordinates in metres; ``team`` is 0 (home) or 1 (away).

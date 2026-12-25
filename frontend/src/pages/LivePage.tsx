@@ -9,6 +9,7 @@ import { useShortcut } from '../lib/shortcuts'
 
 import Commentary from '../match-viewer/Commentary'
 import GoalBanner from '../match-viewer/GoalBanner'
+import ShootoutBoard from '../match-viewer/ShootoutBoard'
 import HalfTimePanel from '../match-viewer/HalfTimePanel'
 import LineNotice from '../match-viewer/LineNotice'
 import MatchView from '../match-viewer/MatchView'
@@ -199,6 +200,7 @@ export default function LivePage() {
           <MatchView match={match} fixture={Number(fixtureId)} view={view} debug={debug} upright={portrait} selected={selected} onSelect={setSelected} onGoalView={onGoalView} heightFor={heightFor} replay={replay} onReplayOver={endReplay} onClip={onClip} />
           <GoalBanner goal={replay || ended ? null : goalView.banner} live={live} />
           {live && !replay && !live.paused && !live.atBreak && !live.finished && <PaceNote copy={copy} />}
+          {live && !replay && <ShootoutBoard live={live} />}
           <LineNotice link={link} again={again} />
           {replay && (
             <div className="fs-live-replay">

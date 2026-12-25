@@ -479,6 +479,8 @@ def _keeper(eng: "MatchEngine", team: int, players: list[int], layout: Layout, t
         if not ((along > 0.5) & (along < far) & (across < rules.clear)).any():
             low, high = rules.halfway
             share = low + (high - low) * eng.a(i, "gk_one_on_ones") / 100
+            if far < rules.rushes:
+                share = 1.0
             targets[k] = (bx * share, MID_Y + (by - MID_Y) * share)
             eng.urgent[i] = True
 
@@ -513,10 +515,10 @@ def goes_for_it(eng: "MatchEngine", team: int, i: int) -> tuple[float, float] | 
     can = chase.REACH + run_distance(eng, i, _SOON - wait, pace)
     there = ((at[:, 0] > 0.3) & (high <= np.where(hands, rules.hands, chase.HEAD))
              & (np.hypot(at[:, 0], at[:, 1] - MID_Y) < rules.sweeps) & (can >= need))
-    rivals = eng.outfield_indices(1 - team)
     slow, quick = rules.sure
     sure = slow + (quick - slow) * eng.a(i, "gk_rushing_out") / 100
-    safe = there & (_SOON + sure < float(np.min(eng.meet_at[rivals], initial=math.inf)))
+    margin = sure + rules.surer * ~hands
+    safe = there & (_SOON + margin < _theirs(eng, team, spots, high)) if there.any() else there
     if safe.any():
         n = int(np.argmin(np.where(safe, need + rules.outside * ~hands, np.inf)))
         mates = eng.outfield_indices(team)
@@ -528,6 +530,22 @@ def goes_for_it(eng: "MatchEngine", team: int, i: int) -> tuple[float, float] | 
     else:
         return None
     return max(float(at[n, 0]), 0.5), float(at[n, 1])
+
+
+def _theirs(eng: "MatchEngine", team: int, spots: Array, high: Array) -> float:
+    """How soon (s from now) the first of them can be at the ball, on its way through ``spots`` at
+    each of ``_SOON``. By the same clock as the keeper's own run: ``eng.meet_at`` rounds a man's up
+    to its next step, as much as 0.9 s, so he set off for balls they were going to get to first."""
+    rivals = eng.outfield_indices(1 - team)
+    if not len(rivals):
+        return math.inf
+    way = spots[None, :, :] - eng.pos[rivals][:, None, :]
+    need = norms(way, axis=2)
+    pace = (way @ eng.vel[rivals][:, :, None])[:, :, 0] / np.maximum(need, 1e-6)
+    waits = np.maximum(0.0, chase.reaction(eng)[rivals] - (eng.t - eng.free_since))
+    can = chase.REACH + run_distance(eng, rivals[:, None], _SOON - waits[:, None], pace)
+    at = ((can >= need) & (high <= chase.HEAD)).any(axis=0)
+    return float(_SOON[int(at.argmax())]) if at.any() else math.inf
 
 
 def keeper_spot(eng: "MatchEngine", bx: float, by: float, further: float = 0.0

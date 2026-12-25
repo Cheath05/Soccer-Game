@@ -52,7 +52,7 @@ def arrange(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array,
         _penalty(targets, outfield, attacking)
     elif variant in ("corner", "long_throw"):
         if attacking:
-            _box_attack(eng, idx, targets, outfield, spot, eng.defs.restarts.corner_attackers)
+            _box_attack(eng, team, idx, targets, outfield, spot)
         else:
             _box_defence(eng, team, idx, targets, outfield, spot)
     elif variant == "throw_in":
@@ -126,8 +126,6 @@ def _free_kick_attack(eng: "MatchEngine", team: int, idx: np.ndarray, targets: A
     """A free kick near their goal: the best headers wait on the last line of the defence, just
     onside, and run in behind it as the ball is struck. One comes short for it, one waits for what
     comes out, and the others stay back."""
-    restart = eng.restart
-    assert restart is not None
     side = 1.0 if spot[1] > MID_Y else -1.0
     line = free_kick_line(eng, LENGTH - float(spot[0]))
     # Where their line really is, if it isn't back there yet.
@@ -136,10 +134,10 @@ def _free_kick_attack(eng: "MatchEngine", team: int, idx: np.ndarray, targets: A
     runs = _runs(eng, line, side)
     # Two always stay back, however few they are.
     runners = ranked[:max(0, min(len(runs), len(ranked) - 2))]
-    restart.runs = {i: run for i, run in restart.runs.items() if int(eng.team_of[i]) != team}
+    runs_in = _forget_runs(eng, team)
     for k, (waits, end, across) in zip(runners, runs, strict=False):
         targets[k] = (onside, waits)
-        restart.runs[int(idx[k])] = eng.to_pitch(team, LENGTH - end, across)
+        runs_in[int(idx[k])] = eng.to_pitch(team, LENGTH - end, across)
     rest = sorted(ranked[len(runners):], key=lambda k: -eng.a(int(idx[k]), "sprint_speed"))
     places = [(MID_X + 2.0, MID_Y - side * 8.0), (MID_X + 2.0, MID_Y + side * 10.0),
               (float(spot[0]) - 3.0, float(spot[1]) - side * 7.0),
@@ -148,10 +146,21 @@ def _free_kick_attack(eng: "MatchEngine", team: int, idx: np.ndarray, targets: A
         targets[k] = target
 
 
-def _box_attack(eng: "MatchEngine", idx: np.ndarray, targets: Array, outfield: list[int],
-                spot: Array, count: int) -> None:
-    """Corner or long throw: the best headers attack the box, a couple of
-    players stay back in case of a counter."""
+def _forget_runs(eng: "MatchEngine", team: int) -> dict[int, tuple[float, float]]:
+    """The restart's runs into the box, without ``team``'s: it's about to say them again."""
+    restart = eng.restart
+    assert restart is not None
+    restart.runs = {i: run for i, run in restart.runs.items() if int(eng.team_of[i]) != team}
+    return restart.runs
+
+
+def _box_attack(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array,
+                outfield: list[int], spot: Array) -> None:
+    """Corner or long throw: the best headers wait round the penalty spot and run to where they'll
+    attack it as it's struck, all but the one on the keeper. A couple of players stay back in
+    case of a counter."""
+    rules = eng.defs.restarts
+    count = rules.corner_attackers
     side = 1.0 if spot[1] > MID_Y else -1.0  # the side the ball comes in from
     spots = [
         (100.8, MID_Y + side * 4.2),   # near post
@@ -164,8 +173,15 @@ def _box_attack(eng: "MatchEngine", idx: np.ndarray, targets: Array, outfield: l
     ranked = sorted(outfield, key=lambda k: -_heading(eng, int(idx[k])))
     attackers = ranked[:count]
     rest = ranked[count:]
-    for k, target in zip(attackers, spots, strict=False):
+    runs = _forget_runs(eng, team)
+    middle = np.array([LENGTH - rules.corner_waits, MID_Y - side * 1.5])
+    for n, (k, target) in enumerate(zip(attackers, spots, strict=False)):
         targets[k] = target
+        way = middle - targets[k]
+        away = float(norm(way))
+        if n != 2 and away > 1.0:
+            targets[k] += way * min(1.0, rules.corner_run / away)
+            runs[int(idx[k])] = eng.to_pitch(team, *target)
     # The least useful in the air stay back; one sits at the edge of the box if there's room.
     by_pace = sorted(rest, key=lambda k: -eng.a(int(idx[k]), "sprint_speed"))
     backs = [(MID_X + 2, MID_Y - side * 10), (MID_X + 2, MID_Y + side * 10), (70.0, MID_Y)]
@@ -178,7 +194,7 @@ def _box_attack(eng: "MatchEngine", idx: np.ndarray, targets: Array, outfield: l
 def _box_defence(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array,
                  outfield: list[int], spot: Array) -> None:
     """Mixed marking: zones on the six-yard line and penalty spot, the best headers marking
-    the most dangerous attackers, one outlet left upfield for the counter."""
+    the most dangerous attackers and going with them, one outlet left upfield for the counter."""
     side = 1.0 if spot[1] > MID_Y else -1.0
     zones = [
         (1.5, MID_Y + side * 3.0),    # near post
@@ -201,10 +217,16 @@ def _box_defence(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array,
     threats = [int(j) for j in opponents
                if eng.group[int(j)] is not PositionGroup.GK]
     threat_pts = eng.att_pos(team, threats) if threats else np.zeros((0, 2))
-    in_box = [p for p in threat_pts if p[0] <= BOX_DEPTH + 2 and abs(p[1] - MID_Y) <= BOX_HALF]
-    in_box.sort(key=lambda p: float(np.hypot(p[0], p[1] - MID_Y)))
-    for k, target in zip(markers, in_box, strict=False):
+    in_box = [(j, p) for j, p in zip(threats, threat_pts, strict=True)
+              if p[0] <= BOX_DEPTH + 2 and abs(p[1] - MID_Y) <= BOX_HALF]
+    runs = _forget_runs(eng, team)
+    goes = {j: np.array(eng.to_att(team, *runs[j])) if j in runs else p for j, p in in_box}
+    in_box.sort(key=lambda man: float(np.hypot(goes[man[0]][0], goes[man[0]][1] - MID_Y)))
+    for k, (j, target) in zip(markers, in_box, strict=False):
         targets[k] = (max(1.0, target[0] - 1.0), target[1])
+        if j in runs:
+            x, y = goes[j].tolist()
+            runs[int(idx[k])] = eng.to_pitch(team, max(1.0, x - 1.0), y)
     for k in markers[len(in_box):]:
         targets[k] = (16.5, MID_Y - side * 5)  # edge of the box
     if outlet is not None:
@@ -293,11 +315,9 @@ def _wall_and_box(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array
         targets[k] = wall_centre + across * offset
     # The others hold a line across the box, a man to each of those waiting on it, and go back
     # with them, goal-side, as it's struck.
-    restart = eng.restart
-    assert restart is not None
     guards = sorted((k for k in outfield if k not in wall),
                     key=lambda k: -_heading(eng, int(idx[k])))
-    restart.runs = {i: run for i, run in restart.runs.items() if int(eng.team_of[i]) != team}
+    runs_in = _forget_runs(eng, team)
     marks = [((line, waits + side * 0.6), (max(end - 1.2, 1.0), across + side * 0.5))
              for waits, end, across in runs]
     marks += [((line, MID_Y + side * 8.0), (max(line - 6.0, 3.0), MID_Y + side * 5.0)),
@@ -306,7 +326,7 @@ def _wall_and_box(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array
               ((line + 7.0, MID_Y + side * 7.0), (line + 1.0, MID_Y + side * 5.0))]
     for k, (waits_at, goes_to) in zip(guards, marks, strict=False):
         targets[k] = waits_at
-        restart.runs[int(idx[k])] = eng.to_pitch(team, *goes_to)
+        runs_in[int(idx[k])] = eng.to_pitch(team, *goes_to)
 
 
 def _keep_distance(targets: Array, outfield: list[int], spot: Array, variant: str) -> None:

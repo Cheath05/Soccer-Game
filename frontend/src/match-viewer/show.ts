@@ -174,9 +174,10 @@ export class Show {
       if (a.k === 'shot') {
         this.shot = a
         // what comes after it isn't on the tape yet, but the tape may be changed for another
-        const clip = this.replay ? null : chanceClip(this.tape, a, match)
+        const clip = this.replay || a.shootout ? null : chanceClip(this.tape, a, match)
         if (clip) this.due = { t: a.t + 4, shot: a, cut: this.tape.cut, clip }
       }
+      if (a.k === 'pen' && a.scored && this.shot) this.tv.goals.hit(a.x > 52.5 ? 1 : 0, this.shot.aim[0], this.shot.aim[1], 18)
       if (a.k === 'goal' && Math.abs(this.hitT - a.t) < 0.06) continue
       if (rate > 13 && (a.k === 'pass' || a.k === 'header' || a.k === 'claim' || a.k === 'duel')) continue
       this.cue(cueOf(a, this.shot, mine), loud, a)
@@ -211,13 +212,15 @@ export class Show {
     this.onCue?.(cue, loud)
     if (cue.shake) tv.shake(cue.shake)
     if (cue.pop) fx.say(cue.pop, cast.colour(cue.pop.team), cue.pop.who >= 0 ? (cast.men[cue.pop.who]?.name ?? '') : '', this.w, this.h, this.dpr)
-    if (a.k !== 'goal') return
-    this.joy[a.team] = 7
-    this.joy[1 - a.team] = 0
-    tv.bench?.goal(a.team)
-    if (tv.stadium) tv.stadium.scarves[a.team] = 1
-    const kit = cast.kit(a.team)
-    if (a.team === 0 && kit && !this.look.calm) fx.confetti(this.w, this.h, [kit.shirt, kit.second, '#ffffff', kit.shirt])
+    if (a.k === 'pen' && a.scored && a.winner < 0) this.joy[sideOf(a.p)] = 2
+    const team = a.k === 'goal' ? a.team : a.k === 'pen' ? a.winner : -1
+    if (team < 0) return
+    this.joy[team] = 7
+    this.joy[1 - team] = 0
+    tv.bench?.goal(team)
+    if (tv.stadium) tv.stadium.scarves[team] = 1
+    const kit = cast.kit(team)
+    if (team === 0 && kit && !this.look.calm) fx.confetti(this.w, this.h, [kit.shirt, kit.second, '#ffffff', kit.shirt])
   }
 
   /** How worked up both sets of supporters are: with their own side's attack, and for a goal. */

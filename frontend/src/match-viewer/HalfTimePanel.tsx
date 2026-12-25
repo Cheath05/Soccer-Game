@@ -1,7 +1,7 @@
 import { Box, Button, Group, Modal, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
-import { periodName } from './clock'
+import { SHOOTOUT, periodName } from './clock'
 import StatsPanel from './StatsPanel'
 import type { LiveMatch } from './useLiveMatch'
 
@@ -12,7 +12,8 @@ export default function HalfTimePanel({ match, sheet = false, low = false }: { m
   const { live, send } = match
   const [away, setAway] = useState(false) // phone: the sheet is put aside to use the tabs
   if (!live) return null
-  const next = live.clock.period === 1 ? 'Start second half' : live.clock.period === 2 ? 'Start extra time' : 'Start second half of extra time'
+  const pens = live.nextPeriod === SHOOTOUT
+  const next = pens ? 'Start the shootout' : live.clock.period === 1 ? 'Start second half' : live.clock.period === 2 ? 'Start extra time' : 'Start second half of extra time'
   const mine = live.status.players.filter((p) => p.team === live.userTeam && p.active)
   const tired = [...mine].sort((a, b) => a.energy - b.energy).slice(0, 3)
   const best = [...mine].sort((a, b) => b.rating - a.rating).slice(0, 3)
@@ -27,30 +28,32 @@ export default function HalfTimePanel({ match, sheet = false, low = false }: { m
         </Group>
       )}
       <StatsPanel stats={live.stats} kits={live.kits} />
-      <SimpleGrid cols={2}>
-        <Stack gap={2}>
-          <Text size="xs" c="dimmed">
-            Most tired
-          </Text>
-          {tired.map((p) => (
-            <Text key={p.player_id} size="sm">
-              {p.short_name} · {p.energy}%
+      {!pens && (
+        <SimpleGrid cols={2}>
+          <Stack gap={2}>
+            <Text size="xs" c="dimmed">
+              Most tired
             </Text>
-          ))}
-        </Stack>
-        <Stack gap={2}>
-          <Text size="xs" c="dimmed">
-            Best rated
-          </Text>
-          {best.map((p) => (
-            <Text key={p.player_id} size="sm">
-              {p.short_name} · {p.rating.toFixed(1)}
+            {tired.map((p) => (
+              <Text key={p.player_id} size="sm">
+                {p.short_name} · {p.energy}%
+              </Text>
+            ))}
+          </Stack>
+          <Stack gap={2}>
+            <Text size="xs" c="dimmed">
+              Best rated
             </Text>
-          ))}
-        </Stack>
-      </SimpleGrid>
+            {best.map((p) => (
+              <Text key={p.player_id} size="sm">
+                {p.short_name} · {p.rating.toFixed(1)}
+              </Text>
+            ))}
+          </Stack>
+        </SimpleGrid>
+      )}
       <Text size="xs" c="dimmed">
-        {low ? 'Match opens the Tactics and Subs tabs. Make any changes there before the restart.' : 'Make any changes in the Tactics and Subs tabs before the restart.'}
+        {pens ? 'Everyone who finished the match can take one, your best penalty takers first. Nobody can come on now.' : low ? 'Match opens the Tactics and Subs tabs. Make any changes there before the restart.' : 'Make any changes in the Tactics and Subs tabs before the restart.'}
       </Text>
     </Stack>
   )
@@ -67,9 +70,11 @@ export default function HalfTimePanel({ match, sheet = false, low = false }: { m
         <Modal opened={!away} onClose={() => setAway(true)} fullScreen withCloseButton={false} zIndex={300} title={undefined}>
           <Stack gap="sm">
             {body}
-            <Button variant="default" radius="xl" h={44} onClick={() => setAway(true)}>
-              Tactics and substitutions
-            </Button>
+            {!pens && (
+              <Button variant="default" radius="xl" h={44} onClick={() => setAway(true)}>
+                Tactics and substitutions
+              </Button>
+            )}
             {start}
           </Stack>
         </Modal>

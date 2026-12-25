@@ -118,8 +118,8 @@ export class Broadcast {
     if (this.opens > 0) pace = Math.max(rate, 13)
     if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, star.x, star.y - 1, 1, 0, fresh, look.calm)
     else this.cam.step(dt, held ? 1.5 : pace, ball.x, ball.y, ball.nx, ball.ny, near, ahead, cut, look.calm)
-    // out of the way of a goal's words
-    this.radar.step(real, this.cam, look.radar && !held, ball)
+    // out of the way of a goal's words, and of a shootout's board: there's nothing on it then
+    this.radar.step(real, this.cam, look.radar && !held && !cast.script.turns.length, ball)
     // drawn bigger than life, and more so the further off they are: on a phone with the whole pitch in
     // the picture they'd be specks
     this.size = clamp(1.3 + (16 - this.cam.zoom) * 0.055, 1.3, 1.95) + clamp((5.6 - this.cam.zoom) * 0.13, 0, 0.35)

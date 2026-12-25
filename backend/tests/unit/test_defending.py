@@ -136,17 +136,31 @@ def test_the_choice_to_shoot_sees_the_bodies_in_the_way(world: World) -> None:
     assert shot_utility(blocked=True) < shot_utility(blocked=False)
 
 
-def test_a_keeper_in_his_way_is_no_tackler_to_a_carrier(world: World) -> None:
-    """Keepers never challenge a carrier (duels.contest), so a carrier's options are the same
-    with the keeper in front of him as without."""
+def test_a_keeper_out_of_his_box_is_no_tackler_to_a_carrier(world: World) -> None:
+    """Keepers never challenge a carrier outside their box (duels.contest), so a carrier's options
+    are the same there with the keeper in front of him as without."""
+    engine = _engine(world)
+    carrier, keeper = 9, _keeper(engine)
+    engine.pos[carrier] = (62.0, 34.0)
+    engine.ball, engine.owner = np.array([62.0, 34.0]), carrier
+    ball = np.array(engine.to_att(0, 62.0, 34.0))
+    alone = _carries(engine, carrier, ball)
+    engine.pos[keeper] = (66.5, 34.0)
+    assert _carries(engine, carrier, ball) == alone
+
+
+def test_a_carrier_thinks_twice_about_a_keeper_in_his_box(world: World) -> None:
+    """There he goes down at a man's feet (duels.smother): carrying it on is worth less with him in
+    the way."""
     engine = _engine(world)
     carrier, keeper = 9, _keeper(engine)
     engine.pos[carrier] = (88.0, 34.0)
     engine.ball, engine.owner = np.array([88.0, 34.0]), carrier
     ball = np.array(engine.to_att(0, 88.0, 34.0))
-    alone = _carries(engine, carrier, ball)
+    engine.pos[keeper] = (104.0, 34.0)
+    alone = max(pull for pull, _, _ in _carries(engine, carrier, ball))
     engine.pos[keeper] = (92.5, 34.0)
-    assert _carries(engine, carrier, ball) == alone
+    assert max(pull for pull, _, _ in _carries(engine, carrier, ball)) < alone
 
 
 def test_the_pass_estimate_reads_markers_as_the_physics_does(world: World) -> None:

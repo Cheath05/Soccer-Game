@@ -179,6 +179,7 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
         else:
             eng.effort[i] = effort
         eng.running[i] = intent.forward and checked
+    _stay_goal_side(eng, team, players, layout, targets, carrier)
     if eng.state == "shot" or (eng.state == "loose" and eng.rebound):
         _follow_in(eng, players, layout, targets, own)
     # Anyone caught beyond their last line gets back onside.
@@ -194,6 +195,25 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
         if not eng.intent[i]:
             eng.effort[i] = max(float(eng.effort[i]), min(rules.shape.hurries, float(pace[k])))
     return targets
+
+
+def _stay_goal_side(eng: "MatchEngine", team: int, players: list[int], layout: Layout,
+                    targets: Array, carrier: int) -> None:
+    """However far up the rest go, a few stay between their furthest forward and our goal, so a
+    ball over the top isn't a free run: the men of our back line who'd be deepest anyway."""
+    rules = eng.defs.attack.shape.covers
+    theirs = eng.att_pos(team, eng.outfield_indices(1 - team))
+    if not len(theirs):
+        return
+    hx, hy = theirs[int(np.argmin(theirs[:, 0]))].tolist()
+    stays = [k for k in layout.markers
+             if players[k] != carrier and not eng.intent[players[k]].forward]
+    stays.sort(key=lambda k: float(targets[k, 0]) - rules.centre * (k in layout.centre_backs))
+    first, rest = rules.behind
+    for n, k in enumerate(stays[:eng.effect(team, "mentality").covers]):
+        targets[k, 0] = min(targets[k, 0], max(hx - (first if n == 0 else rest), rules.least))
+        if n < 2:
+            targets[k, 1] = clamp(targets[k, 1], hy - rules.apart, hy + rules.apart)
 
 
 def keeper_x(eng: "MatchEngine", back: float) -> float:

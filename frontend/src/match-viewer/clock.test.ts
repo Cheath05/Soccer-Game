@@ -17,4 +17,9 @@ describe('the clock on the scoreboard', () => {
     const ends = [at(2, 2790, { finished: true }), at(4, 930, { finished: true }), at(4, 930, { finished: true, pens: [4, 3] })].map((s) => [clockText(s, 0), periodName(s)])
     expect(ends).toEqual([['FT', 'Full time'], ['AET', 'After extra time'], ['Pens', 'After penalties']])
   })
+
+  it('knows a shootout, which has no clock, and the break before one', () => {
+    const texts = [at(2, 2790, { atBreak: true, nextPeriod: 5 }), at(4, 930, { atBreak: true, nextPeriod: 5 }), at(5, 40), at(5, 300, { finished: true })].map((s) => [clockText(s, 120), periodName(s)])
+    expect(texts).toEqual([['FT', 'Before penalties'], ['AET', 'Before penalties'], ['Pens', 'Penalty shootout'], ['Pens', 'After penalties']])
+  })
 })

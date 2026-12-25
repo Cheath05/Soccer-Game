@@ -6,7 +6,7 @@ import { memo } from 'react'
 import { swatch } from './colors'
 import type { FeedItem, Kit } from './protocol'
 
-const IMPORTANT = new Set(['goal', 'red', 'yellow', 'penalty', 'sub', 'injury', 'half_time', 'full_time', 'penalties', 'added_time', 'period_start'])
+const IMPORTANT = new Set(['goal', 'red', 'yellow', 'penalty', 'sub', 'injury', 'half_time', 'full_time', 'penalties', 'shootout', 'added_time', 'period_start'])
 
 const Line = memo(function Line({ item, colour }: { item: FeedItem; colour: string | null }) {
   return (

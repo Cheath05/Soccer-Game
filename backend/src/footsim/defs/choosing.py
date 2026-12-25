@@ -56,6 +56,12 @@ class CrossPullDef(DefModel):
     per_man: float
 
 
+class InRangeDef(DefModel):
+    within: float = Field(ge=0)
+    again: float = Field(gt=0)
+    later: tuple[float, float]
+
+
 class CarryPullDef(DefModel):
     runs: float
     inside: float
@@ -64,6 +70,7 @@ class CarryPullDef(DefModel):
     waits: float
     before: float = Field(ge=0)
     again: tuple[float, float]
+    in_range: InRangeDef
 
 
 class ClearingDef(DefModel):
@@ -109,6 +116,9 @@ class StrollDef(DefModel):
     inside: float
     furthest: float = Field(ge=0)
     room: float = Field(ge=0)
+    nearly: float = Field(ge=0)
+    further: float = Field(gt=0)
+    walks: float = Field(gt=0, le=1)
 
 
 class GuessworkDef(DefModel):

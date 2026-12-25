@@ -14,15 +14,17 @@ index (-1: nobody) and the place in pitch metres. Kinds and what else they carry
   header    o (the man he beat to it, or None), won (attack|defence)
   claim     a keeper takes a cross
   clear     headed
-  duel      o (the carrier), outcome (won|beaten|foul), slide
+  duel      o (the carrier), outcome (won|beaten|foul), slide, smother (a keeper, at his feet)
   foul      o (the man fouled), card (none|yellow|second_yellow|red), penalty
   shot      header, penalty, free_kick, outcome (goal|saved|off|blocked), aim ([y, z] where it
-            crosses the goal line's plane), xg
+            crosses the goal line's plane), xg, and shootout for a penalty of one
   save      how (catch|tip|parry), z
+  pen       scored, winner (-1: nobody yet): what a penalty in a shootout came to
   block     how: a shot or a cross (cleared|corner|throw|loose), or a pass (pass)
   goal      team, own_goal, penalty, assist (engine index or None)
   offside
-  restart   kind, variant, team: play has stopped, and this is how it will start again
+  restart   kind, variant, team, shootout (whether it's a penalty of one): play has stopped, and
+            this is how it will start again
   taken     kind, variant: he has just restarted play
   injury
   sub       a player has come on in this index
@@ -72,12 +74,20 @@ def _action(event: EngineEvent) -> tuple[str, int | None, Action] | None:
             return "clear", who, {"headed": bool(d.get("headed"))}
         case "duel":
             return "duel", who, {"o": d["carrier"], "outcome": d["outcome"],
-                                 "slide": bool(d["sliding"])}
+                                 "slide": bool(d["sliding"]),
+                                 "smother": d["kind"] == "smother"}
         case "foul":
             return "foul", who, {"o": d["victim"], "card": d["card"], "penalty": d["penalty"]}
         case "shot":
             return "shot", who, {k: d[k] for k in ("header", "penalty", "free_kick", "outcome",
                                                    "aim", "xg")}
+        case "pen_kick":
+            return "shot", who, {"header": False, "penalty": True, "free_kick": False,
+                                 "shootout": True, **{k: d[k] for k in ("outcome", "aim", "xg")}}
+        case "pen_save":
+            return "save", who, {"how": d["how"], "z": d["z"]}
+        case "pen_over":
+            return "pen", who, {"scored": d["outcome"] == "goal", "winner": d["winner"]}
         case "save":
             return "save", who, {"how": d["how"], "z": d["z"]}
         case "block" | "cross_block":
@@ -91,7 +101,7 @@ def _action(event: EngineEvent) -> tuple[str, int | None, Action] | None:
             return event.kind, who, {}
         case "restart":
             return "restart", None, {"kind": d["kind"], "variant": d["variant"],
-                                     "team": event.team}
+                                     "team": event.team, "shootout": bool(d.get("shootout"))}
         case "restart_taken":
             return "taken", who, {"kind": d["kind"], "variant": d["variant"]}
         case "period":

@@ -13,6 +13,7 @@ from footsim.domain.attributes import ATTR_INDEX
 from footsim.match.engine import actions, chase, defence
 from footsim.match.engine.actions import KEEPER_DIVE, _save_window
 from footsim.match.engine.engine import MatchEngine
+from footsim.match.engine.movement import run_distance
 from footsim.match.engine.pitch import GOAL_HALF, LENGTH, MID_Y, goal_covered
 from footsim.match.engine.state import PassInfo, ShotInfo
 from footsim.match.synthetic import synthetic_sheet
@@ -197,6 +198,32 @@ def test_a_keeper_comes_only_for_a_ball_hes_sure_of(world: World) -> None:
     engine.vel[9] = np.array([-7.0, 0.0]) * engine.attack_dir[1]
     chase.reckon(engine)
     assert defence.goes_for_it(engine, 1, keeper) is None
+
+
+def test_a_keeper_never_leaves_his_box_for_a_ball_theirs_gets_to_first(world: World) -> None:
+    # Their forward's time to it was once rounded up, as much as 0.9 s: the keeper set off for balls
+    # he then lost, and the goal behind him was empty.
+    fine = np.arange(0.0, 6.0, 0.02)
+    came = 0
+    for d in np.arange(30.0, 62.0, 1.0):
+        engine, keeper = _free_ball(world, (44.0, MID_Y), (-13.0, 0.0), keeper_at=(12.0, MID_Y))
+        engine.pos[9] = engine.to_pitch(1, float(d), MID_Y + 6.0)
+        engine.vel[9] = np.array([-6.0, 0.0]) * engine.attack_dir[1]
+        chase.reckon(engine)
+        spot = defence.goes_for_it(engine, 1, keeper)
+        if spot is None or spot[0] < 16.5:
+            continue
+        came += 1
+        away = np.array(engine.to_pitch(1, *spot))
+
+        def there(i: int, to: np.ndarray, at: MatchEngine) -> float:
+            way = to - at.pos[i]
+            need = float(np.hypot(*way))
+            ran = run_distance(at, i, fine, float(way @ at.vel[i]) / max(need, 1e-6))
+            return float(fine[int((chase.REACH + ran >= need).argmax())])
+
+        assert there(keeper, away, engine) + 0.3 < there(9, away, engine), d
+    assert came > 3  # and he does still come for the ones that are his
 
 
 def test_a_keeper_goes_after_one_rolling_into_his_goal_whoever_is_near(world: World) -> None:

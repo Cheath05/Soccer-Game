@@ -106,7 +106,7 @@ export default function ScoreBar({ match, competition, firstLeg = null, unseenGo
       )}
     </Box>
   )
-  const { pens } = live
+  const pens = live.pens ?? live.shootout?.score
   const shootOut = pens && (
     <Text span aria-label="Penalties" fw={600} style={{ color: 'rgba(255,255,255,0.75)', fontSize: small ? 12 : 14, fontVariantNumeric: 'tabular-nums' }}>
       ({pens[0]}–{pens[1]} pens)

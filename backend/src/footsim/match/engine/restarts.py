@@ -159,12 +159,12 @@ def tick(eng: "MatchEngine") -> None:
         eng.box_until = eng.t + eng.defs.restarts.second_phase
         eng.runs_in = {i: run for i, run in restart.runs.items() if i != taker}
     take(eng, restart, taker)
-    if eng.runs_in and not _into_the_box(eng):  # played short: they go on as in open play
+    if eng.box_until > eng.t and not _into_the_box(eng):  # played short: on as in open play
         eng.runs_in, eng.box_until = {}, 0.0
 
 
 def _into_the_box(eng: "MatchEngine") -> bool:
-    """Was a free kick a shot or a ball into the box?"""
+    """Was a set piece a shot or a ball into the box?"""
     return eng.state == "shot" or (eng.pass_info is not None and eng.pass_info.kind == "cross")
 
 

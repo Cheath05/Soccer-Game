@@ -21,6 +21,7 @@ class PlaybackPaceDef(DefModel):
     gentle: float = Field(gt=0)  # ...or than this for a player who asked not to be hurried along
     setup: float = Field(gt=0)  # but no quicker than this before a set piece in range
     set_pieces: list[str]  # restart variants worth slowing down for
+    shootout: float = Field(gt=0)  # the walk up to a penalty in a shootout
 
     ahead: float = Field(gt=0)  # match seconds the engine keeps ahead of the settled plan
     ease_in: float = Field(gt=0)  # real seconds to slow down from quick to action...

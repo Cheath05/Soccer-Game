@@ -117,6 +117,20 @@ class FreeKickDef(DefModel):
     runs: tuple[tuple[float, float, float], ...] = Field(min_length=1, max_length=8)
 
 
+class ShootoutDef(DefModel):
+    """A penalty shootout, as it's played out."""
+
+    walk: float = Field(gt=0, le=1)
+    keepers: float = Field(gt=0, le=1)
+    runs: float = Field(gt=0, le=1)
+    ready: tuple[float, float]
+    off_line: float = Field(ge=0)
+    apart: float = Field(gt=0)
+    holds: float = Field(ge=0, le=1)
+    after: float = Field(gt=0)
+    celebrates: float = Field(gt=0)
+
+
 class RestartsDef(DefModel):
     """Dead-ball restarts in the agent engine (data/config/match/restarts.yaml)."""
 
@@ -124,11 +138,15 @@ class RestartsDef(DefModel):
     timing: dict[str, RestartTiming]
     second_phase: float = Field(ge=0)  # s everyone stays in the box after a ball into it
     second_phase_range: float = Field(gt=0)
+    edges: float = Field(gt=0)  # m each man moves towards the ball at a time meanwhile...
+    edges_to: float = Field(ge=0)  # ...up to this near it
     keeper_stays: float = Field(ge=0)
     quick_free_kick_chance: float = Field(ge=0, le=1)
     free_kick: FreeKickDef
     corner_attackers: int = Field(ge=1, le=9)
     min_corner_attackers: int = Field(ge=0, le=9)
+    corner_waits: float = Field(gt=0)  # m out that they wait, and how far they run in from there
+    corner_run: float = Field(ge=0)
     corner_in: float = Field(ge=0, le=1)
     long_throw_range: float = Field(gt=0)
     long_throw_strength: float = Field(ge=1, le=99)
@@ -136,6 +154,7 @@ class RestartsDef(DefModel):
     time_wasting: float = Field(gt=0)
     hurry: float = Field(gt=0)
     time_wasting_allowance: float = Field(ge=0, le=1)
+    shootout: ShootoutDef
     taker_hurry_margin: float = Field(ge=0)  # s; the taker runs to the ball only if late
 
     @model_validator(mode="after")
@@ -296,6 +315,21 @@ class FoulsByPlaceDef(DefModel):
         return low + (high - low) * min(max((x - a) / (b - a), 0.0), 1.0)
 
 
+class PatienceDef(DefModel):
+    after: float = Field(ge=0)
+    grows: float = Field(ge=0)
+
+
+class SmothersDef(DefModel):
+    """A keeper going down at the feet of a man in his box."""
+
+    reach: float = Field(gt=0)
+    rate: float = Field(ge=0)
+    edge: float
+    fouls: float = Field(ge=0, le=1)
+    sees: float = Field(gt=0)
+
+
 class DuelsDef(DefModel):
     """Tackles, take-ons, fouls and cards in the agent engine (data/config/match/duels.yaml)."""
 
@@ -303,6 +337,8 @@ class DuelsDef(DefModel):
     reaction: tuple[float, float]
     tackle_rate: float = Field(ge=0)
     tackle_rate_deep: float = Field(ge=0)
+    patience: PatienceDef
+    smothers: SmothersDef
     careful_in_own_box: float = Field(ge=0, le=1)
     box_foul_scale: float = Field(ge=0, le=1)
     poked: tuple[float, float]
@@ -552,6 +588,7 @@ class KeeperOutDef(DefModel):
     hands: float = Field(gt=0)
     sweeps: float = Field(ge=0)
     sure: tuple[float, float]
+    surer: float = Field(ge=0)
     outside: float = Field(ge=0)
     leaves: float = Field(ge=0)
     gets: tuple[float, float]
@@ -560,6 +597,7 @@ class KeeperOutDef(DefModel):
     closes: float = Field(ge=0)
     closes_wide: float = Field(ge=0)
     halfway: tuple[float, float]
+    rushes: float = Field(ge=0)
     holds: tuple[float, float]
     quick: tuple[float, float]
     caught: int = Field(ge=0)
@@ -1055,6 +1093,7 @@ class MentalityEffect(DefModel):
     push: float
     shoot_preference: float
     rest: int = Field(ge=0, le=10)  # outfield players who stay behind the ball
+    covers: int = Field(ge=0, le=10)  # ...and goal-side of their furthest forward
     runners: int = Field(ge=0, le=10)  # forward runs at once
     runs: float = Field(ge=0)
     box: int = Field(ge=0, le=6)

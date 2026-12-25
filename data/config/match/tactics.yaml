@@ -14,12 +14,13 @@
 #               air and are lost more often
 # The quick engine gets the same effects through its fitted surrogate (docs/design.md).
 
-mentality:    # rest: outfield players who stay behind the ball; runners: how many may be making a
+mentality:    # rest: outfield players who stay behind the ball; covers: how many of
+              # them stay goal-side of their furthest forward too (attack.yaml covers); runners: how many may be making a
               # forward run at once; runs: how often they go (x); box: how many of the places for a
               # cross they fill (attack.yaml box)
-  defensive: {push: -5.0, shoot_preference: -0.05, rest: 5, runners: 1, runs: 0.85, box: 3}
-  balanced:  {push: 0.0,  shoot_preference: 0.0,  rest: 4, runners: 2, runs: 1.0,  box: 4}
-  attacking: {push: 6.0,  shoot_preference: 0.08, rest: 3, runners: 3, runs: 1.35, box: 5}
+  defensive: {push: -5.0, shoot_preference: -0.05, rest: 5, covers: 3, runners: 1, runs: 0.85, box: 3}
+  balanced:  {push: 0.0,  shoot_preference: 0.0,  rest: 4, covers: 2, runners: 2, runs: 1.0,  box: 4}
+  attacking: {push: 6.0,  shoot_preference: 0.08, rest: 3, covers: 2, runners: 3, runs: 1.35, box: 5}
 pressing:     # starts: m from our goal the ball must be within before anybody goes to it; trigger:
               # how close to it (m) the nearest players must be; closes: how close they get (x);
               # commits: how often they go in for it, and tackle (x), both only until it's near our
@@ -137,7 +138,7 @@ manager:
   late: 70                 # minute from which the score changes his approach
   very_late: 82            # minute from which a side behind also goes direct and presses high
   protect_from: 80         # minute from which a side one goal up also drops its line a step
-  high_line: 0.68          # opponent back line he calls high: how far up it is, as a share of the way
+  high_line: 0.66          # opponent back line he calls high: how far up it is, as a share of the way
                            # from their goal to the ball
   press_zone: 40.0         # he judges their press while his side has the ball this near its goal
   press_radius: 10.0       # opponents this close to his ball carrier count as pressing him

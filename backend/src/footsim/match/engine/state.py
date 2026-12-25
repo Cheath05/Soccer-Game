@@ -85,5 +85,5 @@ class Restart:
     awarded_at: float = 0.0
     deadline: float = 0.0  # taken by then even if not everyone is in place
     placed: bool = True  # False while the ball is still where it went out
-    # Who goes where (pitch coordinates) as a free kick is put into the box (set_pieces.py).
+    # Who goes where (pitch coordinates) as it's put into the box (set_pieces.py).
     runs: dict[int, tuple[float, float]] = field(default_factory=dict)

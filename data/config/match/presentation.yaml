@@ -20,8 +20,9 @@ pace:                         # how that time is shared out (match/live/pace.py)
   fastest: 30                 # ...but never quicker than this
   gentle: 6                   # ...nor than this with "Speed through quiet play" switched off: a half
                               # then takes about ten minutes
-  setup: 14                   # and no quicker than this while a set piece in range is set up
+  setup: 20                   # and no quicker than this while a set piece in range is set up
   set_pieces: [corner, penalty, dangerous_free_kick]
+  shootout: 6                 # the walk up to each penalty of a shootout
   ahead: 12                   # match seconds the engine keeps ahead, to slow down before something
                               # happens rather than after it (from full pace that takes 6 of them)
   ease_in: 0.9                # real seconds to slow down from quick to action...

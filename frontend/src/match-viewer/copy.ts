@@ -28,6 +28,8 @@ function always(msg: Message) {
     finished: msg.finished,
     atBreak: msg.at_break,
     restart: msg.restart,
+    shootout: msg.shootout ?? null,
+    nextPeriod: msg.next_period ?? null,
     pendingSubs: msg.pending_subs,
     subsLeft: msg.subs_left,
   } satisfies Partial<LiveState>

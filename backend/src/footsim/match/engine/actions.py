@@ -272,15 +272,10 @@ def _takes_it_on(eng: "MatchEngine", i: int, team: int, seconds: float) -> None:
         rules = eng.defs.choosing.strolls
         if eng.group[i] is PositionGroup.GK or seconds < 0.3:
             return
-        angles = math.atan2((MID_Y - y) * 0.1, 8.0) + _WAYS
-        ways = np.column_stack((np.cos(angles), np.sin(angles)))
-        room = np.sqrt(((here + 5.0 * ways)[:, None, :] - theirs[None, :, :]) ** 2 @ np.ones(2)
-                       ).min(axis=1, initial=99.0)
-        inside = rules.inside * _infield(eng.defs.choosing.carries.central, y, y + 5.0 * ways[:, 1])
-        k = int(np.argmax(np.minimum(room, 9.0) + 3.0 * ways[:, 0] + inside))
-        if room[k] < rules.room:
+        way, room = _into_room(eng, here, theirs)
+        if room < rules.room:
             return
-        ahead = here[0] + ways[k] * min(rules.furthest, rules.effort * float(eng.top[i]) * seconds)
+        ahead = here[0] + way * min(rules.furthest, rules.effort * float(eng.top[i]) * seconds)
         clean, effort = False, rules.effort
     else:
         clean = x > LENGTH / 2 and bool(through.clean_through(
@@ -298,6 +293,40 @@ def _takes_it_on(eng: "MatchEngine", i: int, team: int, seconds: float) -> None:
     eng.carry_target = np.array(eng.to_pitch(team, *spot), dtype=np.float64)
     eng.carry_urgent = clean
     eng.carry_effort = effort
+
+
+def _into_room(eng: "MatchEngine", here: np.ndarray, theirs: np.ndarray
+               ) -> tuple[np.ndarray, float]:
+    """The best way for the man on the ball to take it while he looks up, forward and infield
+    rather than back, and how much room there is that way."""
+    x, y = here[0].tolist()
+    angles = math.atan2((MID_Y - y) * 0.1, 8.0) + _WAYS
+    ways = np.column_stack((np.cos(angles), np.sin(angles)))
+    room = np.sqrt(((here + 5.0 * ways)[:, None, :] - theirs[None, :, :]) ** 2 @ np.ones(2)
+                   ).min(axis=1, initial=99.0)
+    inside = eng.defs.choosing.strolls.inside * _infield(
+        eng.defs.choosing.carries.central, y, y + 5.0 * ways[:, 1])
+    k = int(np.argmax(np.minimum(room, 9.0) + 3.0 * ways[:, 0] + inside))
+    return ways[k], float(room[k])
+
+
+def _walks_on(eng: "MatchEngine", i: int, team: int) -> None:
+    """He has got to where he was taking it and hasn't made up his mind: he walks on with it into
+    the room there is, or away from whoever's near. Nobody stands over the ball for seconds."""
+    if eng.in_hands or eng.group[i] is PositionGroup.GK or eng.t < eng.act_from:
+        return
+    rules = eng.defs.choosing.strolls
+    if eng.carry_target is not None and math.hypot(
+            *(eng.carry_target - eng.pos[i]).tolist()) > rules.nearly:
+        return
+    x, y = eng.to_att(team, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
+    here = np.array([[x, y]])
+    way, _ = _into_room(eng, here, eng.att_pos(team, eng.outfield_indices(1 - team)))
+    ahead = here[0] + way * rules.further
+    spot = (clamp(ahead[0], 2.0, LENGTH - 2.0), clamp(ahead[1], 2.0, WIDTH - 2.0))
+    eng.carry_target = np.array(eng.to_pitch(team, *spot), dtype=np.float64)
+    eng.carry_urgent = False
+    eng.carry_effort = rules.walks
 
 
 def _infield(central: float, y: float, to: np.ndarray) -> np.ndarray:
@@ -344,15 +373,18 @@ def owner_tick(eng: "MatchEngine") -> None:
     i = eng.owner
     opps = eng.outfield_indices(1 - int(eng.team_of[i]))
     gaps = norms(eng.pos[opps] - eng.pos[i], axis=1)
-    if not eng.in_hands and duels.contest(eng, i, opps, gaps):
+    if not eng.in_hands and (duels.contest(eng, i, opps, gaps) or duels.smother(eng, i)):
         return
     _turn(eng, i, int(eng.team_of[i]))
     if eng.t >= eng.decide_at or (
             eng.t >= eng.act_from and not eng.taking_on and not eng.in_hands
             and _hurried(eng, i, opps, gaps)):
         decide(eng, i)
-    elif eng.t >= eng.look_at:
-        decide(eng, i, look=True)
+    else:
+        if eng.t >= eng.look_at:
+            decide(eng, i, look=True)
+        if eng.owner == i:
+            _walks_on(eng, i, int(eng.team_of[i]))
 
 
 def _hurried(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> bool:
@@ -449,7 +481,10 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
     if mode is None and first:  # nothing on first time: he takes a touch
         options.append((rules.first_time.touch, "touch", None))
     elif mode is None:
-        options += _carry_options(eng, i, team, ball, pressure, unit)
+        carries = _carry_options(eng, i, team, ball, pressure, unit)
+        if options and options[0][1] == "shot" and away < rules.carries.in_range.within:
+            carries = _for_a_better_shot(eng, i, team, ball, carries, xg)
+        options += carries
 
     if not options:
         return
@@ -487,7 +522,9 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
         eng.target[i] = carry
         eng.urgent[i] = payload.urgent
         eng.effort[i] = payload.effort
-        eng.decide_at = eng.t + rules.carries.again[payload.urgent]
+        soon = rules.carries.in_range
+        eng.decide_at = eng.t + (min(soon.again, rules.carries.again[1]) if away < soon.within
+                                 else rules.carries.again[payload.urgent])
 
 
 def _rushed(eng: "MatchEngine", rating: float) -> float:
@@ -750,9 +787,11 @@ def _cross_to(eng: "MatchEngine", j: int, x: float, y: float,
               mode: str | None) -> tuple[float, float] | None:
     """Where a cross for ``j`` would be aimed (attacking frame), if he's one to aim for: at the
     spot he's going for in the box, as far towards it as he'll get in time."""
-    if mode == "into_box":  # a free kick: where he's to meet it
-        run = eng.runs_in.get(j)
-        return eng.to_att(int(eng.team_of[j]), *run) if run is not None else None
+    run = eng.runs_in.get(j) if mode is not None else None
+    if mode == "into_box" and run is None:
+        return None
+    if run is not None:  # a set piece: where he's to meet it
+        return eng.to_att(int(eng.team_of[j]), *run)
     if mode is None and eng.intent[j] is Intent.BOX:
         sx, sy = eng.spot[j].tolist()
         gap = math.hypot(sx - x, sy - y)
@@ -830,6 +869,7 @@ def _carry_options(eng: "MatchEngine", i: int, team: int, ball: np.ndarray,
         nearest, blockers = [0] * len(aims), [20.0] * len(aims)
     cost = float(loss_cost(eng.defs.worth, bx, by))
     reply = eng.defs.worth.reply
+    past_him = _past_the_keeper(eng, i, team, gets)
     inside = carries.inside * _infield(carries.central, by, aims[:, 1])
     # With somebody at his shoulder he can lose it whichever way he goes.
     keeps = rules.keeps - rules.shadowed * (1 + others) * clamp(
@@ -851,6 +891,7 @@ def _carry_options(eng: "MatchEngine", i: int, team: int, ball: np.ndarray,
                                   - eng.defs.duels.crowd.edge * others))
             wide_of = clamp((blocker - rules.met) / (rules.clear - rules.met), 0.0, 1.0)
             p_keep = past + (p_keep - past) * wide_of
+        p_keep *= float(past_him[n])
         gains = p_keep * (float(value[n]) - reply) - (1 - p_keep) * cost
         at_him = blocker < rules.met
         pull = (gains / unit + safe * p_keep + carries.runs + carries.at_a_man * at_him
@@ -872,6 +913,40 @@ def _carry_options(eng: "MatchEngine", i: int, team: int, ball: np.ndarray,
         options.append((gains / unit + safe * keep + carries.waits, "carry",
                         CarryOption((bx, by), False)))
     return options
+
+
+def _for_a_better_shot(eng: "MatchEngine", i: int, team: int, ball: np.ndarray,
+                       options: list[Option], xg: float) -> list[Option]:
+    """With a shot worth ``xg`` on, ``i`` takes it on only for a better one: each way he could go is
+    worth no more than the shot at the end of it, if he still has it by then."""
+    at_once, better = eng.defs.choosing.carries.in_range.later
+    result: list[Option] = []
+    for pull, kind, payload in options:
+        way = np.array(payload.target) - ball if isinstance(payload, CarryOption) else ball * 0
+        far = float(norm(way))
+        if far > 1e-6:
+            spot = ball + way * min(1.0, eng.defs.duels.carrying.gains / far)
+            x, y = spot.tolist()
+            there = shot_chance(eng, i, team, x, y).xg * float(
+                _past_the_keeper(eng, i, team, spot[None])[0])
+            pull = min(pull, _shot_pull(eng, i, team, x, y, max(there, 1e-3))
+                       - at_once - better * xg)
+        result.append((pull, kind, payload))
+    return result
+
+
+def _past_the_keeper(eng: "MatchEngine", i: int, team: int, spots: np.ndarray) -> np.ndarray:
+    """How likely ``i`` is to still have the ball at each of ``spots``, for all their keeper can do:
+    the closer he takes it to him in his box, the surer he goes down at his feet."""
+    keeper = eng.keeper(1 - team)
+    if keeper is None or eng.t < eng.tackle_ready[keeper] or float(
+            spots[:, 0].max()) < LENGTH - BOX_DEPTH:
+        return np.ones(len(spots))
+    rules = eng.defs.duels.smothers
+    away = norms(spots - eng.att_points(team, eng.pos[[keeper]])[0], axis=1)
+    near = clip(1 - (away - rules.reach) / rules.sees, 0.0, 1.0)
+    result: np.ndarray = 1 - near * (rules.fouls + duels.smother_chance(eng, keeper, i))
+    return result
 
 
 # --- passes ----------------------------------------------------------------------------
@@ -1888,7 +1963,11 @@ def _save_window(eng: "MatchEngine", team: int, keeper: int | None, bx: float,
     still pass within the keeper's dive, or None if no shot on target does."""
     if keeper is None:
         return None
-    kx, ky = eng.to_att(team, float(eng.pos[keeper, 0]), float(eng.pos[keeper, 1]))
+    return reachable(bx, by, *eng.to_att(team, *eng.pos[keeper].tolist()))
+
+
+def reachable(bx: float, by: float, kx: float, ky: float) -> tuple[float, float] | None:
+    """That stretch for a keeper at (kx, ky)."""
     found = within_his_dive(bx, by, kx, ky, KEEPER_DIVE)
     if found is None:
         return None

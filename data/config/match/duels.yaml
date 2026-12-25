@@ -18,8 +18,16 @@ crowd:                    # more of them round the ball
   tackles: 0.7            # ...makes a tackle this much likelier (share of the rate)...
   edge: 0.35              # ...and gives whoever makes it this much more of an edge
   most: 3
+patience: {after: 0.7, grows: 2.5}   # near his own goal he doesn't stand there for ever: after this
+                          # long (s) on the carrier he's this much likelier to go in for each second
 careful_in_own_box: 0.45  # tackle rate in his own box (defenders stay on their feet)
 box_foul_scale: 0.14      # fouls in his own box (a penalty) are that much rarer
+smothers:                 # a keeper goes down at the feet of a man in his box...
+  reach: 2.4              # ...who's got this close (m) to him with the ball
+  rate: 5.0               # times a second he does, once he has
+  edge: 0.5               # log odds he gets it, against an equal (gk_one_on_ones and dribbling)...
+  fouls: 0.04             # ...and he brings him down this often
+  sees: 3.0               # m beyond his reach a man on the ball already thinks of him
 poked: [5.0, 12.0]        # m/s a ball poked loose runs away at (near a touchline it often goes out
                           # instead: passing.yaml touchline)
 tackle_cooldown: 1.3      # seconds before the same defender can tackle again

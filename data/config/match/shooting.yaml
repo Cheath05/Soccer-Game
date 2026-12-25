@@ -7,9 +7,8 @@
 # shot's xG. The choice to shoot, the header's choice to go for goal and the recorded xG all
 # use it. The shooter's finishing and the keeper then move the real chance around it.
 chance:
-  intercept: -0.42     # the fit said -0.2377, give or take 0.48: 12 to 16% less than that a shot,
-                       # as the engine's are taken from better places on average than real ones, which
-                       # are worth .12 each (docs/calibration/20261225-smoothing-the-edges.md)
+  intercept: -0.2377   # as fitted, give or take 0.48. (It was -0.42 while men walked the ball in and
+                       # broke clean through eleven times a match: 25 Dec)
   angle: 1.1699        # per radian the posts make from the ball
   distance: -0.1127    # per metre to the goal's centre
   header: -0.8583

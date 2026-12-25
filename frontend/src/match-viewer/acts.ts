@@ -143,7 +143,12 @@ export class Script {
   readonly calls: Call[] = []
   private read = 0
   private cut = 0
-  private shot: { t: number; p: number; y: number; z: number; act: Act | null; header: boolean } | null = null
+  private shot: { t: number; p: number; from: [number, number]; y: number; z: number; act: Act | null; header: boolean } | null = null
+
+  /** A shootout has been won: when, and by whom. */
+  won: { t: number; team: number } | null = null
+  /** A shootout's kicks: from when it's whose turn, and which side attacks the goal on the right. */
+  readonly turns: { t: number; right: number }[] = []
 
   private readonly tape: Tape
   private readonly track: Track
@@ -163,6 +168,8 @@ export class Script {
       this.cut = cut
       for (const list of [...this.acts, this.deads, this.flights, this.calls]) list.length = 0
       this.shot = null
+      this.won = null
+      this.turns.length = 0
     }
     if (this.read < gone) this.read = gone
     while (this.read - gone < actions.length) {
@@ -175,7 +182,7 @@ export class Script {
   /** Let go of what was over well before ``t``. */
   forget(t: number) {
     for (const list of this.acts) while (list.length && list[0].t < t) list.shift()
-    for (const list of [this.deads, this.flights, this.calls]) while (list.length > 1 && list[0].t < t) list.shift()
+    for (const list of [this.deads, this.flights, this.calls, this.turns]) while (list.length > 1 && list[0].t < t) list.shift()
   }
 
   /** The restart being waited for at ``t``. */
@@ -327,8 +334,16 @@ export class Script {
         break
       }
       case 'duel': {
-        const act = this.add(a.slide ? 'slide' : 'tackle', a.p, a.t, a.x, a.y)
-        this.foot(act)
+        // a keeper goes down at his feet, hands first
+        const act = this.add(a.smother ? 'dive' : a.slide ? 'slide' : 'tackle', a.p, a.t, a.x, a.y)
+        if (a.smother) {
+          act.hands = a.outcome === 'won'
+          act.high = 0.03
+          act.far = 0.7
+          act.z = 0.1
+          act.reach = 1.6
+          act.beaten = a.outcome !== 'won'
+        } else this.foot(act)
         act.reach = a.outcome === 'beaten' ? 0.4 : 1.1
         if (a.o < 0) break
         if (a.outcome === 'foul') this.fall(a.o, a.t, 0.9)
@@ -368,7 +383,9 @@ export class Script {
         // the keeper sees it late, and goes the way it's going
         const line = a.x > 52.5 ? 105 : 0
         const keeper = roles.keeper(1 - sideOf(a.p))
-        this.shot = { t, p: a.p, y: a.aim[0], z: a.aim[1], act: null, header: a.header }
+        // for a penalty he has to guess, and half of those that go in he guesses wrong
+        const fooled = a.penalty && a.outcome === 'goal' && Math.floor(a.t * 10) % 2 === 0
+        this.shot = { t, p: a.p, from: [a.x, a.y], y: fooled ? 68 - a.aim[0] : a.aim[0], z: fooled ? 0.5 : a.aim[1], act: null, header: a.header }
         if (keeper < 0 || a.outcome === 'blocked') break
         const arrives = t + Math.max(0.2, Math.hypot(line - a.x, a.aim[0] - a.y) / 21)
         const wide = Math.abs(a.aim[0] - 34)
@@ -376,7 +393,7 @@ export class Script {
         // well wide or over the top: he watches it
         if (a.outcome === 'off' && (wide > 4.8 || a.aim[1] > 3.3)) break
         // (if he does get to it, the save says so)
-        this.shot.act = this.beaten(keeper, arrives, line, a.aim[0], a.aim[1])
+        this.shot.act = this.beaten(keeper, t, arrives, a.x, a.y, line, this.shot.y, this.shot.z)
         break
       }
       case 'save': {
@@ -407,14 +424,19 @@ export class Script {
         // beaten: he gets there a moment late
         const s = this.shot
         if (s?.act) {
-          const { p, y, z } = { p: s.act.p, y: s.y, z: s.z }
+          const p = s.act.p
           this.drop(p, s.act)
-          this.beaten(p, a.t + 0.16, a.x > 52.5 ? 105 : 0, y, z)
+          this.beaten(p, s.t, a.t + 0.16, s.from[0], s.from[1], a.x > 52.5 ? 105 : 0, s.y, s.z)
         }
         this.shot = null
         this.call({ t: a.t, kind: 'goal', p: a.p, team: a.team, x: a.x, y: a.y })
         break
       }
+      case 'pen':
+        this.met(t)
+        this.shot = null
+        if (a.winner >= 0) this.won = { t: a.t, team: a.winner }
+        break
       case 'offside':
         this.call({ t: a.t, kind: 'offside', p: a.p, team: 1 - sideOf(Math.max(0, a.p)), x: a.x, y: a.y })
         break
@@ -422,6 +444,7 @@ export class Script {
         this.met(a.t)
         this.shot = null
         this.deads.push({ t: a.t, until: Infinity, kind: a.kind, variant: a.variant, team: a.team, x: a.x, y: a.y })
+        if (a.shootout) this.turns.push({ t: a.t, right: a.x > 52.5 ? a.team : 1 - a.team })
         break
       case 'taken': {
         const d = this.deads[this.deads.length - 1]
@@ -460,9 +483,20 @@ export class Script {
     return act
   }
 
-  /** How he goes for one that he doesn't reach. */
-  private beaten(p: number, t: number, x: number, y: number, z: number): Act | null {
-    const act = this.save(p, t, x, y, z, 0.9)
+  /** How he goes for one that he doesn't reach, struck at ``t`` from (``x``, ``y``) and over ``line``
+   * at ``arrives``: as it passes him, if it passes near enough to be worth a dive. Not when it was
+   * struck from behind him, or goes by well out of his reach: he can only watch it, or run back. */
+  private beaten(p: number, t: number, arrives: number, x: number, y: number, line: number, aimY: number, aimZ: number): Act | null {
+    this.track.man(p, Math.min(arrives, this.track.newest), two)
+    if (Math.abs(line - two[0]) < 4) return this.late(this.save(p, arrives, line, aimY, aimZ, 0.9)) // he's in his goal
+    const share = clamp((two[0] - x) / (line - x || 1), -1, 1)
+    if (share <= 0) return null
+    const by = y + (aimY - y) * share
+    if (Math.abs(by - two[1]) > 4.5) return null
+    return this.late(this.save(p, t + (arrives - t) * share, two[0], by, aimZ * share, 0.9))
+  }
+
+  private late(act: Act | null): Act | null {
     if (act) act.beaten = true
     return act
   }

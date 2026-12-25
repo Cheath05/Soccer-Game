@@ -27,6 +27,17 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.277"
+  date: "2026-12-25"
+  title: Defenders who defend, and nobody freezes
+  changes:
+    - "However far up your side goes, two or three defenders now stay behind the other team's furthest forward, so a long ball is no longer a free run at goal. Mentality decides how many."
+    - "Nobody walks the ball into the net any more. The keeper comes right out and goes down at the feet of a man who brings it up to him, so forwards shoot sooner, pass, or have to get round him. With the goal open a man shoots, and doesn't carry it on along the line."
+    - "Near his own goal a defender facing the man on the ball goes in for it instead of standing there, and you see him jab at the ball while he waits for his moment."
+    - "Players no longer freeze. They keep moving while they wait for a corner or a free kick, attack the ball as it comes in with their markers beside them, and walk on with it while they make up their minds. Coming back to a match while a corner waits no longer finds everyone standing still."
+    - "Penalty shootouts can be watched: when a cup tie goes to penalties, every kick is played out, with the walk up, the save or the net, and a board showing who has scored and who is next. The winners run to the man who won it. Instant result still skips it."
+    - "Keepers no longer run far out of their goal for a ball the other side will get to first, and don't dive at one that has already gone past them."
+
 - version: "1.276"
   date: "2026-12-25"
   title: Every competition from every career, and whole brackets

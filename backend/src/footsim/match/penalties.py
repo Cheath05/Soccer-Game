@@ -1,4 +1,5 @@
-"""Penalty kicks and shootouts, shared by both match engines."""
+"""Penalty kicks and shootouts, shared by the match engines. The agent engine plays its shootouts
+out kick by kick (match/engine/shootout.py), by the same chances and the same rules."""
 
 import numpy as np
 
@@ -23,20 +24,23 @@ def shootout(
     """Five kicks each (stopping once decided), then sudden death. Best takers go first."""
     home = sorted(home_takers, key=lambda p: -p.attr("penalties"))
     away = sorted(away_takers, key=lambda p: -p.attr("penalties"))
-    scores = [0, 0]
+    scores, taken = [0, 0], [0, 0]
     sides = ((home, away_keeper), (away, home_keeper))
-    for kick in range(5):
-        for side, (takers, keeper) in enumerate(sides):
-            if rng.random() < penalty_probability(takers[kick % len(takers)], keeper):
-                scores[side] += 1
-            home_left = 4 - kick
-            away_left = 5 - kick if side == 0 else 4 - kick
-            if scores[0] + home_left < scores[1] or scores[1] + away_left < scores[0]:
-                return scores[0], scores[1]
-    kick = 5
-    while scores[0] == scores[1]:
-        for side, (takers, keeper) in enumerate(sides):
-            if rng.random() < penalty_probability(takers[kick % len(takers)], keeper):
-                scores[side] += 1
-        kick += 1
+    while decided((scores[0], scores[1]), (taken[0], taken[1])) < 0:
+        side = 0 if taken[0] == taken[1] else 1
+        takers, keeper = sides[side]
+        if rng.random() < penalty_probability(takers[taken[side] % len(takers)], keeper):
+            scores[side] += 1
+        taken[side] += 1
     return scores[0], scores[1]
+
+
+def decided(score: tuple[int, int], taken: tuple[int, int]) -> int:
+    """Who has won a shootout with these goals from so many kicks each (0 or 1), or -1 while it
+    can still go either way."""
+    most = max(5, *taken)
+    if score[0] > score[1] + most - taken[1]:
+        return 0
+    if score[1] > score[0] + most - taken[0]:
+        return 1
+    return -1

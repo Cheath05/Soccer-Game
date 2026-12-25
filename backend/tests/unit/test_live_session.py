@@ -21,14 +21,17 @@ def world() -> World:
     return get_world()
 
 
-def _engine(world: World) -> MatchEngine:
+def _engine(world: World, seed: int = 25) -> MatchEngine:
     home = synthetic_sheet(world.defs, world.picker, 1, 73)
     away = synthetic_sheet(world.defs, world.picker, 2, 71, formation="4-4-2")
-    return MatchEngine(world.defs, home, away, derive_rng(25, "live"), record=False)
+    return MatchEngine(world.defs, home, away, derive_rng(seed, "live"), record=False)
 
 
-def _session(world: World) -> LiveSession:
-    return LiveSession(_engine(world), world, world.defs.presentation, user_team=0)
+SCORES = 26  # a match with an early goal: the usual one (25) has none
+
+
+def _session(world: World, seed: int = 25) -> LiveSession:
+    return LiveSession(_engine(world, seed), world, world.defs.presentation, user_team=0)
 
 
 def _play(session: LiveSession, now: float, seconds: float) -> float:
@@ -200,7 +203,7 @@ def test_the_picture_carries_on_through_speed_changes_and_pauses(world: World) -
     """Play-test, 30 Sep: slowing from 8x to 1x made the picture jump 13-18 match seconds ahead.
     The timeline restarted from where the engine had got to, which runs ahead of the screen,
     instead of from the moment on screen."""
-    session = _session(world)
+    session = _session(world)  # no goal, which would hold the picture, in the first minutes
     session.apply({"type": "resume"}, 0.0)
     now = _play(session, 0.0, 3.0)
     for cmd in ({"type": "speed", "value": 8}, {"type": "speed", "value": 1},
@@ -339,7 +342,7 @@ def _first_goal(session: LiveSession, now: float) -> tuple[float, Hold]:
 def test_a_goal_holds_the_picture_while_the_scorer_is_shown(world: World) -> None:
     """Play-test, 30 Sep: the user wants a pause and a banner at each goal, so it can't be
     missed at any speed."""
-    session = _session(world)
+    session = _session(world, SCORES)
     now, hold = _first_goal(session, 0.0)
     goal_t = hold.t
     pause = session.p.goal_pause
@@ -434,7 +437,8 @@ def test_a_reloaded_page_finds_the_match_where_it_was(world: World) -> None:
         b - a for a, b in zip(times, times[1:], strict=False)) < 0.11
     assert init["clock"]["elapsed"] == pytest.approx(t, abs=0.01)
     assert all(line["t"] <= t for line in init["feed"])
-    assert init["actions"] and all(a["t"] >= times[0] - 1.01 for a in init["actions"])
+    early = [a["k"] for a in init["actions"] if a["t"] < times[0] - 1.01]
+    assert init["actions"] and early in ([], ["restart"])  # the one play's waiting for
     # The page then gets what follows, once.
     again = Viewer(session, viewer.now)
     session.apply({"type": "resume"}, viewer.now)
@@ -626,3 +630,21 @@ def test_quiet_play_need_not_be_hurried_through(world: World, seen: Viewer) -> N
     after = _play(session, now, 60.0)
     assert session.shown(after) - before <= 60.2 * most
     assert max(rate for _, rate in session.state(after)["pace"]) <= most
+
+
+def test_a_viewer_who_joins_while_a_set_piece_waits_is_told_about_it(world: World) -> None:
+    """25 Dec: opened or come back to in the middle of a corner, everyone stood stock still."""
+    session = _session(world)
+    session.apply({"type": "resume"}, 0.0)
+    now, seen = 0.0, {True: 0, False: 0}
+    while min(seen.values()) < 3 and now < 120:
+        now = _play(session, now, 0.5)
+        actions = session.init_message(("Home", "Away"), now)["actions"]
+        first = session.past[0][0] - session.p.actions_before if session.past else 0.0
+        before = [e for e in session.engine.log if e.t < first - 0.01
+                  and e.kind in ("restart", "restart_taken")]
+        waits = bool(before) and before[-1].kind == "restart"
+        assert [a["t"] for a in actions if a["t"] < first - 0.01] == (
+            [before[-1].t] if waits else [])
+        seen[waits] += 1
+    assert min(seen.values()) >= 3

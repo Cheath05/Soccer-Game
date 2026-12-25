@@ -288,9 +288,11 @@ export function ready(p: Pose, m: Motion): Pose {
   return p
 }
 
+const JAB = 1.3 // seconds from one jab at the ball to the next
+
 /** Side-on to the man with the ball, low, the arms out: a defender holding him up. ``lead`` -1 with
  * his left foot nearer him, 1 his right. */
-export function jockey(p: Pose, m: Motion, lead: number): Pose {
+export function jockey(p: Pose, m: Motion, lead: number, close = 0): Pose {
   if (m.speed > 0.5) moving(p, m)
   else ready(p, m)
   p[P.hipH] -= 0.07
@@ -303,6 +305,17 @@ export function jockey(p: Pose, m: Motion, lead: number): Pose {
   p[P.turn] += -0.3 * lead
   const w = 0.03 * Math.sin(m.beat * 4.3)
   arms(p, 0.18, 0.3 + w, -0.24, 0.18, 0.3 - w, -0.24)
+  // within reach of it he keeps threatening the ball: a foot out at it and back, first one, then the other
+  const beat = m.beat / JAB
+  const at = beat - Math.floor(beat)
+  const jab = close * (at < 0.3 ? Math.sin((at / 0.3) * Math.PI) : 0)
+  if (jab > 0) {
+    const foot = Math.floor(beat) % 2 ? P.footL : P.footR
+    p[foot] += 0.42 * jab
+    p[foot + 1] += 0.05 * jab
+    p[P.hipH] -= 0.05 * jab
+    p[P.lean] += 0.12 * jab
+  }
   return p
 }
 

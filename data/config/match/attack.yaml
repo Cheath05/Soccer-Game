@@ -22,6 +22,13 @@ shape:
   back: [12.0, 69.0]       # ...never deeper or higher than this from our goal...
   meets: 7.0               # ...and it comes up to this far (m) short of their forwards, past the
                            # one who's gone to the ball
+  covers:                  # but a few always stay goal-side of their furthest forward, however far
+                           # up the rest go: as many as mentality says (tactics.yaml covers)
+    behind: [9.0, 5.0]     # m behind him the deepest of them stands, and the next ones. In the 60
+                           # matches in shape.yaml the deepest man is 8 to 11 m behind him
+    apart: 9.0             # m either side of him the first two keep, at most
+    centre: 6.0            # a centre-back stays rather than another man this much (m) deeper
+    least: 4.0             # m from our own goal, however deep he is
   length: [44.0, 30.0]     # m from the back line to the forwards, with the ball by our own box
                            # and in their third...
   pins: 0.55               # ...who stand this far on from there towards their last line...

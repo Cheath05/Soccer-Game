@@ -16,8 +16,9 @@ from enum import StrEnum
 
 from footsim.defs.match import ClockDef
 
-PERIOD_SECONDS = {1: 45 * 60, 2: 45 * 60, 3: 15 * 60, 4: 15 * 60}
-PERIOD_START_MINUTE = {1: 0, 2: 45, 3: 90, 4: 105}
+SHOOTOUT = 5  # the period a penalty shootout is: it has no clock
+PERIOD_SECONDS = {1: 45 * 60, 2: 45 * 60, 3: 15 * 60, 4: 15 * 60, SHOOTOUT: 60 * 60}
+PERIOD_START_MINUTE = {1: 0, 2: 45, 3: 90, 4: 105, SHOOTOUT: 120}
 
 
 class ClockState(StrEnum):
@@ -58,7 +59,7 @@ class MatchClock:
 
     @property
     def in_added_time(self) -> bool:
-        return self.elapsed >= self.regulation
+        return self.period != SHOOTOUT and self.elapsed >= self.regulation
 
     @property
     def minute(self) -> int:
@@ -91,6 +92,8 @@ class MatchClock:
     def display(self) -> str:
         """The scoreboard clock: ``MM:SS``, with added time shown after the period's end
         (``45:00 +1:37``)."""
+        if self.period == SHOOTOUT:
+            return "Pens"
         start = PERIOD_START_MINUTE[self.period] * 60
         if self.state is ClockState.BREAK and self.elapsed == 0:
             return _mmss(start)
@@ -100,6 +103,8 @@ class MatchClock:
 
     def label(self) -> str:
         """How an event's time is written: ``23'``, or ``45+2'`` in added time."""
+        if self.period == SHOOTOUT:
+            return "Pens"
         end = PERIOD_START_MINUTE[self.period] + int(self.regulation // 60)
         if self.in_added_time:
             return f"{end}+{int((self.elapsed - self.regulation) // 60) + 1}'"

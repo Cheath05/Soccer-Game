@@ -136,7 +136,7 @@ export type Action = Did &
     | { k: 'header'; o: number | null; won: string }
     | { k: 'claim' }
     | { k: 'clear'; headed: boolean }
-    | { k: 'duel'; o: number; outcome: 'won' | 'beaten' | 'foul'; slide: boolean }
+    | { k: 'duel'; o: number; outcome: 'won' | 'beaten' | 'foul'; slide: boolean; smother?: boolean }
     | { k: 'foul'; o: number; card: 'none' | 'yellow' | 'second_yellow' | 'red'; penalty: boolean }
     | {
         k: 'shot'
@@ -146,14 +146,17 @@ export type Action = Did &
         outcome: 'goal' | 'saved' | 'off' | 'blocked'
         aim: [number, number] // where it crosses the goal line's plane: y and height
         xg: number
+        shootout?: boolean
       }
+    // what a penalty in a shootout came to, and who has won it (-1: nobody yet)
+    | { k: 'pen'; scored: boolean; winner: number }
     | { k: 'save'; how: 'catch' | 'tip' | 'parry'; z: number }
     // a shot or a cross: cleared, corner, throw, loose; or a pass that came off him: pass. The engine may
     // add more, so anything else is an ordinary block
     | { k: 'block'; how: string }
     | { k: 'goal'; team: number; own_goal: boolean; penalty: boolean; assist: number | null }
     | { k: 'offside' }
-    | { k: 'restart'; kind: string; variant: string; team: number }
+    | { k: 'restart'; kind: string; variant: string; team: number; shootout?: boolean }
     | { k: 'taken'; kind: string; variant: string }
     | { k: 'injury' }
     | { k: 'sub' }
@@ -191,6 +194,17 @@ export interface LiveState {
   feed: FeedItem[] // newest first
   status: Status
   pens: [number, number] | null // a shoot-out's score, once it's over
+  shootout: ShootoutInfo | null // ...and how it stands meanwhile
+  nextPeriod: number | null // at a break: the period to come (clock.ts SHOOTOUT)
+}
+
+/** A penalty shootout so far, as far as it has been seen. */
+export interface ShootoutInfo {
+  score: [number, number]
+  first: number // the side that goes first
+  kicks: [team: number, scored: boolean, taker: string][]
+  next: string | null // who's taking the next one, or is walking up
+  winner: number // -1: nobody yet
 }
 
 // The engine's debug snapshot (sent only while the viewer asks for it; see

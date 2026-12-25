@@ -29,11 +29,19 @@ class KeeperUpDef(DefModel):
     across: float = Field(ge=0, le=1)
 
 
+class CoversDef(DefModel):
+    behind: tuple[float, float]
+    apart: float = Field(ge=0)
+    centre: float = Field(ge=0)
+    least: float = Field(ge=0)
+
+
 class AttackShapeDef(DefModel):
     trail: tuple[float, float]
     between: tuple[float, float]
     back: tuple[float, float]
     meets: float
+    covers: CoversDef
     length: tuple[float, float]
     pins: float = Field(ge=0, le=1)
     reach: float = Field(ge=0)

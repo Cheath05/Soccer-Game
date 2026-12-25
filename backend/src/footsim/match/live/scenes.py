@@ -38,7 +38,7 @@ class Scenes:
         self.engine = engine
         self.world = world
         self.user_team = user_team
-        self.now: Entry = {}
+        self.now: Entry = {"shootout": None}
         self.fresh: set[str] = set()
         self.coming: deque[Scene] = deque()
         self.noted: Entry = {}  # how things stand in the last scene of all
@@ -55,6 +55,7 @@ class Scenes:
         view: Entry = {
             "score": list(e.score),
             "clock": (round(e.t - clock.elapsed, 1), clock.period, clock.state, clock.announced),
+            "shootout": _shootout(e),
             "restart": ({"kind": restart.kind, "variant": restart.variant, "team": restart.team}
                         if restart is not None else None),
             "instructions": [dict(e.instructions[0]), dict(e.instructions[1])],
@@ -170,7 +171,8 @@ class Scenes:
             team = int(e.team_of[i])
             line = e.lines[sp.player_id]
             result = (e.score[team] > e.score[1 - team]) - (e.score[team] < e.score[1 - team])
-            minutes = (e.left.get(sp.player_id, e.t) - e.entered.get(sp.player_id, 0.0)) / 60
+            minutes = (e.left.get(sp.player_id, e.now_played)
+                       - e.entered.get(sp.player_id, 0.0)) / 60
             players.append({
                 "index": i, "team": team, "player_id": sp.player_id, "name": sp.player.name,
                 "short_name": sp.player.short_name, "number": sp.number,
@@ -214,6 +216,20 @@ class Scenes:
         vacant = [{"id": sl.id, "position": sl.position}
                   for sl in e.formation[self.user_team].slots if sl.id not in held]
         return {"players": players, "bench": bench, "vacant_slots": vacant}
+
+
+def _shootout(e: MatchEngine) -> Entry | None:
+    """The penalties taken so far, for the scoreboard, and whose turn it is."""
+    so = e.shootout
+    if so is None:
+        return None
+    taken = [k for k in so.kicks[:len(so.kicks) - (so.stage == "flight")]]
+    return {"score": list(e.pens or (0, 0)), "winner": so.winner if so.stage == "over" else -1,
+            "first": so.first,
+            "kicks": [[k.team, k.outcome == "goal", e.players[k.taker].player.short_name]
+                      for k in taken],
+            "next": e.players[so.taker].player.short_name if so.stage in ("walk", "flight")
+            else None}
 
 
 def _placed(seen: list[Entry], told: list[Entry], team: int) -> list[Entry]:

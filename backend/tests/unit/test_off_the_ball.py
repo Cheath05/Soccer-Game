@@ -252,6 +252,38 @@ def test_only_the_keeper_whose_side_took_a_corner_stays_out(engine: MatchEngine)
         assert (away > 12.0) is comes_out
 
 
+@pytest.mark.parametrize("closed", [False, True])
+def test_a_man_who_takes_his_time_on_the_ball_walks_on_with_it(
+        engine: MatchEngine, monkeypatch: pytest.MonkeyPatch, closed: bool) -> None:
+    """25 Dec: he took it a few metres, got there, and stood over it for the rest of the time he
+    took to make up his mind: 3 s or more, 18 times a match."""
+    i = _carrier(engine)
+    _in_place(engine, i, 45.0)
+    if closed:  # an opponent holding him up, who doesn't go in for it
+        rival = _carrier(engine, 1)
+        engine.pos[rival] = engine.to_pitch(0, 48.5, MID_Y)
+    engine.tackle_ready[:] = engine.t + 99.0
+    engine.act_from, engine.decide_at = engine.t + 0.5, engine.t + 9.0
+    monkeypatch.setattr(actions, "decide", lambda *args, **kwargs: None)  # nor for a run
+    standing = 0
+    for _ in range(80):
+        engine.step()
+        if engine.owner != i:
+            break
+        standing = 0 if engine.pace[i] > 0.5 else standing + 1
+        assert standing < 15 and engine.pace[i] < 0.5 * engine.top[i]
+    assert engine.t > 104.0
+
+
+def test_a_keeper_with_the_ball_at_his_feet_doesnt_wander_off_with_it(engine: MatchEngine) -> None:
+    keeper = engine.keeper(0)
+    assert keeper is not None
+    _in_place(engine, keeper, 8.0)
+    engine.decide_at, engine.act_from = engine.t + 4.0, engine.t
+    actions.owner_tick(engine)
+    assert engine.carry_target is None
+
+
 # --- the box, and what comes out of it -------------------------------------------------------
 
 
@@ -535,3 +567,65 @@ def test_a_keeper_hurries_across_when_play_is_switched(engine: MatchEngine) -> N
     behaviours.update_targets(engine)
     assert engine.effort[keeper] > engine.defs.movement.gaits.jog
     assert engine.group[keeper] is PositionGroup.GK
+
+
+# --- nobody's left on his own, and nobody stands off ------------------------------------------
+
+
+def test_somebody_stays_goal_side_of_their_furthest_forward(world: World) -> None:
+    """With the ball deep in their half our back line comes up, but not past a lone striker who
+    stays on halfway: a ball over the top mustn't be a free run."""
+    for mentality, stay in (("defensive", 3), ("balanced", 2), ("attacking", 2)):
+        engine = _engine(world, {"mentality": mentality})
+        away = _carrier(engine, 1)
+        for _ in range(25):
+            engine.ready[:] = [engine.t + 99.0] * len(engine.players)
+            _has_it(engine, away, 84.0)
+            behaviours.update_targets(engine)
+            engine.pos[:] = engine.target
+            striker = int(engine.outfield_indices(0)[-1])
+            engine.pos[striker] = engine.to_pitch(1, 50.0, MID_Y + 6.0)
+        ours = np.sort(_at(engine, 1, engine.target[engine.outfield_indices(1)])[:, 0])
+        assert ours[0] <= 50.0 - 7.0, mentality
+        assert int((ours < 50.0).sum()) >= stay, mentality
+
+
+def _at_the_keeper(engine: MatchEngine, away: float) -> tuple[int, int]:
+    """The home keeper 5 m off his line, and an away man with the ball ``away`` m from him."""
+    forward, keeper = _clean_through(engine, defender=None)
+    engine.pos[keeper] = engine.to_pitch(0, 5.0, MID_Y)
+    engine.pos[forward] = engine.ball[:] = engine.to_pitch(0, 5.0 + away, MID_Y)
+    return forward, keeper
+
+
+def test_a_keeper_goes_down_at_the_feet_of_a_man_who_walks_it_up_to_him(world: World) -> None:
+    got = past = 0
+    for seed in range(60):
+        engine = _engine(world)
+        engine.rng = derive_rng(seed, "smother")
+        forward, keeper = _at_the_keeper(engine, 1.5)
+        for _ in range(20):
+            if duels.smother(engine, forward):
+                break
+        got += engine.owner == keeper and engine.in_hands
+        past += engine.owner == forward
+    assert got > past > 0
+    engine = _engine(world)
+    forward, _ = _at_the_keeper(engine, 6.0)
+    assert not any(duels.smother(engine, forward) for _ in range(50))
+
+
+def test_a_man_thinks_twice_about_taking_it_right_up_to_the_keeper(engine: MatchEngine) -> None:
+    forward, _ = _at_the_keeper(engine, 6.0)
+    ball = engine.att_points(1, engine.ball[None])
+    keeps = actions._past_the_keeper(engine, forward, 1, ball + [[0.0, 0.0], [4.0, 0.0]])
+    assert keeps[0] > 0.95 > 0.6 > keeps[1]
+
+
+def test_a_defender_near_his_goal_doesnt_stand_off_for_ever(engine: MatchEngine) -> None:
+    k, i = int(engine.outfield_indices(0)[0]), _carrier(engine, 1)
+    _has_it(engine, i, LENGTH - 12.0)
+    at_once, later = (duels._tackle_rate(engine, k, i, seconds) for seconds in (0.0, 3.0))
+    assert later > 4 * at_once
+    _has_it(engine, i, LENGTH - 60.0)  # upfield he can take his time
+    assert duels._tackle_rate(engine, k, i, 3.0) == duels._tackle_rate(engine, k, i, 0.0)

@@ -34,6 +34,8 @@ const DIVE = 0.55 // how far round from straight up the pitch a keeper faces as 
 const ROOM = 0.74 // metres between two men, as large as they're drawn
 const BEHIND = 0.32 // metres outside the touchline that a throw-in is taken from
 const CLEAR = 2.4 // metres everybody keeps from a ball waiting to be kicked
+const MILLS = 0.6 // metres either way a man moves about his place while he waits for a dead ball...
+const WAITING = 0.3 // ...once he's going no faster than this (metres a match second)
 const CADENCE = 2.6 // the most strides his legs go through in a second
 
 /** What a man's body is doing when no act has hold of it. */
@@ -117,6 +119,8 @@ export class Man {
   ny = 0
   tx = 0
   ty = 0
+  /** How much he's moving about while he waits for the ball to come back into play (0-1). */
+  mills = 0
   /** Keeping square to the ball as he moves, and not facing the way he goes. */
   square = false
   /** The free kick he's in the wall for: when it's taken (-1: he isn't), and how far up he's jumped (0-1). */
@@ -277,6 +281,7 @@ export class Cast implements Roles {
   private sent: Flight | null = null // the ball last sent on its way, as it is on screen
   private lastContact = -1
   private heard = -Infinity // the calls up to here have been acted on
+  private clock = 0 // real seconds the picture has been moving
 
   constructor(tape: Tape) {
     this.track = new Track(tape)
@@ -354,6 +359,7 @@ export class Cast implements Roles {
     script.catchUp()
     ball.hop = 0
     if (s.still && !s.fresh) return
+    this.clock += s.dt
     const k = tempo(s.rate)
     this.dead = script.dead(s.pt)
     this.right = this.attackingRight(s.pt)
@@ -388,6 +394,9 @@ export class Cast implements Roles {
         man.mx -= at[0] - man.ex
         man.my -= at[1] - man.ey
       }
+      const strays = Math.hypot(at[0] - man.ex, at[1] - man.ey) > WAITING * s.dm + 1e-3
+      const waits = this.dead !== null && !strays && !man.keeper && i !== this.taker && !this.inWall(man, s)
+      man.mills = jump ? 0 : man.mills + ((waits ? 1 : 0) - man.mills) * (1 - Math.exp(-s.dt * 4))
       man.ex = at[0]
       man.ey = at[1]
       if (jump) {
@@ -415,6 +424,7 @@ export class Cast implements Roles {
         this.doing(man, Do.down)
         want = man.speed > 0.6 ? Math.atan2(man.vy, man.vx) : man.face
       } else if (this.party.on) want = this.party.job(this, man)
+      else if (script.won && s.pt >= script.won.t) want = this.afterwards(man, script.won.team)
       this.turn(man, Number.isNaN(want) ? this.job(man, s, flight !== null && flight.to === i) : want, s, k)
       this.live(man, s, k)
     }
@@ -424,6 +434,17 @@ export class Cast implements Roles {
     this.ahead.ball(s.goal ? s.pt : Math.max(s.pt, Math.min(s.pt + 0.3 * s.rate, this.ahead.newest)), b3)
     ball.nx = b3[0]
     ball.ny = b3[1]
+  }
+
+  /** What he does once a shootout has been won: the engine runs the winners together. */
+  private afterwards(man: Man, team: number): number {
+    if (man.act) return NaN // still on the grass, or following his kick through
+    const going = Math.atan2(man.vy, man.vx)
+    const runs = man.speed > 1.2
+    if (man.team !== team) this.doing(man, Do.down)
+    else if (runs) this.doing(man, man.i % 2 ? Do.arms : Do.free)
+    else this.doing(man, man.look.habit % 3 === 0 ? Do.arms : Do.leap)
+    return runs ? going : man.face
   }
 
   /** A man sent off, whom the engine has taken off at once: he waits for the card, then goes off between
@@ -510,6 +531,9 @@ export class Cast implements Roles {
   /** Which side is attacking the goal on the right: the one whose keeper is on the left. With one of
    * them sent off and nobody in his place, the other says it by the half he's in. */
   private attackingRight(t: number): number {
+    // in a shootout both keepers are at the same end, and each side in turn attacks it
+    const { turns } = this.script
+    for (let i = turns.length - 1; i >= 0; i--) if (turns[i].t <= t) return turns[i].right
     this.track.man(this.keepers[0], t, at)
     const home = at[0]
     this.track.man(this.keepers[1], t, at)
@@ -728,6 +752,19 @@ export class Cast implements Roles {
     man.y = man.ey + oy + man.my + man.ny
   }
 
+  /** Waiting for a corner or a free kick nobody stands like a post: each moves about his place by the
+   * clock on the wall, however quickly the match goes by, and a man goes with the one he's marking. */
+  private mill() {
+    const { men, clock } = this
+    for (let i = 0; i < PLAYERS; i++) {
+      const man = men[i]
+      if (man.mills < 0.01) continue
+      const most = MILLS * man.mills * this.gives(man)
+      man.tx += most * Math.sin(clock * 1.5 + man.ex * 0.45 + man.ey * 0.3)
+      man.ty += most * Math.sin(clock * 1.15 + man.ey * 0.4 - man.ex * 0.35)
+    }
+  }
+
   /** Room for everybody: to the engine a man is a point and two of them can stand in one place. Where
    * they'd be drawn through each other they move over, and a man who has something to do with the ball
    * least of all. Nobody stands in the way of a ball waiting to be kicked, either. */
@@ -765,6 +802,7 @@ export class Cast implements Roles {
         b.ty += (dy * by * wb) / w
       }
     }
+    this.mill()
     const d = this.dead
     if (!d || taking.who < 0 || d.kind === 'kickoff' || s.rate > 12) return
     for (let i = 0; i < PLAYERS; i++) {
@@ -1077,7 +1115,7 @@ export class Cast implements Roles {
         else pose.ready(p, m)
         break
       case Do.jockey:
-        pose.jockey(p, m, man.look.left ? -1 : 1)
+        pose.jockey(p, m, man.look.left ? -1 : 1, this.dead ? 0 : clamp((2.6 - Math.hypot(this.ball.x - man.x, this.ball.y - man.y)) / 0.8, 0, 1))
         break
       case Do.keeper: {
         const near = this.dead ? this.threat(man) : clamp((46 - Math.hypot(this.ball.x - man.x, this.ball.y - man.y)) / 26, 0, 1)

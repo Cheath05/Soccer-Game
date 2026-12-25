@@ -284,27 +284,33 @@ def _box_is_live(eng: "MatchEngine") -> bool:
 
 def _stay_in_the_box(eng: "MatchEngine", team: int, idx: np.ndarray,
                      attacking: bool) -> np.ndarray:
-    """A ball has come in from a corner, a long throw or a free kick: everyone stays with what
-    he was doing there until it's cleared or a few seconds have gone, except whoever goes to the
-    ball and the keeper. From a free kick that's running in to meet it, as it's struck, and going
-    back with them, once they've seen where it's going."""
-    targets = eng.att_points(team, eng.target[idx])
+    """A ball has come in from a corner, a long throw or a free kick: everyone stays there until
+    it's cleared or a few seconds have gone, except whoever goes to the ball and the keeper. The
+    runners run in to meet it as it's struck, and their markers go back with them, once they've
+    seen where it's going. Otherwise each edges towards the ball, on his toes: nobody's rooted to
+    the spot."""
+    rules, layout = eng.defs.restarts, eng.layout(team)
+    info = eng.pass_info if eng.state == "pass" else None
+    crossed = info is not None and info.kind == "cross"
+    own = eng.att_pos(team, idx)
+    way = np.array(eng.to_att(team, *(eng.ball.tolist() if info is None else info.target))) - own
+    gaps = norms(way, axis=1)
+    edges = clip(gaps - rules.edges_to, 0.0, rules.edges) / np.maximum(gaps, 1e-6)
+    targets: np.ndarray = own + way * edges[:, None]
     for k, i in enumerate(idx.tolist()):
-        run = eng.runs_in.get(i)
+        run = eng.runs_in.get(i) if crossed else None
         if run is not None and (team == eng.box_team
                                 or eng.t - eng.free_since >= eng.reads_pass[i]):
             targets[k] = eng.to_att(team, *run)
             eng.urgent[i] = eng.settle[i] = True
-    layout = eng.layout(team)
-    own = eng.att_pos(team, idx)
-    ball = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
+    at = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
     if not attacking:
-        defence._press(eng, team, idx.tolist(), layout, targets, own, *ball)
+        defence._press(eng, team, idx.tolist(), layout, targets, own, *at)
         if layout.keeper >= 0:
-            defence._keeper(eng, team, idx.tolist(), layout, targets, own, *ball)
+            defence._keeper(eng, team, idx.tolist(), layout, targets, own, *at)
     elif layout.keeper >= 0:
-        targets[layout.keeper] = (eng.defs.restarts.keeper_stays, MID_Y) \
-            if team == eng.box_team else defence.keeper_spot(eng, *ball)
+        targets[layout.keeper] = (rules.keeper_stays, MID_Y) \
+            if team == eng.box_team else defence.keeper_spot(eng, *at)
     return targets
 
 

@@ -79,7 +79,12 @@ aggression against his level's and how well he tackles, composure worth less to 
 marking by better markers, good judges leaving poor shots alone, and keepers and chances fitted
 again (match overhaul E6, Mac only); poor passers missing by more, a second man left up by a direct
 side and keener breaks from a deep line, stray passes kept out of a side's own net, less help from
-the crowd, and free kicks set up as real ones are, with nobody waiting offside (25 Dec, Mac only).
+the crowd, and free kicks set up as real ones are, with nobody waiting offside (25 Dec, Mac only);
+men running in to meet a corner with their markers, nobody rooted to the spot while a ball's loose
+in the box, and a man who takes his time on the ball walking on with it (25 Dec, Mac only); two
+or three men staying behind the other side's furthest forward, a keeper going down at the feet of
+a man who brings it up to him and judging the race for a ball by one clock, defenders near their
+goal going in, and the shot model as it was fitted (25 Dec, Mac only).
 """
 
 import json

@@ -23,17 +23,26 @@ interface Standing {
   atBreak: boolean
   finished: boolean
   pens: [number, number] | null
+  /** The period to come, at a break. */
+  nextPeriod?: number | null
 }
 
+/** The period a penalty shootout is. */
+export const SHOOTOUT = 5
+
 /** What the scoreboard's clock says with the picture at match time ``playhead`` (null: not there yet). */
-export function clockText({ t, clock: { period, elapsed }, atBreak, finished, pens }: Standing, playhead: number | null): string {
-  if (finished) return pens ? 'Pens' : period > 2 ? 'AET' : 'FT'
+export function clockText({ t, clock: { period, elapsed }, atBreak, finished, pens, nextPeriod }: Standing, playhead: number | null): string {
+  if (finished) return pens || period === SHOOTOUT ? 'Pens' : period > 2 ? 'AET' : 'FT'
+  if (atBreak && nextPeriod === SHOOTOUT) return period > 2 ? 'AET' : 'FT'
+  if (period === SHOOTOUT) return 'Pens'
   if (atBreak) return period === 1 ? 'HT' : mmss((PERIOD_START_MINUTE[period + 1] ?? 0) * 60)
   return formatClock(period, elapsed + (playhead === null ? 0 : playhead - t))
 }
 
-export function periodName({ clock: { period }, atBreak, finished, pens }: Standing): string {
-  if (finished) return pens ? 'After penalties' : period > 2 ? 'After extra time' : 'Full time'
+export function periodName({ clock: { period }, atBreak, finished, pens, nextPeriod }: Standing): string {
+  if (finished) return pens || period === SHOOTOUT ? 'After penalties' : period > 2 ? 'After extra time' : 'Full time'
+  if (atBreak && nextPeriod === SHOOTOUT) return 'Before penalties'
+  if (period === SHOOTOUT) return 'Penalty shootout'
   if (atBreak) return period === 1 ? 'Half-time' : period === 2 ? 'Before extra time' : 'Extra-time break'
   return period === 1 ? '1st half' : period === 2 ? '2nd half' : period === 3 ? 'Extra time' : 'Extra time, 2nd half'
 }

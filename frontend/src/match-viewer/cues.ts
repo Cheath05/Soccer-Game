@@ -77,6 +77,7 @@ export function cueOf(a: Action, shot: Shot | null, mine: number): Cue | null {
       return cue
     case 'duel':
       if (a.outcome === 'beaten') return null
+      if (a.smother && a.outcome === 'won') pop('SMOTHERED', 'small', sideOf(a.p))
       say('thud', a.slide ? 0.34 : 0.2)
       if (a.outcome === 'won' && a.slide && sideOf(a.p) === 0) say('clap', 0.25, 0.15)
       cue.turf = a.slide ? 14 : 4
@@ -113,6 +114,22 @@ export function cueOf(a: Action, shot: Shot | null, mine: number): Cue | null {
       pop(a.own_goal ? 'OWN GOAL' : 'GOAL!', 'goal', a.team)
       cue.shake = 1
       cue.haptic = a.team === mine ? 'success' : 'warning'
+      return cue
+    }
+    case 'pen': {
+      if (a.winner >= 0) {
+        say(a.winner === 0 ? 'cheer' : 'groan', 1, 0.1)
+        if (a.winner !== 0) say('cheer', 0.3, 0.3)
+        say('long', 0.8, 1.6)
+        pop(a.winner === mine ? 'WE WIN IT!' : 'IT\'S OVER', 'goal', a.winner, { late: 0.35 })
+        cue.shake = 1
+        cue.haptic = a.winner === mine ? 'success' : 'warning'
+      } else if (a.scored) {
+        say(sideOf(a.p) === 0 ? 'cheer' : 'groan', 0.6, 0.1)
+        pop('SCORED', 'small', sideOf(a.p))
+        cue.haptic = 'medium'
+      }
+      if (a.scored) say('net', 0.7)
       return cue
     }
     case 'taken':

@@ -22,7 +22,8 @@ for (const [kind, who, paths] of careers) {
   for (const [name, viewport] of [['phone', { width: 430, height: 932 }], ['ipad', { width: 1180, height: 820 }], ['computer', { width: 1400, height: 900 }]]) {
     const page = await (await browser.newContext({ viewport })).newPage()
     page.on('pageerror', (e) => errors.push(e.message))
-    page.on('response', (r) => r.status() >= 400 && errors.push(`${kind} ${name}: ${r.status()} ${r.url()}`))
+    // (no All-Division Tournament outside a career that began at a college: a 404 is its answer)
+    page.on('response', (r) => r.status() >= 400 && !r.url().endsWith('/all-division') && errors.push(`${kind} ${name}: ${r.status()} ${r.url()}`))
     for (const path of paths) {
       await page.goto(new URL(path, base).href)
       await page.waitForLoadState('networkidle')

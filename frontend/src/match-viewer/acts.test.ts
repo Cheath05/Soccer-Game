@@ -100,6 +100,15 @@ describe('what everybody does, from what the engine wrote down', () => {
   })
 })
 
+describe('a shootout', () => {
+  it('has each side in turn attack the same goal, until one has won it', () => {
+    const turn = (t: number, team: number) => did(t, 'restart', -1, { kind: 'penalty', variant: 'penalty', team, shootout: true, x: 94 })
+    const { script: s } = script([turn(1, 0), did(5, 'pen', 9, { scored: true, winner: -1 }), turn(6, 1), did(9, 'pen', 20, { scored: false, winner: 0 })])
+    expect(s.turns.map((k) => k.right)).toEqual([0, 1])
+    expect(s.won).toEqual({ t: 9, team: 0 })
+  })
+})
+
 describe('when a thing is seen', () => {
   it('blows for the end of a half in its last picture, not after it', () => {
     // the whistle is written down at the same moment as the last frame there is

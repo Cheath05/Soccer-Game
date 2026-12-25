@@ -273,13 +273,55 @@ def test_everyone_stays_in_the_box_for_a_moment_after_a_corner(world: World) -> 
     engine.owner, engine.state, engine.pass_info = -1, "loose", None
     engine.ball[:] = engine.to_pitch(0, LENGTH - 14.0, MID_Y)
     engine.ball_v[:] = 0.0
-    before = engine.target.copy()
     behaviours.update_targets(engine)
-    stay = sum(bool(np.allclose(engine.target[i], before[i])) for i in there)
-    assert stay >= len(there) - 1  # all but the one who goes to it
+    going = [engine.to_att(0, *engine.target[i].tolist())[0] for i in there]
+    assert min(going) > LENGTH - BOX_DEPTH - 2.0
     engine.ball[:] = engine.to_pitch(0, 40.0, MID_Y)  # cleared
     behaviours.update_targets(engine)
-    assert not any(np.allclose(engine.target[i], before[i]) for i in there)
+    back = [engine.to_att(0, *engine.target[i].tolist())[0]
+            < engine.to_att(0, *engine.pos[i].tolist())[0] for i in there]
+    assert sum(back) >= len(there) - 1
+
+
+@pytest.mark.parametrize("kind", ["corner", "long_throw"])
+def test_nobody_is_rooted_to_the_spot_as_a_ball_comes_into_the_box(world: World, kind: str
+                                                                   ) -> None:
+    """25 Dec: 16 of the 22 stood stock still for the 3.5 s after a corner, however it went, and
+    it looked as if the match had frozen."""
+    paces, still = [], []
+    for seed in range(6):
+        engine = _live(_engine(world, seed))
+        x, y = (LENGTH, 0.0) if kind == "corner" else (LENGTH - 15.0, 0.0)
+        engine.award_restart("corner" if kind == "corner" else "throw_in", 0,
+                             engine.to_pitch(0, x, y), kind)
+        while engine.restart is not None:
+            engine.step()
+        for _ in range(int(engine.defs.restarts.second_phase / DT)):
+            if engine.restart is not None:
+                break
+            engine.step()
+            paces.append(float(engine.pace.mean()))
+            still.append(int((engine.pace < 0.5).sum()))
+    assert np.mean(paces) > 1.3
+    assert np.mean(still) < 7
+
+
+def test_men_run_in_to_meet_a_corner_and_their_markers_go_with_them(world: World) -> None:
+    engine = _live(_engine(world))
+    engine.award_restart("corner", 0, engine.to_pitch(0, LENGTH, 0.0))
+    restart = engine.restart
+    assert restart is not None
+    while engine.t < restart.ready_at - DT:
+        engine.step()
+    waiting = engine.att_points(0, engine.pos)
+    ours = [i for i in restart.runs if engine.team_of[i] == 0]
+    theirs = [i for i in restart.runs if engine.team_of[i] == 1]
+    assert len(ours) == engine.defs.restarts.corner_attackers - 1  # one stays on the keeper
+    assert len(theirs) >= 2
+    for i, run in restart.runs.items():
+        x, y = engine.to_att(0, *run)
+        assert waiting[i, 0] > LENGTH - BOX_DEPTH
+        assert 1.5 < float(np.hypot(x - waiting[i, 0], y - waiting[i, 1])) < 8.0
 
 
 # --- a free kick near their goal ------------------------------------------------------------

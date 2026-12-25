@@ -26,6 +26,7 @@ const POSES: Record<string, pose.Pose> = {
   backpedal: run({ speed: 3, mf: -1 }),
   shuffle: run({ speed: 3, mf: 0, ms: 1 }),
   jockey: pose.jockey(pose.newPose(), motion({ speed: 1.5, mf: -1 }), 1),
+  jab: pose.jockey(pose.newPose(), motion({ speed: 0.2, beat: 0.2 }), 1, 1),
   dribbling: pose.dribbling(pose.newPose(), motion({ speed: 5 })),
   pass: from(stand(), (p) => pose.kick(p, 0, 'pass', 0.5, 0.1, 0.1, 0, 1)),
   drive: from(run(), (p) => pose.kick(p, -0.2, 'drive', 0.5, 0.1, 0.1, 3, 1)),

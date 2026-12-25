@@ -27,8 +27,16 @@ from footsim.defs.positions import PositionGroup
 from footsim.defs.roles import RoleDef
 from footsim.defs.skills import SKILLS
 from footsim.domain.attributes import ATTR_INDEX
-from footsim.match.engine import actions, aerial, attack, behaviours, movement, restarts
-from footsim.match.engine.clock import ClockState, MatchClock
+from footsim.match.engine import (
+    actions,
+    aerial,
+    attack,
+    behaviours,
+    movement,
+    restarts,
+    shootout,
+)
+from footsim.match.engine.clock import SHOOTOUT, ClockState, MatchClock
 from footsim.match.engine.layout import Layout
 from footsim.match.engine.layout import build as build_layout
 from footsim.match.engine.log import EngineEvent, Possession
@@ -54,7 +62,6 @@ from footsim.match.engine.state import (
     ShotInfo,
     TeamShape,
 )
-from footsim.match.penalties import shootout
 from footsim.match.report import Decider, Injury, MatchEvent, MatchReport, PlayerLine, TeamStats
 from footsim.match.styles import sure
 from footsim.match.teams import SheetPlayer, TeamSheet
@@ -234,6 +241,9 @@ class MatchEngine:
         self.finished = False
         self.score = [0, 0]
         self.pens: tuple[int, int] | None = None
+        self.shootout: shootout.Shootout | None = None  # once it has come to that
+        self.extra_time = False
+        self.played_to: float | None = None  # when play ended, with a shootout still to come
         self.stats = [TeamStats(), TeamStats()]
         self.possession_ticks = [0, 0]
         self.lines: dict[int, PlayerLine] = {}
@@ -457,6 +467,11 @@ class MatchEngine:
         return self.clock.period
 
     @property
+    def now_played(self) -> float:
+        """Match seconds of play so far: a shootout isn't play."""
+        return self.t if self.played_to is None else self.played_to
+
+    @property
     def at_break(self) -> bool:
         return self.clock.state is ClockState.BREAK
 
@@ -480,6 +495,14 @@ class MatchEngine:
             if self.hold_at_breaks:
                 return
             self.start_next_period()
+        if self.shootout is not None:
+            shootout.tick(self)
+            self.t += DT
+            self.clock.elapsed += DT
+            if self.record:
+                self._frame()
+            self.tick_count += 1
+            return
         live = self.restart is None and self.state != "dead"
         if self.restart is not None:
             self._restart_tick()
@@ -573,9 +596,22 @@ class MatchEngine:
             self._announce("half_time", None, f"Half-time in extra time: {score}")
             self._break_before(4)
             return
+        self.minutes_played_end = 120 if self.extra_time else 90
         if needs_winner and self.decider and self.decider.penalties:
-            self._shootout()
-        self.minutes_played_end = 120 if self.period == 4 else 90
+            self._announce("full_time", None, f"Full-time: {score}. It goes to penalties")
+            self.played_to = self.t
+            self._break_before(SHOOTOUT)
+            return
+        self._finish(score)
+
+    def end_shootout(self) -> None:
+        """The winners have had their moment: it's over."""
+        assert self.pens is not None
+        self.restart = None
+        (home, away), (h, a) = self.score, self.pens
+        self._finish(f"{home}-{away} ({h}-{a} on penalties)")
+
+    def _finish(self, score: str) -> None:
         self.finished = True
         self.clock.state = ClockState.FINISHED
         self._announce("full_time", None, f"Full-time: {score}")
@@ -593,7 +629,13 @@ class MatchEngine:
         self.ball_z = 0.0
         self.ball_vz = 0.0
         self.vel[:] = 0
-        self.apply_pending_subs()
+        if period != SHOOTOUT:
+            self.apply_pending_subs()
+            return
+        # Only those on the pitch at the last whistle take part (Law 10).
+        for team, *_ in self.pending_subs:
+            self.subs_used[team] -= 1
+        self.pending_subs = []
 
     def start_next_period(self) -> None:
         """Kick off the period after a break (a watched match calls this when the viewer
@@ -602,6 +644,10 @@ class MatchEngine:
             raise ValueError("the match isn't at a break")
         period = self.next_period
         self.clock.start_period(period)
+        if period == SHOOTOUT:
+            shootout.start(self)
+            return
+        self.extra_time = self.extra_time or period == 3
         self.attack_dir = [-d for d in self.attack_dir]
         self.stamina = np.minimum(1.0, self.stamina + 0.04)
         self.wind[:] = 1.0  # and their wind back
@@ -609,15 +655,6 @@ class MatchEngine:
         self._kickoff(1 if period in (2, 4) else 0, teleport=True)
         names = {2: "Second half", 3: "Extra time", 4: "Second half of extra time"}
         self._announce("period_start", None, f"{names[period]} under way")
-
-    def _shootout(self) -> None:
-        takers = [[self.players[i].player for i in self.team_indices(t)] for t in (0, 1)]
-        keepers = [self.keeper(t) for t in (0, 1)]
-        home_k = self.players[keepers[0]].player if keepers[0] is not None else None
-        away_k = self.players[keepers[1]].player if keepers[1] is not None else None
-        self.pens = shootout(takers[0], away_k, takers[1], home_k, self.rng)
-        self._announce("penalties", None,
-                       f"Penalty shootout: {self.pens[0]}-{self.pens[1]}")
 
     # --- movement -----------------------------------------------------------------------
 
@@ -1034,6 +1071,8 @@ class MatchEngine:
                    role: str | None = None) -> None:
         """Make a substitution: straight away if play is stopped, otherwise at the next
         stoppage (the fourth official waits for the ball to go dead)."""
+        if self.played_to is not None:
+            raise ValueError("nobody can come on for the shootout")
         if self.subs_used[team] >= MAX_SUBS:
             raise ValueError("no substitutions left")
         idx = next((i for i in self.team_indices(team)
@@ -1136,7 +1175,7 @@ class MatchEngine:
             self.stats[t].possession = round(100 * self.possession_ticks[t] / total, 1)
             self.stats[t].goals = self.score[t]
             self.stats[t].xg = round(float(self.stats[t].xg), 2)
-        end = self.t
+        end = self.now_played
         for pid, line in self.lines.items():
             start = self.entered.get(pid, 0.0)
             stop = self.left.get(pid, end)
@@ -1148,7 +1187,7 @@ class MatchEngine:
             fitness[sp.player_id] = round(float(self.stamina[i]) * 100, 1)
         report = MatchReport(
             self.sheets[0].club_id, self.sheets[1].club_id, self.score[0], self.score[1],
-            extra_time=self.period >= 3,
+            extra_time=self.extra_time,
             home_pens=self.pens[0] if self.pens else None,
             away_pens=self.pens[1] if self.pens else None,
             events=sorted(self.events, key=lambda e: e.minute),

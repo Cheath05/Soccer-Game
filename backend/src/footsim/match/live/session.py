@@ -44,9 +44,9 @@ from footsim.match.live.pace import Pace, PacePlanner
 from footsim.match.live.scenes import Scenes
 from footsim.world.context import World
 
-HIGHLIGHT_TYPES = frozenset({"goal", "shot", "penalty", "red"})
+HIGHLIGHT_TYPES = frozenset({"goal", "shot", "penalty", "red", "shootout_kick", "shootout"})
 # What moves the stats or somebody's rating enough to look at them at once.
-STIRRING = frozenset({"shot", "save", "goal", "foul", "sub", "injury", "period"})
+STIRRING = frozenset({"shot", "save", "goal", "foul", "sub", "injury", "period", "pen_over"})
 MATCH_COMMANDS = frozenset({"formation", "instruction", "sub", "auto_subs", "assistant",
                             "start_period", "swap", "move", "role", "cancel_sub"})
 MAX_TICKS_PER_PUMP = 3000  # never hold the event loop for long, even after falling behind
@@ -306,7 +306,7 @@ class LiveSession:
 
     def _kick_off(self, now: float) -> None:
         engine = self.engine
-        self.planner.start(engine.t, engine.clock.regulation)
+        self.planner.start(engine.t, engine.clock.regulation, engine.shootout is not None)
         self.clip = None
         self.anchor_sim, self.anchor_wall = engine.t, now
         self.paused = False
@@ -328,6 +328,8 @@ class LiveSession:
         kind, e, team = cmd.get("type"), self.engine, self.user_team
         holding = self.paused or e.at_break
         if kind == "sub" and holding:
+            if e.played_to is not None:
+                raise ValueError("nobody can come on for the shootout")
             off, on = int(cmd["out"]), int(cmd["in"])
             out_index = e._on_pitch(team, off)
             if out_index is None or not any(sp.player_id == on for sp in e.bench[team]):
@@ -576,6 +578,9 @@ class LiveSession:
                 "finished": e.finished and whistled,
                 "at_break": e.at_break and whistled,
                 "restart": self.scenes.now["restart"],
+                "shootout": self.scenes.now["shootout"],
+                # what the whistle has led to: extra time, or straight to penalties
+                "next_period": e.next_period if e.at_break and whistled else None,
                 "pending_subs": [self.scenes.waiting(team, self.staged
                                                      if team == self.user_team else [])
                                  for team in (0, 1)],
@@ -599,6 +604,16 @@ class LiveSession:
             self.actions_sent += 1
         return viewer_actions(log[first:self.actions_sent], since)
 
+    def _waiting(self, first: int) -> list[dict[str, Any]]:
+        """The restart play was waiting for before the ``first`` action a viewer gets, if any: one
+        who joins then has to know why everybody's standing about."""
+        for event in reversed(self.engine.log[:first]):
+            if event.kind == "restart_taken":
+                break
+            if event.kind == "restart":
+                return viewer_actions([event])
+        return []
+
     def init_message(self, names: tuple[str, str], now: float) -> dict[str, Any]:
         e = self.engine
         state = self.state(now)
@@ -608,6 +623,7 @@ class LiveSession:
         frames = list(self.past)
         since = (frames[0][0] if frames else t) - self.p.actions_before
         self.actions_sent = bisect_right(e.log, since - EPS, key=lambda event: event.t)
+        waiting = self._waiting(self.actions_sent)
         self.scenes.fresh.clear()
         return {
             "type": "init", "protocol": 3, **state,
@@ -629,7 +645,7 @@ class LiveSession:
             "frames": frames,
             "kits": match_kits(self.world.defs.kits, *names),
             "venue": self.venue,
-            "actions": self._actions(since),
+            "actions": waiting + self._actions(since),
         }
 
     def update_message(self, pump: Pump, now: float) -> dict[str, Any]:

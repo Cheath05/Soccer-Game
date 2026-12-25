@@ -137,9 +137,11 @@ class PacePlanner:
 
     # --- what it's told -----------------------------------------------------------------------
 
-    def start(self, t: float, regulation: float) -> None:
-        """A period kicks off at match time ``t``, with its share of real time."""
+    def start(self, t: float, regulation: float, shootout: bool = False) -> None:
+        """A period kicks off at match time ``t``, with its share of real time. A shootout has as
+        long as it takes."""
         r = self.rules
+        self.shootout = shootout
         self.origin = t
         self.expected = regulation + r.added_time * regulation / HALF
         self.budget = self.per_half * regulation / HALF
@@ -198,7 +200,9 @@ class PacePlanner:
         if self.slow:
             want = min(action, moment or action)
         else:
-            if dead:
+            if self.shootout:
+                want = r.shootout
+            elif dead:
                 want = min(r.setup if self.setting else quick * r.dead, self.most)
             self.rested += STEP / want
         self.dead += dead
@@ -209,7 +213,7 @@ class PacePlanner:
     def happened(self, kind: str, t: float, data: dict[str, object]) -> None:
         """An event of the engine's log at ``t``."""
         r = self.rules
-        if kind in ("shot", "save", "goal"):
+        if kind in ("shot", "save", "goal", "pen_kick", "pen_save", "pen_over"):
             if kind == "shot":  # and how it came about
                 self._watch(max(t - r.build_up, self.taken), t, r.action, 0.0)
             self._watch(t - r.around[0], t + r.around[1], r.close)
@@ -272,6 +276,8 @@ class PacePlanner:
         """What's left of the period's real time: rates for settled play and for the action, and
         how dangerous an attack has to be to slow down for it."""
         r = self.rules
+        if self.shootout:
+            return r.shootout, r.action, 1.0
         done = self.points * STEP
         left = max(60.0, self.expected - n * STEP)
         # Real seconds that a match second's things to see cost, on top of settled play: as much

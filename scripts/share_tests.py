@@ -3,9 +3,10 @@
     python3 scripts/share_tests.py [unit|integration|all] [--local]
 
 Every test file is a job, and a slow unit test file is several. Each machine takes the next one, the
-longest first, whenever it has a core free. What needs the real player data (data/worlds) or this
-machine's golden values stays here: only tracked code, data/config and the patch notes are ever
-copied over.
+longest first, whenever it has a core free. What compares golden values stays here, and so does what
+needs the real player data (data/worlds) unless the second machine has a copy. This never copies it:
+only tracked code, data/config and the patch notes go over. Put it there by hand, and only on a
+machine of your own.
 
 The second machine is ``Host second`` in ~/.config/footsim/ssh_config, with a virtual environment in
 ~/footsim-tests/game/backend/.venv. Without it, or if it can't be reached, everything runs here.
@@ -27,7 +28,8 @@ SETTINGS = Path.home() / ".config" / "footsim"
 SSH = ["ssh", "-F", str(SETTINGS / "ssh_config"), "second"]
 THERE = "footsim-tests/game"
 SLOTS = {"here": 8, "there": 14}
-ONLY_HERE = ("worlds", "GOLDEN")  # in a test's source: it needs the world, or golden values
+WORLDS_THERE = 5  # tests with the real world that run there at once: each takes about 0.5 GB
+WORLD = "data/worlds/base-2026-27.sqlite"
 PYTEST = ["-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider"]
 NO_LINK = 255  # ssh's own exit code
 PART = 25.0  # s: a unit test file that takes longer is split into parts of about this
@@ -45,6 +47,11 @@ def copy_code() -> bool:
     return done.returncode == 0
 
 
+def has_world() -> bool:
+    """Whether the second machine has the real player data."""
+    return subprocess.run([*SSH, f"test -f {THERE}/{WORLD}"], capture_output=True).returncode == 0
+
+
 def parts(file: Path, times: dict[str, float]) -> dict[str, float]:
     """The jobs ``file`` makes, as pytest arguments, and about how long each takes. Integration
     files stay whole: their tests share a season played once."""
@@ -58,23 +65,29 @@ def parts(file: Path, times: dict[str, float]) -> dict[str, float]:
 
 
 class Jobs:
-    """What's still to run, longest first."""
+    """What's still to run, longest first: only here, with the real world, or anywhere."""
 
     def __init__(self, files: list[Path], times: dict[str, float]) -> None:
         self.here: list[str] = []
+        self.world: list[str] = []
         self.either: list[str] = []
-        jobs = [(seconds, job, any(w in f.read_text() for w in ONLY_HERE))
+        jobs = [(seconds, job, f.read_text())
                 for f in files for job, seconds in parts(f, times).items()]
-        for _, job, here in sorted(jobs, reverse=True):
-            (self.here if here else self.either).append(job)
+        for _, job, source in sorted(jobs, reverse=True):
+            (self.here if "GOLDEN" in source else self.world if "worlds" in source
+             else self.either).append(job)
         self.lock = threading.Lock()
         self.results: dict[str, tuple[str, int, float, str]] = {}
 
+    def __len__(self) -> int:
+        return len(self.here) + len(self.world) + len(self.either)
+
     def take(self, where: str) -> str | None:
+        """The next job for "here", "there", or "there, world": a slot for those first."""
         with self.lock:
-            if where == "here" and self.here:
-                return self.here.pop(0)
-            return self.either.pop(0) if self.either else None
+            queues = {"here": (self.here, self.world, self.either), "there": (self.either,),
+                      "there, world": (self.world, self.either)}[where]
+            return next((queue.pop(0) for queue in queues if queue), None)
 
     def give_back(self, name: str) -> None:
         with self.lock:
@@ -94,7 +107,7 @@ def work(jobs: Jobs, where: str) -> None:
             if done.returncode == NO_LINK:
                 jobs.give_back(name)
                 return
-        jobs.results[name] = (where, done.returncode, time.monotonic() - start,
+        jobs.results[name] = (where.split(",")[0], done.returncode, time.monotonic() - start,
                               done.stdout + done.stderr)
 
 
@@ -104,12 +117,15 @@ def main() -> int:
     times_file = SETTINGS / "test_times.json"
     times = json.loads(times_file.read_text()) if times_file.exists() else {}
     jobs = Jobs([f for k in kinds for f in (BACKEND / "tests" / k).glob("test_*.py")], times)
-    total = len(jobs.here) + len(jobs.either)
+    total = len(jobs)
     both = "--local" not in sys.argv and copy_code()
     print("Two machines." if both else "This machine only.", f"{total} jobs.", flush=True)
     start = time.monotonic()
-    there = [threading.Thread(target=work, args=(jobs, "there"))
-             for _ in range(SLOTS["there"] if both else 0)]
+    worlds = WORLDS_THERE if both and has_world() else 0
+    # Whole seasons fill its memory before they fill its cores.
+    slots = WORLDS_THERE + 3 if worlds and "integration" in kinds else SLOTS["there"]
+    there = [threading.Thread(target=work, args=(jobs, "there, world" if k < worlds else "there"))
+             for k in range(slots if both else 0)]
     here = [threading.Thread(target=work, args=(jobs, "here")) for _ in range(SLOTS["here"])]
     for t in there + here:
         t.start()

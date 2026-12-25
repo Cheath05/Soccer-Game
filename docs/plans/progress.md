@@ -16,9 +16,11 @@
 ## Continuation checkpoint (update at every checkpoint)
 
 - **Branch:** `phase-1-match-believability`.
-- **25 Dec, v1.255: the coaches choose who trains** (the user's request of 25 Dec; branch `auto-style-training`; `world/style_coaching.py`, `rules/development.yaml` `picks`, `StyleTraining.tsx` `WhoPicks`). A setting under My career → Coaches has them fill the free places in style training, for the style he plays or one he names. No engine change, no migration (game_meta `style_coaching`).
+- **25 Dec, v1.257: the coaches choose who trains** (the user's request of 25 Dec; branch `auto-style-training`; `world/style_coaching.py`, `rules/development.yaml` `picks`, `StyleTraining.tsx` `WhoPicks`). A setting under My career → Coaches has them fill the free places in style training, for the style he plays or one he names. No engine change, no migration (game_meta `style_coaching`).
   - **Reviewed** (engine-reviewer's rules): six findings, all fixed. They would have retrained a man as soon as he finished what the user chose for him; put their own picks before the user's when a coach left; trained for a style he barely played; and picked men whose contracts ran out first.
-  - **Checked:** ruff, mypy, 103 vitest tests, the build, @@CHECKS@@
+  - **Checked:** ruff, mypy, 103 vitest tests, the build, all 153 test jobs (92 unit, 61 integration files), and `style-training`, `coaches`, `smoke` and `phone.mjs` on a throwaway :8765 server (no browser errors).
+  - **Also:** style training can't cost natural fitness any more: no match reads it, so it paid for nothing. The second machine may now hold the player data (the user's word, 25 Dec), put there by hand: `share_tests.py` runs up to five season files there at once when it's present. Tried with one file so far, not a whole run.
+  - **E6 so far** (v1.254's engine): League Two, 1,000 matches: results, goals and shots in range; fouls 16.6 a match (real 20.5-24.5), with yellows 3.22, penalties and shots on target (6.98) just under, and high regains over. Home advantage at crowd 0.6, 1,600 equal matches: +0.25 goals, give or take 0.08: kept.
   - **On the devices:** v1.254 is installed on the user's iPhone, iPad and Mac.
   - **Next:** E6 (1,000 matches each of ENG1 and ENG4, running on 25 Dec on v1.254's engine, which this doesn't change).
   - **Calibration:** `just calibrate-engine --n 200 --division ENG4`. **Play-test** on :8765 with temporary saves; :8000 still runs an older version.

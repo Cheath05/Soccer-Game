@@ -102,8 +102,8 @@ def _best(conn: Connection, world: World, meta: CareerMeta, style: StyleDef,
     rules = world.defs.development.style_training.picks
     ends = {int(r.person_id): date.fromisoformat(r.end_date) for r in conn.execute(text(
         "SELECT person_id, end_date FROM contract WHERE club_id = :c AND is_active = 1 "
-        "AND kind != 'loan' AND person_id NOT IN (SELECT person_id FROM contract WHERE is_active = 1 "
-        "AND kind = 'loan')"), {"c": meta.user_club_id})}  # not out on loan
+        "AND kind != 'loan' AND person_id NOT IN (SELECT person_id FROM contract "
+        "WHERE is_active = 1 AND kind = 'loan')"), {"c": meta.user_club_id})}  # not out on loan
     squad = sorted((m for m in st.men(conn, world, sorted(ends), day).values()
                     if m.group is not PositionGroup.GK), key=lambda m: (-m.overall, m.id))
     staff = coaches.load(conn)

@@ -134,7 +134,8 @@ def test_his_choices_come_first_when_a_coach_goes(conn: Connection, world: World
         "SELECT person_id FROM contract WHERE club_id = :c AND is_active = 1"),
         {"c": meta.user_club_id})], meta.current_date).values()
         if st.asks(world.defs.styles["tiki_taka"], m.group)]
-    learners = {pid: st.Learner("tiki_taka", "2026-06-01", picked=True) for pid in squad[:room + 1]}
+    learners = {pid: st.Learner("tiki_taka", "2026-06-01", picked=True)
+                for pid in squad[:room + 1]}
     his, another = squad[room + 1:room + 3]
     learners[his] = st.Learner("tiki_taka", "2026-06-20")
     st.save(conn, learners)

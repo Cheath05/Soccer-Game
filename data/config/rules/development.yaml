@@ -103,7 +103,8 @@ style_training:
   coached: 0.6              # x 1 + this much when his side knows the style perfectly (coaches.yaml)
   goal: 5.0                 # suits it this well: he's done
   most: 8                   # points a rating can gain by it, over his whole career...
-  natural: [acceleration, sprint_speed, agility, balance, jumping]  # what a man is born with...
+  # What a man is born with (natural fitness counts for nothing in a match, so it can't pay either)...
+  natural: [acceleration, sprint_speed, agility, balance, jumping, natural_fitness]
   natural_most: 2           # ...gains no more than this, so a slow man never becomes a sprinter
   natural_rate: 0.3         # and that much more slowly
   best: 95                  # no rating goes above this by it

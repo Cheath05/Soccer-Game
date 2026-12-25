@@ -147,12 +147,13 @@ def test_every_listed_kit_can_be_drawn(world: World) -> None:
 def test_the_visitors_change_when_the_shirts_would_clash(world: World) -> None:
     rules = world.defs.kits
     clubs = [*rules.clubs, "An Unlisted Club", "Another Unlisted Club"]
-    for home in clubs[:40]:
-        for away in clubs[-40:]:
-            if home == away:
-                continue
+    for n, home in enumerate(clubs):
+        for step in (1, 7, 40, 173, 331):
+            away = clubs[(n + step) % len(clubs)]
             a, b = match_kits(rules, home, away)
             assert apart(_shades(a), _shades(b)) >= rules.clash, (home, away)
+            for part in ("shorts", "socks"):
+                assert apart((a[part],), (b[part],)) >= rules.below, (home, away, part)
             for keeper in (a["keeper"]["shirt"], b["keeper"]["shirt"]):
                 assert apart((keeper,), (*_shades(a), *_shades(b))) > 20, (home, away)
 
@@ -169,3 +170,13 @@ def test_a_club_not_listed_always_wears_the_same(world: World) -> None:
     again = match_kits(rules, "Nowhere Rovers", "Liverpool")
     assert match_kits(rules, "Nowhere Rovers", "Liverpool") == again
     assert match_kits(rules, "Elsewhere Athletic", "Liverpool")[0] != again[0]
+
+
+def test_colours_that_look_alike_count_as_a_clash(world: World) -> None:
+    """25 Dec: matches were played in blue against navy, and white against yellow."""
+    rules = world.defs.kits
+    for a, b in (("blue", "navy"), ("black", "royal"), ("claret", "navy"), ("white", "yellow"),
+                 ("green", "teal"), ("claret", "black")):
+        assert apart((rules.colors[a],), (rules.colors[b],)) < rules.clash, (a, b)
+    for a, b in (("red", "white"), ("red", "blue"), ("sky", "claret"), ("black", "amber")):
+        assert apart((rules.colors[a],), (rules.colors[b],)) >= rules.clash, (a, b)

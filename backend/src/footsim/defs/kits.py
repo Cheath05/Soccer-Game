@@ -35,7 +35,8 @@ class ClubKits(DefModel):
 
 
 class KitsDef(DefModel):
-    clash: float = Field(gt=0)  # two shirts closer than this (CIE76) are too alike to tell apart
+    clash: float = Field(gt=0)  # two shirts closer than this (CIEDE2000) are too alike
+    below: float = Field(gt=0)  # and shorts or socks closer than this
     readable: float = Field(gt=0)  # a number this far from every colour of the shirt can be read
     colors: dict[str, str]  # name -> #rrggbb, for the kits below
     keepers: list[str] = Field(min_length=3)  # shirts a keeper can wear, by color name

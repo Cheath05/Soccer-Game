@@ -16,6 +16,9 @@
 ## Continuation checkpoint (update at every checkpoint)
 
 - **Branch:** `phase-1-match-believability`.
+- **25 Dec, v1.271: no kit clashes** (the user's report of 25 Dec; `match/live/kits.py`, `defs/kits.py`, `kits.yaml`). Colours are compared as the eye sees them (CIEDE2000, clash under 34), shorts and socks too, with one more change kit to fall back on.
+  - **Measured:** 60,000 fixtures drawn at random from the real clubs: none under the limit. New tests in `test_viewer_protocol.py`.
+  - **Left:** national teams' kits are coloured from their names, not their real colours.
 - **25 Dec, v1.270: faster pages** (the user's request of 25 Dec for optimizations; branch `faster-ui`; numbers in `performance.md`; `api/{session,unchanged,market_view,app}.py`, `defs/reading.py`, `pages/later.ts`, `router.tsx`, `vite.config.ts`, `assemble_bundle.sh`). The autosave after an action is made behind its answer; answers to the career's GET requests are kept until SQLite says something was committed; each page is a file of its own; the definitions are read faster. No engine change, no migration.
   - **Know this:** an app killed within about a second of an action may lose that action from the autosave. Loading, deleting, stopping and pausing all wait for it. A new read-only career endpoint is reused only if its prefix is in `unchanged.CAREER`; a new page goes in `pages/later.ts`.
   - **Checked:** ruff, mypy, the build, vitest, API answers the same before and after on five careers, 33 pages the same at two sizes. `assemble_bundle.sh` has not run end to end yet (it does at the next install).

@@ -5,10 +5,11 @@
 # (a second colour is its trim), stripes, hoops, halves (the first colour on the left, seen from in
 # front), sleeves, sash, band (across the chest), pinstripes.
 # Clubs go by the name the game shows. A club that isn't here gets colours picked from its name.
-# How far apart two colours are is a CIE76 distance: 0 the same, about 100 black and white.
-clash: 42      # shirts closer than this are too alike to tell apart, so the visitors change (red and
-               # claret, or royal and navy, are about 40)
-readable: 45   # numbers are white if they're this far from every colour of the shirt, else black...
+# How far apart two colours look is a CIEDE2000 distance: 0 the same, 100 black and white.
+clash: 34      # shirts closer than this are too alike to tell apart at a glance, so the visitors change
+               # (blue and navy are 21, white and yellow 28, claret and navy 30, black and blue 33)
+below: 20      # shorts, or socks, closer than this: the visitors wear others
+readable: 38   # numbers are white if they're this far from every colour of the shirt, else black...
 colors:
   white: "#f4f4f0"
   cream: "#f0e6c8"
@@ -48,6 +49,7 @@ changes:   # for a visiting side whose home and away kits both clash
   - plain navy white | navy | navy
   - plain yellow black | black | yellow
   - plain red white | red | red
+  - plain sky white | white | sky
 palette: [red, royal, white, navy, green, amber, claret, sky, black, orange, blue, crimson, forest, violet, yellow]
 clubs:
   # No pattern has a stripe down the middle, so the five clubs with one wear the nearest: Ajax and Go

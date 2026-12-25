@@ -2,12 +2,16 @@
 
 The clubs' own colours are in ``data/config/match/kits.yaml``; a club it doesn't list gets
 colours picked from its name, the same every time. The home side wears its home kit. The
-visitors change if theirs would clash, and each keeper wears whatever stands out most from
-everyone else. Pictures only: nothing here is read by a match.
+visitors change if theirs would clash, down to their shorts and socks, and each keeper wears
+whatever stands out most from everyone else. Pictures only: nothing here is read by a match.
+
+Two colours are compared as the eye does (CIEDE2000). Plain distances in the Lab space passed blue
+against navy, and claret against black, as well apart (25 Dec).
 """
 
 import math
 import zlib
+from dataclasses import replace
 from functools import lru_cache
 from typing import Any
 
@@ -24,6 +28,7 @@ def match_kits(rules: KitsDef, home: str, away: str) -> list[dict[str, Any]]:
     options = [*_own(rules, away), *(rules.parse(text) for text in rules.changes)]
     second = next((kit for kit in options if apart(kit.shades, first.shades) >= rules.clash),
                   max(options, key=lambda kit: apart(kit.shades, first.shades)))
+    second = _below(rules, second, first)
     worn: list[tuple[str, ...]] = [first.shades, second.shades]
     out = []
     for kit in (first, second):
@@ -37,9 +42,20 @@ def match_kits(rules: KitsDef, home: str, away: str) -> list[dict[str, Any]]:
     return out
 
 
+def _below(rules: KitsDef, kit: Kit, home: Kit) -> Kit:
+    """The visitors' ``kit`` with other shorts or socks where theirs would match the home side's:
+    from the shirt's own colours if they do, else white or black."""
+    def other(own: str, theirs: str) -> str:
+        spare = (own, kit.shirt, kit.second, rules.colors["white"], rules.colors["black"])
+        return next((c for c in spare if apart((c,), (theirs,)) >= rules.below), own)
+
+    return replace(kit, shorts=other(kit.shorts, home.shorts), socks=other(kit.socks, home.socks))
+
+
 def apart(a: tuple[str, ...], b: tuple[str, ...]) -> float:
-    """How far apart the closest two shades of two shirts are (CIE76)."""
-    return min(math.dist(_lab(x), _lab(y)) for x in a for y in b)
+    """How far apart the closest two shades of two shirts look (CIEDE2000: 0 the same, 100 black
+    and white)."""
+    return min(_differ(x, y) for x in a for y in b)
 
 
 def _own(rules: KitsDef, club: str) -> tuple[Kit, Kit]:
@@ -62,6 +78,35 @@ def _number(rules: KitsDef, shades: tuple[str, ...]) -> str:
     else black, red or yellow."""
     return next((ink for ink in INKS if apart((ink,), shades) >= rules.readable),
                 max(INKS, key=lambda ink: apart((ink,), shades)))
+
+
+@lru_cache(maxsize=4096)
+def _differ(a: str, b: str) -> float:
+    """CIEDE2000 (Sharma, Wu and Dalal 2005)."""
+    (l1, a1, b1), (l2, a2, b2) = _lab(a), _lab(b)
+    dull = _saturated((math.hypot(a1, b1) + math.hypot(a2, b2)) / 2)
+    a1, a2 = a1 * (1.5 - 0.5 * dull), a2 * (1.5 - 0.5 * dull)
+    c1, c2 = math.hypot(a1, b1), math.hypot(a2, b2)
+    h1, h2 = math.degrees(math.atan2(b1, a1)) % 360, math.degrees(math.atan2(b2, a2)) % 360
+    turn = (h2 - h1 + 180) % 360 - 180 if c1 * c2 else 0.0
+    light, chroma = (l1 + l2) / 2, (c1 + c2) / 2
+    hue = h1 + turn / 2 if c1 * c2 else h1 + h2
+    t = (1 - 0.17 * _cos(hue - 30) + 0.24 * _cos(2 * hue) + 0.32 * _cos(3 * hue + 6)
+         - 0.20 * _cos(4 * hue - 63))
+    dl = (l2 - l1) / (1 + 0.015 * (light - 50) ** 2 / math.sqrt(20 + (light - 50) ** 2))
+    dc = (c2 - c1) / (1 + 0.045 * chroma)
+    dh = 2 * math.sqrt(c1 * c2) * math.sin(math.radians(turn / 2)) / (1 + 0.015 * chroma * t)
+    blues = 30 * math.exp(-(((hue % 360) - 275) / 25) ** 2)
+    twist = -2 * _saturated(chroma) * math.sin(math.radians(2 * blues))
+    return math.sqrt(max(0.0, dl * dl + dc * dc + dh * dh + twist * dc * dh))
+
+
+def _saturated(chroma: float) -> float:
+    return math.sqrt(chroma ** 7 / (chroma ** 7 + 25.0 ** 7))
+
+
+def _cos(degrees: float) -> float:
+    return math.cos(math.radians(degrees))
 
 
 @lru_cache(maxsize=512)

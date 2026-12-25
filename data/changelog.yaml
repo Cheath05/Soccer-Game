@@ -27,6 +27,13 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.271"
+  date: "2026-12-25"
+  title: No more kit clashes
+  changes:
+    - "Two sides never come out in shirts that look alike. Blue against navy, white against yellow and black against dark blue used to count as different enough; the away side now changes for all of them."
+    - "Shorts and socks are checked too, and keepers stand out from both sides."
+
 - version: "1.270"
   date: "2026-12-25"
   title: Quicker to open, quicker to answer

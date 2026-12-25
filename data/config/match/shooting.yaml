@@ -27,7 +27,7 @@ reference:
   long_shot: 75
   free_kick: 78
   header: 79
-  keeper: 78
+  keeper: 78           # (starters' own average is 82: at 78 as many are saved as in real matches)
 long: 18.0            # m from goal: from further out it's a long shot
 
 # How the shooter's skill and the keeper's move a chance around its xG. Ten points more of the

@@ -149,14 +149,14 @@ shot_pressure:
   # Premier League shooter (composure 74) and defender (positioning and tackling 75).
   radius: 5.0               # m: an opponent this close puts the shooter off...
   reference: 75
-  per_point: 0.015           # ...more the better he is: positioning and tackling, per point
-                            # above the reference (so 1.05x at 80, 0.75x at 50)...
+  per_point: 0.015          # ...more the better he is: positioning and tackling, per point
+                            # above the reference (so 1.08x at 80, 0.63x at 50)...
   composure_reference: 74   # ...and less the more composed the shooter, in proportion to how far
   composure_nerveless: 300  # he is short of this, where nothing would put him off
 touch_pressure:
   reference: 60
   per_point: 0.035          # an opponent at a receiver's first touch puts him off this much
-                            # more per point of marking above the reference (1.3x at 80, 0.85x
+                            # more per point of marking above the reference (1.7x at 80, 0.65x
                             # at 50), as his own first touch makes it matter less
 clearances:
   # A defender who reaches a loose ball, an interception or a stray pass in his own danger zone

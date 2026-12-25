@@ -73,7 +73,11 @@ and E3, Mac only); every rating read in what it belongs to (skills.yaml), good d
 looking forward, passes along the ground no harder than anybody hits one, and the crowd's part of
 home advantage fitted again at 0.5 (match overhaul E4, Mac only); instructions rebalanced for
 playing styles, longer breaks, a deep line that waits near its box, players surer of a job
-that suits them, and the crowd at 0.6 (match overhaul E5, Mac only).
+that suits them, and the crowd at 0.6 (match overhaul E5, Mac only); one set of values that gives
+the Premier League and League Two their own real shots, goals and fouls: fouls from a man's
+aggression against his level's and how well he tackles, composure worth less to a shooter, closer
+marking by better markers, good judges leaving poor shots alone, and keepers and chances fitted
+again (match overhaul E6, Mac only).
 """
 
 import json

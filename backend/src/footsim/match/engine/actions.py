@@ -59,6 +59,7 @@ _LANE = np.array([0.15, 0.32, 0.5, 0.66, 0.82])  # shares of a pass's way it can
 # not the last of it, because the man it's for comes to meet it
 KEEPER_REACH = 2.4  # arms: keepers gather balls further away in their own box
 KEEPER_DIVE = 2.5  # how far a keeper can throw himself to catch a shot
+KEEPER_GRASP = 1.0  # ...and his arms beyond that
 NO_OFFSIDE = frozenset({"throw_in", "goal_kick", "corner"})  # restarts (Law 11)
 # How a counter can start: the ball won in open play, never from a restart.
 COUNTER_SOURCES = frozenset({"tackle", "interception", "recovery", "loose", "save", "claim"})
@@ -1915,11 +1916,12 @@ def shot_tick(eng: "MatchEngine") -> None:
     saved = eng.defs.shooting.saved
     seen = info.resolve_distance / max(float(norm(eng.ball_v)), 1e-6)
     good = (eng.a(keeper, "gk_handling") - eng.defs.shooting.reference.keeper) / 100
-    if eng.rng.random() < min(saved.most, saved.holds[0] + saved.holds[1] * seen
-                              + saved.handling * good):
+    reach = eng.ball - eng.pos[keeper]
+    distance = float(norm(reach))
+    held = eng.rng.random() < min(saved.most, saved.holds[0] + saved.holds[1] * seen
+                                  + saved.handling * good)
+    if held and distance <= KEEPER_DIVE + KEEPER_GRASP:  # further off he only gets fingers to it
         # The keeper dives (at most KEEPER_DIVE metres) and the ball ends up in his hands.
-        reach = eng.ball - eng.pos[keeper]
-        distance = float(norm(reach))
         if distance > 1e-6:
             eng.pos[keeper] = eng.pos[keeper] + reach / distance * min(distance, KEEPER_DIVE)
         eng.emit("save", 1 - team, keeper, how="catch",

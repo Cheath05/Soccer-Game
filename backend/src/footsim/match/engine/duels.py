@@ -112,9 +112,10 @@ def temper(eng: "MatchEngine", k: int) -> float:
     his. A rating rises with ability, and a man is no calmer for playing in a lower league."""
     side = eng.sheets[int(eng.team_of[k])].overall
     level = eng.defs.duels.temper_level
-    slope = usual_rating(eng.players[k].group, "aggression", level) - usual_rating(
-        eng.players[k].group, "aggression", side or level)
-    return clamp(eng.a(k, "aggression") + slope, 1.0, 99.0)
+    group = eng.players[k].group
+    lower = usual_rating(group, "aggression", level) - usual_rating(
+        group, "aggression", side or level)
+    return clamp(eng.a(k, "aggression") + lower, 1.0, 99.0)
 
 
 def dribble_score(eng: "MatchEngine", i: int) -> float:
@@ -137,14 +138,12 @@ def _tackle_rate(eng: "MatchEngine", k: int, i: int) -> float:
     return rate
 
 
-def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: bool) -> bool:
+def _foul_chance(eng: "MatchEngine", k: int, i: int, sliding: bool, from_behind: bool) -> float:
+    """How likely defender ``k``'s challenge on carrier ``i`` is to be a foul: his temper, how well
+    he times a tackle, the way he goes in and where they are."""
     p = eng.defs.duels
-    team = int(eng.team_of[i])
-    defending = 1 - team
-    sliding = gap > 1.2
-    tackler_x, _ = eng.to_att(defending, float(eng.pos[k, 0]), float(eng.pos[k, 1]))
+    defending = int(eng.team_of[k])
     carrier_x, carrier_y = eng.to_att(defending, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
-    from_behind = tackler_x > carrier_x + 0.5  # he's chasing, not goal-side
     foul = p.foul_chance * temper(eng, k) / 65
     foul *= (1.3 if sliding else 1.0) * (1.25 if from_behind else 1.0)
     timing = p.foul_timing
@@ -159,9 +158,19 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
         # A booked player stays on his feet, whoever starts the duel. (It also cut how often he
         # tackled until 2.4: applied twice, it made second yellows almost impossible.)
         foul *= p.booked_caution
-    foul *= eng.venue_bias(defending, eng.defs.home_advantage.referee.foul)
+    return float(foul * eng.venue_bias(defending, eng.defs.home_advantage.referee.foul))
+
+
+def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: bool) -> bool:
+    p = eng.defs.duels
+    team = int(eng.team_of[i])
+    defending = 1 - team
+    sliding = gap > 1.2
+    tackler_x, _ = eng.to_att(defending, float(eng.pos[k, 0]), float(eng.pos[k, 1]))
+    carrier_x, carrier_y = eng.to_att(defending, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
+    from_behind = tackler_x > carrier_x + 0.5  # he's chasing, not goal-side
     kind = "take_on" if take_on else "tackle"
-    if eng.rng.random() < foul:
+    if eng.rng.random() < _foul_chance(eng, k, i, sliding, from_behind):
         eng.emit("duel", defending, k, outcome="foul", carrier=i, xa=round(tackler_x, 1),
                  sliding=sliding, kind=kind)
         commit_foul(eng, k, i, sliding=sliding, from_behind=from_behind, source=kind)

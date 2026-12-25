@@ -113,6 +113,9 @@ aerial:                   # a ball in the air (match/engine/aerial.py). The shar
     height: 1.9           # m it starts
 
 foul_chance: 0.150        # of a challenge, before aggression, sliding and position
+temper_level: 78.0        # aggression counts as it would in a side of this overall (the Premier League's):
+                          # ratings fall with ability (69 on average there, 58 in League Two), but
+                          # lower leagues foul as often as higher ones, 22-23 a match
 fouls_by_place:           # x that, m from the fouler's own goal: a foul near it costs more, and he
   near: [16.5, 0.6]       # takes more care. Real fouls for every challenge: 0.10 in the box, 0.23
   far: [60.0, 1.8]        # up to 35 m out, 0.48 in his own half and 0.6 or more beyond it

@@ -25,6 +25,7 @@ from footsim.match.engine.pitch import (
 )
 from footsim.match.quick import INJURIES, INJURY_WEIGHTS
 from footsim.match.report import RED_DOGSO, RED_SECOND_YELLOW, RED_STRAIGHT, Injury
+from footsim.match.synthetic import usual_rating
 
 if TYPE_CHECKING:
     from footsim.match.engine.engine import MatchEngine
@@ -106,6 +107,16 @@ def tackle_score(eng: "MatchEngine", k: int, sliding: bool = False,
     return score
 
 
+def temper(eng: "MatchEngine", k: int) -> float:
+    """How readily defender ``k`` fouls: his aggression, against what's usual in a side as good as
+    his. A rating rises with ability, and a man is no calmer for playing in a lower league."""
+    side = eng.sheets[int(eng.team_of[k])].overall
+    level = eng.defs.duels.temper_level
+    slope = usual_rating(eng.players[k].group, "aggression", level) - usual_rating(
+        eng.players[k].group, "aggression", side or level)
+    return clamp(eng.a(k, "aggression") + slope, 1.0, 99.0)
+
+
 def dribble_score(eng: "MatchEngine", i: int) -> float:
     """How good carrier ``i`` is at keeping the ball from a challenge: his side of a duel."""
     return eng.skill(i, "dribble")
@@ -134,7 +145,7 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
     tackler_x, _ = eng.to_att(defending, float(eng.pos[k, 0]), float(eng.pos[k, 1]))
     carrier_x, carrier_y = eng.to_att(defending, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
     from_behind = tackler_x > carrier_x + 0.5  # he's chasing, not goal-side
-    foul = p.foul_chance * eng.a(k, "aggression") / 65
+    foul = p.foul_chance * temper(eng, k) / 65
     foul *= (1.3 if sliding else 1.0) * (1.25 if from_behind else 1.0)
     foul *= p.fouls_by_place.at(carrier_x)
     if in_own_box(carrier_x, carrier_y):
@@ -183,7 +194,7 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
     eng.commentate(team, f"{eng.players[i].player.short_name} skips past "
                          f"{eng.players[k].player.short_name}")
     if _counter_on(eng, i) and eng.rng.random() < p.tactical_foul_chance * (
-            eng.a(k, "aggression") / 70) * (p.booked_caution if eng.yellows[k] else 1.0):
+            temper(eng, k) / 70) * (p.booked_caution if eng.yellows[k] else 1.0):
         commit_foul(eng, k, i, tactical=True, source="tactical")
         return True
     return False

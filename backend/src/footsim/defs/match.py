@@ -297,6 +297,7 @@ class DuelsDef(DefModel):
     keep_after_tackle: tuple[float, float]
     aerial: AerialDef
     foul_chance: float = Field(ge=0, le=1)
+    temper_level: float = Field(gt=0, le=99)
     fouls_by_place: FoulsByPlaceDef
     tactical_foul_chance: float = Field(ge=0, le=1)
     booked_caution: float = Field(ge=0, le=1)

@@ -148,6 +148,9 @@ The user's request of 24 Dec: get a player and progress towards changing his sty
   and past 28 it's often years. A side that knows the style perfectly makes it 1.6 times as quick.
 - **How many.** Three at once, and two more for each coach. If he lets a coach go, the last to
   start wait for a place. Computer clubs don't train styles.
+- **Leaving it to the coaches** (`world/style_coaching.py`, 25 Dec): a setting has them fill the free places
+  for the style he plays (or is nearest to), or one he names. They rank his club's players by what they'd gain
+  over how long it takes, his best sixteen first. His own picks are never touched, and come before theirs.
 
 ## The pictures
 

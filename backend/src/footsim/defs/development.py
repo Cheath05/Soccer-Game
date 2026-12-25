@@ -14,6 +14,15 @@ class PositionTrainingDef(DefModel):
     natural: int = Field(ge=1, le=20)
 
 
+class StylePicksDef(DefModel):
+    """Whom the user's coaches choose to learn a style (world/style_coaching.py)."""
+
+    regulars: int = Field(ge=0)
+    others: float = Field(ge=0, le=1)
+    least: float = Field(gt=0)
+    patience: float = Field(gt=0)
+
+
 class StyleTrainingDef(DefModel):
     """A player learning to play a style the user chose for him."""
 
@@ -28,6 +37,7 @@ class StyleTrainingDef(DefModel):
     natural_most: int = Field(ge=0)
     natural_rate: float = Field(gt=0, le=1)
     best: int = Field(ge=1, le=99)
+    picks: StylePicksDef
     loses_most: int = Field(ge=0)
     focus: float = Field(ge=0, le=1)
 

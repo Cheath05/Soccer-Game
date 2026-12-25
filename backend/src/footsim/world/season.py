@@ -50,7 +50,7 @@ from footsim.persistence.schema import (
     season,
     tactic,
 )
-from footsim.world import style_training
+from footsim.world import style_coaching, style_training
 from footsim.world.club_names import apply_club_names, apply_club_nations
 from footsim.world.college.all_division import progress_all_division
 from footsim.world.college.assistant import weekly as assistant_recruiting
@@ -319,6 +319,7 @@ def after_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> li
         settle_month(conn, world, meta, day, _league_positions(conn, world, meta))
         messages += train_positions(conn, world, meta, day)
         messages += style_training.train_styles(conn, world, meta, day)
+        messages += style_coaching.pick(conn, world, meta, day)
         messages += contract_reminders(conn, world, meta, day,
                                        season_calendar(world, meta, meta.season_id).season_end)
         messages += mls_month(conn, world, meta, day)

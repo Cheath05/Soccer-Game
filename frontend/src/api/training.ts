@@ -47,6 +47,7 @@ export interface StyleTraining {
   waiting: boolean // for a place: you have let a coach go since
   learning: number
   places: number
+  full: boolean // no place for another (one your coaches chose would make way)
   options: StyleOption[]
 }
 
@@ -59,18 +60,37 @@ export interface Learner {
   goal: number
   months: number | null
   waiting: boolean
+  picked: boolean // by your coaches, not by you
+}
+
+export interface Learners {
+  places: number
+  players: Learner[]
+  auto: string | null // what your coaches pick players for: a style, "played", or null (you pick)
+  can_auto: boolean
+  played: { key: string; name: string } | null // the style your side plays, unless it asks nothing special
+  styles: { key: string; name: string }[]
 }
 
 export const useStyleTraining = (playerId: number) =>
   useQuery({ queryKey: ['style-training', playerId], queryFn: () => api.get<StyleTraining>(`/players/${playerId}/style-training`) })
 
 export const useLearners = () =>
-  useQuery({ queryKey: ['style-training', 'all'], queryFn: () => api.get<{ places: number; players: Learner[] }>('/style-training') })
+  useQuery({ queryKey: ['style-training', 'all'], queryFn: () => api.get<Learners>('/style-training') })
 
 export function useSetStyleTraining(playerId: number) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (style: string | null) => api.put<StyleTraining>(`/players/${playerId}/style-training`, { style }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['style-training'] }),
+  })
+}
+
+/** Leave it to your coaches who learns a style: a style, "played" (the one your side plays), or null. */
+export function useSetStyleCoaching() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (auto: string | null) => api.put<Learners>('/style-training', { auto }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ['style-training'] }),
   })
 }

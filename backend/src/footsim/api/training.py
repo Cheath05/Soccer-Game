@@ -9,6 +9,7 @@ from sqlalchemy import Connection, text
 from footsim.api.routes import Session, _not_simulating
 from footsim.domain.attributes import ATTR_INDEX
 from footsim.match.synthetic import usual_rating
+from footsim.world import style_coaching
 from footsim.world import style_training as styles
 from footsim.world.context import get_world
 from footsim.world.managing import coaches
@@ -106,6 +107,7 @@ class StyleTrainingOut(BaseModel):
     waiting: bool  # for a place: the user has let a coach go since
     learning: int  # the user's players learning one
     places: int  # and how many can at once
+    full: bool  # no place for another: the user chose all who have one himself
     options: list[StyleOptionOut]  # the styles that ask something of his position
 
 
@@ -122,11 +124,25 @@ class LearnerOut(BaseModel):
     goal: float
     months: int | None
     waiting: bool
+    picked: bool  # by his coaches, not by him
+
+
+class StyleChoiceOut(BaseModel):
+    key: str
+    name: str
 
 
 class LearnersOut(BaseModel):
     places: int
     players: list[LearnerOut]
+    auto: str | None  # what his coaches pick players for: a style, "played", or None (he picks)
+    can_auto: bool  # he has a club
+    played: StyleChoiceOut | None  # the style his side plays; None if it asks nothing special
+    styles: list[StyleChoiceOut]  # those they can be trained in
+
+
+class StyleCoachingIn(BaseModel):
+    auto: str | None
 
 
 def _known(conn: Connection, meta: CareerMeta) -> dict[str, float]:
@@ -146,6 +162,8 @@ def _style_training(player_id: int, session: Session) -> StyleTrainingOut:
         learning = sum(m.style is not None and trains(conn, meta, pid)
                        for pid, m in learners.items())
         places = styles.places(conn, world)
+        own = sum(m.style is not None and not m.picked and trains(conn, meta, pid)
+                  for pid, m in learners.items())
         waiting = (player_id in learners and learners[player_id].style is not None
                    and player_id not in styles.working(conn, world, meta, learners))
     man, mine = found[player_id], learners.get(player_id, styles.Learner())
@@ -164,7 +182,7 @@ def _style_training(player_id: int, session: Session) -> StyleTrainingOut:
                            gained=mine.gained.get(name, 0))
                   for name, share in sorted(asked.items(), key=lambda a: -a[1])]))
     return StyleTrainingOut(style=mine.style, start=round(mine.start, 1), waiting=waiting,
-                            learning=learning,
+                            learning=learning, full=own >= places,
                             places=places, options=options)
 
 
@@ -199,6 +217,9 @@ def get_learners(session: Session) -> LearnersOut:
         found = styles.men(conn, world, list(learners), meta.current_date)
         known, places = _known(conn, meta), styles.places(conn, world)
         at_work = styles.working(conn, world, meta, learners)
+        auto = style_coaching.setting(conn)
+        plays = (style_coaching.played(conn, world, meta) if meta.user_club_id is not None
+                 else None)
     players = []
     for pid, man in found.items():
         mine = learners[pid]
@@ -208,5 +229,25 @@ def get_learners(session: Session) -> LearnersOut:
         players.append(LearnerOut(id=pid, name=man.name, style_name=style.name,
                                   start=round(mine.start, 1), points=round(view.fit, 1),
                                   goal=round(view.goal, 1), months=view.months,
-                                  waiting=pid not in at_work))
-    return LearnersOut(places=places, players=sorted(players, key=lambda p: p.name))
+                                  waiting=pid not in at_work, picked=mine.picked))
+    return LearnersOut(
+        places=places, players=sorted(players, key=lambda p: p.name), auto=auto,
+        can_auto=meta.user_club_id is not None,
+        played=StyleChoiceOut(key=plays.key, name=plays.name) if plays is not None else None,
+        styles=[StyleChoiceOut(key=s.key, name=s.name) for s in world.defs.styles.values()
+                if s.needs])
+
+
+@learners_router.put("/style-training")
+def put_style_coaching(body: StyleCoachingIn, session: Session) -> LearnersOut:
+    """Leave it to his coaches who learns a style: a style, "played" (the one his side plays), or
+    null (he picks them himself). They fill the free places at once, and again each month."""
+    _not_simulating(session)
+    with session.write() as conn:
+        meta = read_meta(conn)
+        try:
+            style_coaching.choose(conn, get_world(), meta, body.auto, meta.current_date)
+        except TrainingRefused as exc:
+            raise HTTPException(409, str(exc)) from exc
+    session.autosave()
+    return get_learners(session)

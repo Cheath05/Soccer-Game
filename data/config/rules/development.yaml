@@ -111,3 +111,8 @@ style_training:
                             # elsewhere, and more if his overall would rise
   focus: 0.6                # of what he gains in particular ratings as he develops (specific_share),
                             # the share that goes to what the style asks
+  picks:                    # whom the user's coaches choose, when he leaves it to them
+    regulars: 16            # his best players (goalkeepers apart) come first...
+    others: 0.4             # ...and the rest count this much as much
+    least: 1.0              # points he must have to gain in how well he suits it
+    patience: 6             # months: the higher, the more a big gain counts against a quick one

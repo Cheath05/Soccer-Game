@@ -338,7 +338,10 @@ export function useSaveTactics(team: TacticsTeam = 'club') {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (body: TacticsUpdate) => api.put<Tactics>(team === 'nation' ? '/tactics?team=nation' : '/tactics', body),
-    onSuccess: (data) => client.setQueryData(['tactics', team], data),
+    onSuccess: (data) => {
+      client.setQueryData(['tactics', team], data)
+      void client.invalidateQueries({ queryKey: ['style-training', 'all'] }) // which style your coaches train for
+    },
   })
 }
 
@@ -376,7 +379,10 @@ export function usePickBestXi(team: TacticsTeam = 'club') {
   const client = useQueryClient()
   return useMutation({
     mutationFn: () => api.post<Tactics>(team === 'nation' ? '/tactics/best?team=nation' : '/tactics/best', {}),
-    onSuccess: (data) => client.setQueryData(['tactics', team], data),
+    onSuccess: (data) => {
+      client.setQueryData(['tactics', team], data)
+      void client.invalidateQueries({ queryKey: ['style-training', 'all'] }) // which style your coaches train for
+    },
   })
 }
 

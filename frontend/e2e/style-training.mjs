@@ -27,19 +27,28 @@ for (const [name, viewport] of [['tablet', { width: 1194, height: 834 }], ['phon
   await page.goto(url(`/players/${player.id}`).href)
   await page.getByRole('tab', { name: 'Positions & training' }).tap()
   const card = page.getByLabel('Style training', { exact: true })
-  await card.getByRole('button', { name: /^Gegenpress/ }).tap()
-  await card.getByLabel('What Gegenpress asks of him').waitFor()
+  await card.getByRole('button', { name: /^Direct/ }).tap()
+  await card.getByLabel('What Direct asks of him').waitFor()
   await look('choose')
-  await card.getByRole('button', { name: 'Train him in Gegenpress' }).tap()
-  await card.getByText('Learning Gegenpress').waitFor()
+  await card.getByRole('button', { name: 'Train him in Direct' }).tap()
+  await card.getByText('Learning Direct').waitFor()
   await look('learning')
   await page.goto(url('/manager?tab=coaches').href)
-  await page.getByText(/Players learning a style \(1 of/).waitFor()
+  await page.getByText(/Players learning a style \(\d of/).waitFor()
   await look('list')
+  // Leave the rest to the coaches: they fill the other places, and his own choice stays.
+  await page.getByLabel('Who chooses the players').selectOption({ label: 'My coaches, for Gegenpress' })
+  await page.getByText('coaches’ choice').first().waitFor()
+  await look('auto')
+  await page.getByLabel('Who chooses the players').selectOption('played')
+  await page.getByText(/They fill the free places|You play Balanced/).waitFor()
+  await look('played')
+  await page.getByLabel('Who chooses the players').selectOption('')
   if (name === 'tablet') {
-    // A sim also stops early (a bid, a job offer): on again, until it's August.
+    // A sim also stops early (a bid, a job offer): on again, past the 1st of next month.
     const status = async () => (await fetch(url('/api/career/sim'))).json()
-    const until = `${career.date.slice(0, 4)}-08-02`
+    const [year, month] = career.date.split('-').map(Number)
+    const until = new Date(Date.UTC(year, month, 2)).toISOString().slice(0, 10)
     let told
     for (let goes = 0; goes < 12 && !told; goes++) {
       await fetch(url('/api/career/sim'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ until }) })

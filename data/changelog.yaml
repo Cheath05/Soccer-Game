@@ -27,6 +27,14 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.255"
+  date: "2026-12-25"
+  title: Your coaches choose who trains
+  changes:
+    - "A new setting under My career → Coaches: let your coaches choose which players learn a style. They train for the style you play, or for one you name."
+    - "They fill the free places with the players it would do most for, your best players first, and pick again on the 1st of each month as others finish. Change your style and their choices change with it."
+    - "You stay in charge: they never touch a player you chose, they leave alone anyone you stop, and a player you choose takes the place of one of theirs if there's no room."
+
 - version: "1.254"
   date: "2026-12-24"
   title: Train a player to play a style

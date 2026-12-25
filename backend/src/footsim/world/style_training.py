@@ -49,6 +49,12 @@ class Learner:
     owed: float = 0.0  # overall gained that he has yet to lose elsewhere
     # Points gained (or lost: below 0) by it, over his career.
     gained: dict[str, int] = field(default_factory=dict)
+    picked: bool = False  # by the user's coaches (world/style_coaching.py), not by him
+    declined: bool = False  # he stopped him: his coaches leave him alone
+
+    def stop(self) -> None:
+        self.style = self.since = None
+        self.picked = False
 
 
 @dataclass(frozen=True)
@@ -195,22 +201,29 @@ def set_style(conn: Connection, world: World, meta: CareerMeta, player_id: int,
     learners = load(conn)
     mine = learners.get(player_id, Learner())
     if style is None:
-        mine.style = mine.since = None
+        mine.stop()
+        mine.declined = True
     else:
         if style not in world.defs.styles:
             raise TrainingRefused(f"Unknown style {style}.")
         man, wanted = men(conn, world, [player_id], day)[player_id], world.defs.styles[style]
         if not asks(wanted, man.group):
             raise TrainingRefused(f"{wanted.name} asks nothing special of his position.")
-        others = sum(m.style is not None and pid != player_id and trains(conn, meta, pid)
-                     for pid, m in learners.items())
-        if others >= places(conn, world):
-            raise TrainingRefused(f"{others} players are learning a style already, and that's all "
-                                  "you have room for. Hire a coach, or stop one of them.")
         view = outlook(world, man, wanted, mine, 0.0)
         if view.goal - view.fit < 0.05:
             raise TrainingRefused("He suits it as well as training can make him.")
+        others = [pid for pid, m in learners.items()
+                  if m.style is not None and pid != player_id and trains(conn, meta, pid)]
+        if len(others) >= places(conn, world):
+            theirs = [pid for pid in others if learners[pid].picked]
+            if not theirs:
+                raise TrainingRefused(f"{len(others)} players are learning a style already, and "
+                                      "that's all you have room for. Hire a coach, or stop one of "
+                                      "them.")
+            # The last one his coaches chose makes way.
+            learners[max(theirs, key=lambda pid: (learners[pid].since or "", pid))].stop()
         mine.style, mine.since, mine.start = style, day.isoformat(), view.fit
+        mine.picked = mine.declined = False
     learners[player_id] = mine
     save(conn, learners)
 
@@ -221,7 +234,7 @@ def stop_gone(conn: Connection, meta: CareerMeta) -> None:
     learners = load(conn)
     for pid, mine in learners.items():
         if mine.style is not None and not trains(conn, meta, pid):
-            mine.style = mine.since = None
+            mine.stop()
     if learners:
         save(conn, learners)
 
@@ -273,7 +286,7 @@ def train_styles(conn: Connection, world: World, meta: CareerMeta, day: date) ->
         assert mine.style is not None
         style = world.defs.styles[mine.style]
         if man is None or not trains(conn, meta, pid):  # sold, retired, out of the national squad
-            mine.style = mine.since = None
+            mine.stop()
             if man is not None:
                 news.append(f"{man.name} no longer trains with you, so he has stopped learning "
                             f"{style.name}")
@@ -293,7 +306,7 @@ def train_styles(conn: Connection, world: World, meta: CareerMeta, day: date) ->
             news.append(f"{man.name} has learned to play {style.name}"
                         if view.fit >= world.defs.development.style_training.goal - 0.05 else
                         f"{man.name} has gone as far as he can in learning {style.name}")
-            mine.style = mine.since = None
+            mine.stop()
         elif moved:
             news.append(f"{man.name} is learning {style.name} ({_told(moved)})")
     if updates:

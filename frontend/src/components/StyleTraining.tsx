@@ -1,7 +1,7 @@
-import { Badge, Button, Card, Group, Progress, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
+import { Badge, Button, Card, Group, NativeSelect, Progress, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
 import { useState } from 'react'
 
-import { type Learner, type StyleOption, useLearners, useSetStyleTraining, useStyleTraining } from '../api/training'
+import { type Learner, type Learners as LearnersData, type StyleOption, useLearners, useSetStyleCoaching, useSetStyleTraining, useStyleTraining } from '../api/training'
 import { attributeLabel } from '../lib/format'
 import PlayerLink from './PlayerLink'
 
@@ -68,7 +68,7 @@ export function StyleTrainingCard({ playerId }: { playerId: number }) {
   if (!data || data.options.length === 0) return null // no style asks anything special of a goalkeeper
   const current = data.options.find((o) => o.key === data.style)
   const others = data.options.filter((o) => o !== current).sort((a, b) => b.points - a.points)
-  const full = !current && data.learning >= data.places
+  const full = !current && data.full
   return (
     <Card withBorder padding="sm" aria-label="Style training">
       <Title order={4} mb={4}>
@@ -93,7 +93,7 @@ export function StyleTrainingCard({ playerId }: { playerId: number }) {
           </div>
         )}
         <Text size="sm" fw={current ? 600 : undefined}>
-          {current ? 'Switch to' : full ? `${data.learning} of your players are learning a style, and that is all you have room for. Stop one, or hire a coach.` : `Choose a style to see what it asks of him. You have ${data.learning} of ${data.places} places taken.`}
+          {current ? 'Switch to' : full ? `${data.learning} of your players are learning a style, and that is all you have room for. Stop one, or hire a coach.` : `Choose a style to see what it asks of him. You have ${data.learning} of ${data.places} places taken${data.learning >= data.places ? ', so one your coaches chose would make way' : ''}.`}
         </Text>
         {others.map((o) => {
           const v = verdict(o.points)
@@ -139,6 +139,40 @@ export function StyleTrainingCard({ playerId }: { playerId: number }) {
   )
 }
 
+/** Who picks the players to train: you, or your coaches, for the style you play or one you name. */
+function WhoPicks({ data }: { data: LearnersData }) {
+  const set = useSetStyleCoaching()
+  if (!data.can_auto) return null
+  const plays = data.played?.name
+  return (
+    <div>
+      <NativeSelect
+        label="Who chooses the players"
+        value={data.auto ?? ''}
+        disabled={set.isPending}
+        onChange={(e) => set.mutate(e.currentTarget.value || null)}
+        data={[
+          { value: '', label: 'I choose them' },
+          { value: 'played', label: `My coaches, for the style I play${plays ? ` (${plays})` : ''}` },
+          ...data.styles.map((s) => ({ value: s.key, label: `My coaches, for ${s.name}` })),
+        ]}
+      />
+      {data.auto !== null && (
+        <Text size="xs" c={data.auto === 'played' && !plays ? 'orange' : 'dimmed'} mt={4}>
+          {data.auto === 'played' && !plays
+            ? 'You play Balanced, which asks nothing special of anybody, so there is nothing to train for. Choose a style on the Tactics page, or name one here.'
+            : 'They fill the free places with the players it would do most for, your best players first, now and on the 1st of each month. They leave alone anyone you choose or stop yourself.'}
+        </Text>
+      )}
+      {set.error && (
+        <Text c="red" size="sm">
+          {set.error.message}
+        </Text>
+      )}
+    </div>
+  )
+}
+
 /** On the Coaches tab: everybody who's learning a style, and how far each has come. */
 export function Learners() {
   const { data } = useLearners()
@@ -148,17 +182,26 @@ export function Learners() {
       <Text fw={600} mb="xs">
         Players learning a style ({data.players.length} of {data.places})
       </Text>
-      {data.players.length === 0 && (
-        <Text size="sm" c="dimmed">
-          Nobody yet. Open one of your players, then Positions &amp; training. Each coach makes room for more.
-        </Text>
-      )}
       <Stack gap="sm">
+        <WhoPicks data={data} />
+        {data.players.length === 0 && (
+          <Text size="sm" c="dimmed">
+            Nobody yet. {data.auto === null && 'Open one of your players, then Positions & training. '}Each coach makes room for more.
+          </Text>
+        )}
         {data.players.map((p: Learner) => (
           <div key={p.id}>
             <Group justify="space-between" mb={4}>
               <PlayerLink player={p} />
-              <Text size="sm">{p.style_name}</Text>
+              <Text size="sm">
+                {p.style_name}
+                {p.picked && (
+                  <Text span size="xs" c="dimmed">
+                    {' '}
+                    · coaches’ choice
+                  </Text>
+                )}
+              </Text>
             </Group>
             <Bar start={p.start} points={p.points} goal={p.goal} months={p.months} name={p.name} waiting={p.waiting} />
           </div>

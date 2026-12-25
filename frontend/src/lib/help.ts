@@ -105,6 +105,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         'On the 1st of each month a few points move into those ratings and out of ones the style doesn’t use, so he becomes a different player and not a better one: every point costs him one somewhere else, and his overall stays about the same. Some of what he gains as he develops goes there too.',
         'He learns faster when he is young, and when your coaches have taught your side the style. Past 28 it is slow. Pace, agility, balance and jumping hardly move, and over his career it can add 8 points to a rating at most, and take 5 from one.',
         'The better he suits the style you play, the surer he is of his job in a match. Three players can learn a style at once, and two more for each coach you hire. My career → Coaches lists them all. If you let a coach go and have more than you have room for, the last to start wait.',
+        'Or leave it to your coaches: under My career → Coaches, “Who chooses the players” has them train your club’s players for the style you play, or for one you name. They fill the free places at once and on the 1st of each month with the players it would do most for, your best players first. If you change your style, the ones they chose change with it.',
+        'They never touch a player you chose yourself, and if you stop one of theirs they leave him alone. If every place is taken, a player you choose takes the place of one of theirs.',
       ],
     ],
   },

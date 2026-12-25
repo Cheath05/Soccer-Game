@@ -16,7 +16,9 @@ execution:
   keeper_throws: 35.0    # m: a keeper with it in his hands throws it, up to here
   throw_in: 85.0         # everybody's skill at throwing it in
   base: 0.002            # radians of direction error for anyone
-  skill: 0.15            # extra error for a passer with no skill at all (scaled by 1 - skill)
+  skill: 0.32            # extra error for a passer with no skill at all (scaled by 1 - skill)...
+  curve: 1.5             # ...to this power: the higher, the faster poor passers get worse. A
+                         # League Two side has more throw-ins and less of the ball in play for it
   pressure: 0.07         # extra error with an opponent right on him...
   composure: 0.5         # ...which his composure decides: scaled by (1 - w) + w * 2 * (1 -
                          # composure / 100), so 1 at composure 50, 0.7 at 80, 1.2 at 30
@@ -116,7 +118,7 @@ touchline:                   # a poor touch, a block or a cut-out near a touchli
                              # Of real ones 36 to 54% do within 3 m of it, 19 to 30% from 6 to 10 m and
                              # 2 to 8% from 15 to 22 m (Premier League 2015/16): some of those roll out
                              # anyway
-  share: 0.78                # this often right on the line...
+  share: 0.86                # this often right on the line...
   falls: 8.0                 # ...and by 1/e for every so many metres from it
   pace: [2.0, 6.0]           # m/s more than it needs to reach the line...
   turns: 0.4                 # ...straight at it, give or take this (radians)

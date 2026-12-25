@@ -58,7 +58,8 @@ pressed:                  # when an opponent's about to get to him, the man on t
   settles: [0.70, 0.35]   # ...once he has had it this long himself (s, first_touch 0 to 100)
 tackle_edge: 1.3          # a set defender who picks his moment starts with this edge (log odds): real
                           # ones are hardly ever beaten by a man who isn't running at them
-take_on_edge: 0.8         # his edge when a carrier runs at him, set so that 57% of take-ons come off
+take_on_edge: 0.4         # his edge when a carrier runs at him, set so that 53 to 57% of take-ons come
+                          # off (real ones 59%)
 keep_after_tackle: [0.5, 0.55]   # chance the tackler keeps the ball: in midfield, near own goal.
                           # Of real tackles 18% put it out for a throw-in, and of the rest the
                           # tackler's side has the next touch two times in three
@@ -112,7 +113,7 @@ aerial:                   # a ball in the air (match/engine/aerial.py). The shar
     lift: [0.5, 2.5]      # ...and up
     height: 1.9           # m it starts
 
-foul_chance: 0.145        # of a challenge, before aggression, sliding and position
+foul_chance: 0.155        # of a challenge, before aggression, sliding and position
 temper_level: 78.0        # whether a challenge is a foul, and its card: his aggression as it would be in
                           # a side of this overall (the Premier League's). Ratings fall with ability (69
                           # on average there, 58 in League Two), but lower leagues foul as often as

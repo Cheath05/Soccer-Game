@@ -69,12 +69,14 @@ def test_a_carrier_expects_less_against_a_better_tackler(world: World) -> None:
     engine.ball, engine.owner = np.array([60.0, 34.0]), carrier
     ball = np.array(engine.to_att(0, 60.0, 34.0))
 
-    def best_carry() -> float:  # at him
-        return max(u for u, _, payload in _carries(engine, carrier, ball)
-                   if isinstance(payload, actions.CarryOption) and payload.at_a_man)
+    def best_carry() -> float:  # at him, if it's among the ways he'd think of going
+        return max((u for u, _, payload in _carries(engine, carrier, ball)
+                    if isinstance(payload, actions.CarryOption) and payload.at_a_man),
+                   default=-np.inf)
 
     _set(engine, defender, standing_tackle=40, def_positioning=40, strength=40)
     easy = best_carry()
+    assert easy > -np.inf
     _set(engine, defender, standing_tackle=90, def_positioning=90, strength=90)
     assert best_carry() < easy
 

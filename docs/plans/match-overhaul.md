@@ -86,24 +86,24 @@ doesn't. What makes one suit a side and not another is what the instructions ask
 - **The aim.** Against balanced, with ordinary men, no style is better or worse by much. With men who
   suit it it's clearly better than with men who don't. No style wins everywhere.
 
-**As measured, 25 Dec, with E6's values** (synthetic sides of 76, neutral ground; a side with its style against
-one playing balanced; xG difference a match; 96 matches for each style, so each number is give or take about
-0.35; own men and wrong men are 8 points up or down at what the style asks, opponents ordinary). In brackets,
-E5's own values on 24 Dec:
+**As measured, 25 Dec, with v1.273's values** (synthetic sides of 76, neutral ground, one playing the style
+against ordinary men playing balanced; its own men and the wrong men are 8 points up or down at what it asks, so
+part of the gap is simply better or worse players; 2,400 matches, 400 a style; xG difference a match, give or
+take .22 for the gap between the two, and .11 for their mean):
 
-| Style | Its own men | The wrong men | xG conceded |
-|---|---|---|---|
-| Tiki-taka | +0.89 (+0.90) | -0.62 (-0.69) | 1.44 |
-| Gegenpress | +0.57 (+0.67) | -0.30 (-0.37) | 1.44 |
-| Wing play | +0.56 (+0.34) | -0.07 (-0.24) | 1.37 |
-| Counter-attack | +0.29 (+0.12) | -0.87 (-1.04) | 1.56 |
-| Direct | +0.25 (+0.21) | -0.41 (-0.65) | 1.53 |
-| Low block | +0.17 (+0.09) | -0.60 (-0.77) | 1.30 |
-| All | +0.46 (+0.39) | -0.48 (-0.63) | |
+| Style | Its own men | The wrong men | Mean | Its possession | Shots | xG conceded |
+|---|---|---|---|---|---|---|
+| Tiki-taka | +0.52 | -0.53 | 0.00 | 55% | 13.0 | 1.31 |
+| Gegenpress | +0.44 | -0.45 | -0.01 | 52% | 15.1 | 1.42 |
+| Direct | +0.42 | -0.40 | +0.01 | 43% | 11.9 | 1.36 |
+| Wing play | +0.23 | -0.14 | +0.05 | 46% | 12.6 | 1.26 |
+| Low block | +0.14 | -0.46 | -0.16 | 55% | 8.9 | 1.12 |
+| Counter-attack | +0.13 | -0.87 | -0.37 | 41% | 10.6 | 1.54 |
+| All | +0.31 | -0.48 | -0.08 | | | |
 
-With both sides given the same men, a style did 0.55 better with its own than with the wrong ones (576 matches,
-give or take 0.16). Counter-attack still costs the most with ordinary men (about -0.28, give or take 0.15, over
-both measurements); every other style is within about 0.2 of balanced. One
+(Measured before the free kicks were set up again, which every style shares.) With ordinary men counter-attack is
+now level with balanced (-0.07, give or take .09, 500 matches; it was -0.36), but it still loses most by the wrong
+ones: a break needs its runners. One
 instruction on its own moves xG difference by at most 0.19, but for a high press: +0.37, for 10 points of
 stamina (560 matches with everything set at random, give or take 0.23; E5's values).
 

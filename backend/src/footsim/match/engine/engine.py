@@ -133,6 +133,7 @@ class MatchEngine:
         # After a set piece into the box: whose it was, and until when everyone stays in there.
         self.box_team = 0
         self.box_until = 0.0
+        self.runs_in: dict[int, tuple[float, float]] = {}  # ...and where they all go
         self.settle = np.zeros(n, dtype=bool)  # going flat out to a spot, to stop on it
         self.active = np.ones(n, dtype=bool)
         # Each side's players on the pitch (team_indices), asked for thousands of times a match

@@ -155,6 +155,7 @@ def test_a_long_ball_over_the_top_finds_a_man_on_the_shoulder(world: World) -> N
     assert keeper is not None
     engine.pos[keeper] = (98.0, 34.0)
     engine.ball, engine.owner = np.array([30.0, 34.0]), 3
+    _set(engine, 3, long_passing=75)  # a poor passer doesn't think of it
     pts = engine.att_points(0, engine.pos)
     opps = engine.team_indices(1)
     options = actions._pass_options(

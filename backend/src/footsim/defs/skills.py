@@ -33,6 +33,7 @@ class SkillsDef(DefModel):
     long_throw: Blend
     keeper_kick: Blend
     keeper_throw: Blend
+    keeper_pass: Blend
     dribble: Blend
     # Going for goal
     shot: Blend

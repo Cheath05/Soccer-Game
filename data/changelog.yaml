@@ -27,6 +27,17 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.273"
+  date: "2026-12-25"
+  title: Free kicks nobody is offside for
+  changes:
+    - "Free kicks are set up as real ones are: the defence holds a line, the attackers wait just onside, and they run in to meet the ball as it's struck. Before, about three attackers stood offside at every one."
+    - "Free kicks near goal are crossed into the box, and nobody shoots from 40 metres any more."
+    - "Fewer freak scores: six goals or more, and wins by four or more, are now as rare as in real football."
+    - "Counter-attack is no longer a handicap for an ordinary side. A deep line breaks out more keenly, and a direct side leaves a second man up the pitch."
+    - "Fewer silly own goals: players and keepers go after a stray pass that's rolling into their own net."
+    - "League Two is scrappier, as it should be: more stray passes and throw-ins. In the Premier League players run a little less and win fewer tackles."
+
 - version: "1.272"
   date: "2026-12-25"
   title: Set pieces struck properly

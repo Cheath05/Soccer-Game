@@ -15,8 +15,10 @@
 # The crowd was fitted again for the match overhaul (docs/plans/match-overhaul.md E4), whose engine
 # answers it far more: 0.85 gave the home side +0.52 xG a match and 2.6 points of pass completion, 0.4
 # gave +0.17 and 1.2 (480 matches of equal sides each), and 0.5 gave +0.19 and 1.6 (420, after E5, give or
-# take 0.09); 0.6 is read off between them, for the real +0.23 to +0.30. What follows is how the values before
-# that were found, and the targets, which still stand.
+# take 0.09). The two came apart on 25 Dec: decisions make the home side's passing better by far more than its
+# results (2 points and more at 0.6, against a real 0.7 or so), so they're worth less here than
+# execution (docs/calibration/20261225-smoothing-the-edges.md). What follows is how the values
+# before that were found, and the targets, which still stand.
 #
 # Fitted in Step 2.1 (docs/calibration/20261016-step2.1-home-advantage.md): mirrored batches
 # (each pair home and away), ENG1 and ENG4 on seeds 31-33, each value to its own trace in real
@@ -50,5 +52,5 @@ referee:
   foul: 0.02       # challenges by the away side are called fouls this much more often
   card: 0.08       # the away side's fouls draw a card this much more often
 crowd:             # both scale with pressure: nothing unchallenged, all of it with a man on him
-  decisions: 0.6   # extra decision noise for the away side's player on the ball
-  execution: 0.6   # extra error in the away side's passes
+  decisions: 0.4   # extra decision noise for the away side's player on the ball
+  execution: 0.4   # extra error in the away side's passes

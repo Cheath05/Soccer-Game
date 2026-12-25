@@ -5,9 +5,17 @@ import numpy as np
 import pytest
 
 from footsim.core.rng import derive_rng
-from footsim.match.engine import behaviours, restarts
+from footsim.match.engine import actions, behaviours, restarts, set_pieces
 from footsim.match.engine.engine import DT, MatchEngine
-from footsim.match.engine.pitch import BOX_DEPTH, BOX_HALF, LENGTH, MID_X, MID_Y, WIDTH
+from footsim.match.engine.pitch import (
+    BOX_DEPTH,
+    BOX_HALF,
+    LENGTH,
+    MID_X,
+    MID_Y,
+    WIDTH,
+    offside_line,
+)
 from footsim.match.synthetic import synthetic_sheet
 from footsim.world.context import World, get_world
 
@@ -272,3 +280,122 @@ def test_everyone_stays_in_the_box_for_a_moment_after_a_corner(world: World) -> 
     engine.ball[:] = engine.to_pitch(0, 40.0, MID_Y)  # cleared
     behaviours.update_targets(engine)
     assert not any(np.allclose(engine.target[i], before[i]) for i in there)
+
+
+# --- a free kick near their goal ------------------------------------------------------------
+
+
+def _until_taken(engine: MatchEngine, spot: tuple[float, float], team: int = 0) -> None:
+    engine.award_restart("free_kick", team, engine.to_pitch(team, *spot))
+    restart = engine.restart
+    assert restart is not None and restart.variant == "dangerous_free_kick"
+    for _ in range(900):
+        if engine.t >= restart.ready_at - DT:
+            break
+        engine.step()
+    assert engine.restart is restart
+
+
+@pytest.mark.parametrize("spot", [(78.0, 8.0), (89.0, 62.0), (74.0, 40.0)])
+@pytest.mark.parametrize("team", [0, 1])
+def test_free_kick_runners_wait_onside_on_the_defences_line(
+        world: World, spot: tuple[float, float], team: int) -> None:
+    """25 Dec: they stood where a corner's attackers do, 3 to 4 m from the goal line and offside,
+    so nobody could pass to them."""
+    engine = _live(_engine(world))
+    _until_taken(engine, spot, team)
+    taker = engine.restart.taker if engine.restart is not None else None
+    att = engine.att_points(team, engine.pos)
+    line = offside_line(att[engine.team_indices(1 - team)], spot[0])
+    # Real ones: 13.7 m out for a ball 27 m from the goal line, and nearer for a nearer one.
+    assert LENGTH - line == pytest.approx(set_pieces.free_kick_line(engine, LENGTH - spot[0]),
+                                          abs=1.5)
+    ours = [i for i in _outfield(engine, team) if i != taker]
+    assert not any(att[i, 0] > line + 0.3 for i in ours)
+    assert sum(att[i, 0] > line - 3.0 for i in ours) >= 4
+
+
+def test_a_free_kick_into_the_box_is_met_by_men_running_in(world: World) -> None:
+    crossed = 0
+    for seed in range(8):
+        engine = _live(_engine(world, seed))
+        _until_taken(engine, (78.0, 8.0))
+        waiting = engine.att_points(0, engine.pos)
+        while engine.restart is not None:
+            engine.step()
+        info = engine.pass_info
+        if info is None or info.kind != "cross":
+            continue
+        crossed += 1
+        landing = engine.to_att(0, *info.intended)
+        assert 4.0 < LENGTH - landing[0] < 12.0 and abs(landing[1] - MID_Y) < 10.0
+        runner = info.receiver
+        assert waiting[runner, 0] < landing[0] - 2.0  # he runs on to it
+        for _ in range(12):
+            engine.step()
+        assert engine.att_points(0, engine.pos)[runner, 0] > waiting[runner, 0] + 2.0
+    assert crossed >= 4
+
+
+@pytest.mark.parametrize("spot", [(40.0, 20.0), (58.0, 50.0), (66.0, 10.0)])
+def test_nobody_is_left_offside_at_an_ordinary_free_kick(
+        world: World, spot: tuple[float, float]) -> None:
+    """25 Dec: the defence came up while the ball was dead, and three attackers a free kick were
+    still beyond it as it was taken (one in ten, in real matches)."""
+    beyond = []
+    for seed in range(6):
+        engine = _live(_engine(world, seed))
+        for _ in range(300):  # everybody somewhere he might be in a match
+            engine.step()
+        engine.award_restart("free_kick", 0, engine.to_pitch(0, *spot), "free_kick")
+        restart = engine.restart
+        assert restart is not None
+        while engine.t < restart.ready_at - DT:
+            engine.step()
+        att = engine.att_points(0, engine.pos)
+        line = offside_line(att[engine.team_indices(1)], spot[0])
+        beyond.append(sum(att[i, 0] > line + 0.5 for i in _outfield(engine, 0)
+                          if i != restart.taker))
+    assert np.mean(beyond) <= 0.5
+
+
+def test_after_a_short_free_kick_nobody_charges_into_the_box(world: World) -> None:
+    engine = _live(_engine(world))
+    _until_taken(engine, (78.0, 8.0))
+    restart = engine.restart
+    assert restart is not None and restart.taker is not None
+    taker = restart.taker
+    engine.runs_in, engine.box_until = dict(restart.runs), engine.t + 3.0
+    mate = next(i for i in _outfield(engine, 0) if i != taker)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(restarts, "_play", lambda eng, r, i: actions.start_pass(
+            eng, i, mate, (75.0, 15.0), False, "pass"))
+        for _ in range(200):
+            engine.step()
+            if engine.restart is None:
+                break
+    assert engine.restart is None
+    assert not engine.runs_in and engine.box_until <= engine.t
+
+
+def test_the_last_set_pieces_runs_end_with_the_next_stoppage(world: World) -> None:
+    engine = _live(_engine(world))
+    engine.runs_in, engine.box_until = {5: (99.0, 30.0)}, engine.t + 3.0
+    engine.award_restart("free_kick", 1, (20.0, 30.0), "quick_free_kick")
+    assert not engine.runs_in and engine.box_until == 0.0
+
+
+@pytest.mark.parametrize("sent_off", [0, 1, 2, 3])
+def test_a_side_with_men_sent_off_still_guards_every_runner(world: World, sent_off: int) -> None:
+    engine = _live(_engine(world))
+    for i in _outfield(engine, 1)[:sent_off]:
+        engine.send_off(i, "test")
+    engine.award_restart("free_kick", 0, engine.to_pitch(0, 84.0, 36.0))
+    behaviours.update_targets(engine)
+    restart = engine.restart
+    assert restart is not None
+    runners = [run for i, run in restart.runs.items() if engine.team_of[i] == 0]
+    guards = [run for i, run in restart.runs.items() if engine.team_of[i] == 1]
+    assert len(runners) == len(world.defs.restarts.free_kick.runs)
+    for run in runners:
+        assert min(np.hypot(run[0] - g[0], run[1] - g[1]) for g in guards) < 2.0

@@ -11,7 +11,7 @@ import pytest
 
 from footsim.core.rng import derive_rng
 from footsim.domain.attributes import ATTR_INDEX
-from footsim.match.engine import actions, aerial, behaviours
+from footsim.match.engine import actions, aerial, behaviours, chase
 from footsim.match.engine.engine import MatchEngine
 from footsim.match.engine.pitch import (
     LENGTH,
@@ -579,3 +579,65 @@ def test_a_defender_close_to_a_cross_often_gets_something_on_it(world: World) ->
     assert 0.35 < blocks(1.5, 0.3) < 0.6
     assert blocks(1.5, 0.3, 95.0) > blocks(1.5, 0.3, 40.0) + 0.1
     assert blocks(10.0, 0.0) == blocks(1.5, 3.0) == blocks(-1.0, 0.0) == 0.0
+
+
+def test_a_poor_passer_gets_worse_faster_than_a_good_one_gets_better(world: World) -> None:
+    engine = _empty_engine(world, 1)
+    wide = [float(actions.pass_error(engine, 0, float(skill), 0.0, 0.0, 15.0, False, 60.0,
+                                     crowd=False)[0]) for skill in range(1, 100)]
+    steps = -np.diff(wide)
+    assert (steps > 0).all() and (np.diff(steps) < 0).all()
+    assert wide[-1] > 0  # nobody's perfect
+
+
+def test_a_keeper_passes_to_feet_with_his_kicking(world: World) -> None:
+    engine = _empty_engine(world, 1)
+    keeper = engine.keeper(0)
+    assert keeper is not None
+    _set(engine, keeper, gk_kicking=80, short_passing=30)
+    assert actions.pass_skill(engine, keeper, "pass", 15.0) > 55
+
+
+def test_nobody_leaves_a_stray_pass_that_is_going_into_his_own_net(world: World) -> None:
+    """25 Dec: his team-mates left a pass for the man it was meant for until it had got as far as
+    it was going, so the keeper watched one that had gone astray roll past him and in."""
+    def stopped(across: float, seed: int) -> bool:
+        engine = _empty_engine(world, seed)
+        keeper = engine.keeper(0)
+        assert keeper is not None
+        engine.pos[keeper] = engine.to_pitch(0, 4.0, 34.0 + across)
+        engine.ball = np.array(engine.to_pitch(0, 12.0, 34.0 + across))
+        engine.prev_ball = engine.ball.copy()
+        engine.ball_v = np.array([-10.0 * engine.attack_dir[0], 0.0])
+        aim = engine.to_pitch(0, -3.0, 34.0 + across)
+        engine.pass_info = PassInfo(3, 2, aim, False, "pass", tried={3}, at=engine.t - 2.0)
+        engine.owner, engine.state, engine.last_touch = -1, "pass", 3
+        assert chase.going_in(engine, 0) == (across == 0.0) and not chase.going_in(engine, 1)
+        for _ in range(12):
+            if engine.state != "pass" or engine.last_touch != 3:
+                break
+            engine._ball_tick()
+        return engine.last_touch == keeper
+
+    assert all(stopped(0.0, seed) for seed in range(5))
+    assert not any(stopped(10.0, seed) for seed in range(5))  # wide, he lets it go to his man
+
+
+def test_a_keeper_out_of_his_goal_stops_on_a_stray_pass(world: World) -> None:
+    """25 Dec: he ran flat out to where he'd meet it, straight past, and it went in behind him."""
+    engine = _empty_engine(world, 1)
+    keeper = engine.keeper(0)
+    assert keeper is not None
+    engine.pos[keeper] = engine.to_pitch(0, 15.3, 33.0)
+    start, goal = np.array(engine.to_pitch(0, 48.0, 23.0)), np.array(engine.to_pitch(0, -5.0, 35.9))
+    engine.ball, engine.prev_ball = start, start.copy()
+    engine.ball_v = (goal - start) / float(np.hypot(*(goal - start))) * 22.0
+    engine.pass_info = PassInfo(3, 2, (float(goal[0]), float(goal[1])), False, "pass", tried={3},
+                                at=engine.t)
+    engine.owner, engine.state, engine.last_touch = -1, "pass", 3
+    for _ in range(35):
+        engine.step()
+        if engine.last_touch != 3 or engine.owner >= 0:
+            break
+    assert engine.last_touch == keeper or engine.owner == keeper
+    assert engine.score == [0, 0]

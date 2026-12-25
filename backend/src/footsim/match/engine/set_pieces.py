@@ -2,13 +2,10 @@
 
 During a dead ball each player walks or jogs to a target for that kind of restart: attackers
 into the box for a corner, options around a throw-in, centre-backs splitting for a short goal
-kick, a wall for a free kick near goal. Nobody is teleported: a player who is still on his
-way when the kick is taken simply arrives late. The distances in the Laws are respected:
-2 m at a throw-in, 9.15 m at corners and free kicks, and opponents outside the penalty area
-at a goal kick (IFAB Laws 13, 15, 16, 17).
-
-All coordinates here are in the team's attacking frame (x from its own goal line, 0, to the
-opponent's, 105), like the rest of behaviours.py.
+kick, a wall and a line for a free kick near goal, with runners waiting onside. Nobody is
+teleported: a player who is still on his way when the kick is taken simply arrives late. The
+distances in the Laws are respected: 2 m at a throw-in, 9.15 m at corners and free kicks, and
+opponents outside the penalty area at a goal kick (IFAB Laws 13, 15, 16, 17).
 """
 
 from typing import TYPE_CHECKING
@@ -16,7 +13,17 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from footsim.defs.positions import PositionGroup
-from footsim.match.engine.pitch import BOX_DEPTH, BOX_HALF, LENGTH, MID_X, MID_Y, WIDTH, clip, norm
+from footsim.match.engine.pitch import (
+    BOX_DEPTH,
+    BOX_HALF,
+    LENGTH,
+    MID_X,
+    MID_Y,
+    WIDTH,
+    clip,
+    norm,
+    offside_line,
+)
 
 if TYPE_CHECKING:
     from footsim.match.engine.engine import MatchEngine
@@ -50,10 +57,13 @@ def arrange(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array,
         _goal_kick(eng, team, idx, targets, outfield, attacking)
     elif variant == "dangerous_free_kick":
         if attacking:
-            count = 4 if abs(spot[1] - MID_Y) < 14 else eng.defs.restarts.corner_attackers
-            _box_attack(eng, idx, targets, outfield, spot, count)
+            _free_kick_attack(eng, team, idx, targets, outfield, spot)
         else:
             _wall_and_box(eng, team, idx, targets, outfield, spot)
+    elif restart.kind == "free_kick" and attacking:
+        # Theirs may have come up since the ball went dead: nobody's left standing beyond them.
+        onside = _onside(eng, team, spot)
+        targets[outfield, 0] = np.minimum(targets[outfield, 0], onside)
     # Everyone else keeps their shape; the opponents keep their distance.
     if not attacking:
         _keep_distance(targets, outfield, spot, variant)
@@ -89,9 +99,55 @@ def _penalty(targets: Array, outfield: list[int], attacking: bool) -> None:
             targets[k, 0] = max(targets[k, 0], BOX_DEPTH + 1.5)
 
 
+def free_kick_line(eng: "MatchEngine", away: float) -> float:
+    """How far (m) from its goal line a side holds its line for a free kick ``away`` m from it."""
+    rules = eng.defs.restarts.free_kick
+    return float(clip(rules.line * away, *rules.line_between))
+
+
+def _onside(eng: "MatchEngine", team: int, spot: Array) -> float:
+    """How far up (attacking frame) ``team`` can wait for a free kick without being offside."""
+    opponents = eng.att_points(team, eng.pos[eng.team_indices(1 - team)])
+    return offside_line(opponents, float(spot[0])) - eng.defs.restarts.free_kick.onside
+
+
+def _runs(eng: "MatchEngine", line: float, side: float) -> list[tuple[float, float, float]]:
+    """The runs into the box (restarts.yaml ``runs``) with the line this far out: where a man waits
+    across the pitch, and where he goes to."""
+    return [(MID_Y + side * waits, min(end, line - 1.5), MID_Y + side * across)
+            for waits, end, across in eng.defs.restarts.free_kick.runs]
+
+
+def _free_kick_attack(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array,
+                      outfield: list[int], spot: Array) -> None:
+    """A free kick near their goal: the best headers wait on the last line of the defence, just
+    onside, and run in behind it as the ball is struck. One comes short for it, one waits for what
+    comes out, and the others stay back."""
+    restart = eng.restart
+    assert restart is not None
+    side = 1.0 if spot[1] > MID_Y else -1.0
+    line = free_kick_line(eng, LENGTH - float(spot[0]))
+    # Where their line really is, if it isn't back there yet.
+    onside = min(LENGTH - line - eng.defs.restarts.free_kick.onside, _onside(eng, team, spot))
+    ranked = sorted(outfield, key=lambda k: -_heading(eng, int(idx[k])))
+    runs = _runs(eng, line, side)
+    # Two always stay back, however few they are.
+    runners = ranked[:max(0, min(len(runs), len(ranked) - 2))]
+    restart.runs = {i: run for i, run in restart.runs.items() if int(eng.team_of[i]) != team}
+    for k, (waits, end, across) in zip(runners, runs, strict=False):
+        targets[k] = (onside, waits)
+        restart.runs[int(idx[k])] = eng.to_pitch(team, LENGTH - end, across)
+    rest = sorted(ranked[len(runners):], key=lambda k: -eng.a(int(idx[k]), "sprint_speed"))
+    places = [(MID_X + 2.0, MID_Y - side * 8.0), (MID_X + 2.0, MID_Y + side * 10.0),
+              (float(spot[0]) - 3.0, float(spot[1]) - side * 7.0),
+              (min(onside - 7.0, 84.0), MID_Y - side * 2.0)]
+    for k, target in zip(rest, places, strict=False):
+        targets[k] = target
+
+
 def _box_attack(eng: "MatchEngine", idx: np.ndarray, targets: Array, outfield: list[int],
                 spot: Array, count: int) -> None:
-    """Corner, long throw or wide free kick: the best headers attack the box, a couple of
+    """Corner or long throw: the best headers attack the box, a couple of
     players stay back in case of a counter."""
     side = 1.0 if spot[1] > MID_Y else -1.0  # the side the ball comes in from
     spots = [
@@ -218,7 +274,12 @@ def _wall_and_box(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array
     to_goal = goal - spot
     distance = float(norm(to_goal))
     central = abs(spot[1] - MID_Y) < 20
-    size = (4 if distance < 24 else 3 if distance < 30 else 2) if central else 1
+    size = (5 if distance < 23 else 4 if distance < 26 else 3 if distance < 30 else 2) \
+        if central else 1
+    side = 1.0 if spot[1] > MID_Y else -1.0
+    line = free_kick_line(eng, float(spot[0]))
+    runs = _runs(eng, line, side)
+    size = max(1, min(size, len(outfield) - len(runs)))  # a man short: still one for each runner
     direction = to_goal / max(distance, 1e-6)
     across = np.array([-direction[1], direction[0]])
     wall_centre = spot + direction * KICK_DISTANCE
@@ -228,12 +289,22 @@ def _wall_and_box(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array
     for n, k in enumerate(wall):
         offset = (n - (size - 1) / 2) * 0.7
         targets[k] = wall_centre + across * offset
-    guards = [k for k in outfield if k not in wall]
-    line = max(8.0, min(14.0, spot[0] - 6.0))
-    zones = [(line, MID_Y - 8), (line, MID_Y - 3), (line, MID_Y + 3), (line, MID_Y + 8),
-             (line - 3, MID_Y), (line + 4, MID_Y - 12), (line + 4, MID_Y + 12)]
-    for k, target in zip(guards, zones, strict=False):
-        targets[k] = target
+    # The others hold a line across the box, a man to each of those waiting on it, and go back
+    # with them, goal-side, as it's struck.
+    restart = eng.restart
+    assert restart is not None
+    guards = sorted((k for k in outfield if k not in wall),
+                    key=lambda k: -_heading(eng, int(idx[k])))
+    restart.runs = {i: run for i, run in restart.runs.items() if int(eng.team_of[i]) != team}
+    marks = [((line, waits + side * 0.6), (max(end - 1.2, 1.0), across + side * 0.5))
+             for waits, end, across in runs]
+    marks += [((line, MID_Y + side * 8.0), (max(line - 6.0, 3.0), MID_Y + side * 5.0)),
+              ((line + 7.0, MID_Y - side * 2.0), (line + 1.0, MID_Y - side * 2.0)),
+              ((line, MID_Y - side * 11.5), (max(line - 5.0, 3.0), MID_Y - side * 9.0)),
+              ((line + 7.0, MID_Y + side * 7.0), (line + 1.0, MID_Y + side * 5.0))]
+    for k, (waits_at, goes_to) in zip(guards, marks, strict=False):
+        targets[k] = waits_at
+        restart.runs[int(idx[k])] = eng.to_pitch(team, *goes_to)
 
 
 def _keep_distance(targets: Array, outfield: list[int], spot: Array, variant: str) -> None:

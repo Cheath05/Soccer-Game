@@ -63,6 +63,8 @@ def test_the_defender_wins_most_of_them_man_for_man(world: World) -> None:
                 fought += 1
                 won += event.data["won"] == "attack"
         engine.restart = None
+        for i in (FORWARD, DEFENDER):  # nobody's sent off for the odd foul in 400 of them
+            engine.yellows[i] = 0
     assert fought > 300  # (now and then it's a foul)
     assert 0.27 < won / fought < 0.45
 

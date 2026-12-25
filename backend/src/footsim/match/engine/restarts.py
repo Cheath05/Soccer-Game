@@ -12,6 +12,7 @@ are still on their way arrive late. Setup times, and how game management stretch
 come from data/config/match/restarts.yaml. Substitutions wait for a restart.
 """
 
+import math
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -43,6 +44,7 @@ def award(eng: "MatchEngine", kind: str, team: int, spot: tuple[float, float],
     eng.state = "dead"
     eng.pass_info = None
     eng.shot_info = None
+    eng.runs_in, eng.box_until = {}, 0.0  # whatever the last set piece had them doing
     eng.ball_v[:] = 0
     eng.ball_z = 0.0
     eng.ball_vz = 0.0
@@ -71,7 +73,7 @@ def _variant(eng: "MatchEngine", kind: str, team: int, spot: tuple[float, float]
         if strong and eng.rng.random() < 0.5:
             return "long_throw"
     if kind == "free_kick":
-        if x >= LENGTH - 35 and abs(y - MID_Y) <= 25:
+        if x >= LENGTH - p.free_kick.within:
             return "dangerous_free_kick"
         if x < LENGTH - 45 and eng.rng.random() < p.quick_free_kick_chance:
             return "quick_free_kick"
@@ -117,7 +119,8 @@ def pick_taker(eng: "MatchEngine", restart: Restart) -> int | None:
         forwards = [i for i in outfield if eng.group[i] in (PositionGroup.ST, PositionGroup.AM)]
         return nearest(forwards or outfield)
     if restart.variant == "dangerous_free_kick":
-        return max(outfield, key=lambda i: eng.skill(i, "free_kick"))
+        shoots = _could_shoot(eng, restart)
+        return max(outfield, key=lambda i: eng.skill(i, "free_kick" if shoots else "cross"))
     return nearest(outfield)
 
 
@@ -154,7 +157,23 @@ def tick(eng: "MatchEngine") -> None:
     if corner or restart.variant == "dangerous_free_kick":
         eng.box_team = restart.team
         eng.box_until = eng.t + eng.defs.restarts.second_phase
+        eng.runs_in = {i: run for i, run in restart.runs.items() if i != taker}
     take(eng, restart, taker)
+    if eng.runs_in and not _into_the_box(eng):  # played short: they go on as in open play
+        eng.runs_in, eng.box_until = {}, 0.0
+
+
+def _into_the_box(eng: "MatchEngine") -> bool:
+    """Was a free kick a shot or a ball into the box?"""
+    return eng.state == "shot" or (eng.pass_info is not None and eng.pass_info.kind == "cross")
+
+
+def _could_shoot(eng: "MatchEngine", restart: Restart) -> bool:
+    """Is a free kick one to have a shot from?"""
+    x, y = eng.to_att(restart.team, *restart.spot)
+    rules, across = eng.defs.restarts.free_kick, abs(y - MID_Y)
+    return (LENGTH - x < rules.shot_within and across < rules.shot_across
+            and math.hypot(LENGTH - x, across) < eng.defs.shooting.free_kick.furthest)
 
 
 def _ready(eng: "MatchEngine", restart: Restart) -> bool:
@@ -200,11 +219,13 @@ def _play(eng: "MatchEngine", restart: Restart, taker: int) -> None:
     elif kind == "goal_kick":
         actions.decide(eng, taker, mode="goal_kick")
     elif kind == "free_kick":
-        sx, sy = eng.to_att(restart.team, *restart.spot)
-        if (restart.variant == "dangerous_free_kick" and sx > 76 and abs(sy - MID_Y) < 18
-                and eng.rng.random() < 0.55):
+        dangerous = restart.variant == "dangerous_free_kick"
+        if dangerous and _could_shoot(eng, restart) \
+                and eng.rng.random() < eng.defs.restarts.free_kick.shot:
             actions.start_shot(eng, taker, free_kick=True)
-        else:
+        elif dangerous and eng.rng.random() < eng.defs.restarts.free_kick.into_box:
+            actions.decide(eng, taker, mode="into_box")
+        if eng.owner == taker and eng.state == "owned":
             actions.decide(eng, taker, mode="free_kick")
     if eng.owner == taker and eng.state == "owned" and kind != "free_kick":
         # Nothing on: just play it to the nearest teammate.

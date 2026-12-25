@@ -37,10 +37,12 @@ line:         # share: how high the back line stands, as a share of the ball's d
               # on the ball; step: m it steps up when he's shut down. A deep one waits there from
               # the start (most) rather than falling back onto its own goal: when its share was less
               # instead, it let them shoot more often, and from nearer. Lines packed closer together
-              # let them have more shots too (600 matches, 24 Dec)
-  deep:   {share: 0.63, most: 38.0, drop: 1.0, step: 0.5}
-  normal: {share: 0.63, most: 58.0, drop: 2.0, step: 1.5}
-  high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5}
+              # let them have more shots too (600 matches, 24 Dec). breaks: how much keener its
+              # counters are (x the tempo's): one that waits deep is set up for them, and gives the
+              # ball away more for it
+  deep:   {share: 0.63, most: 38.0, drop: 1.0, step: 0.5, breaks: 1.5}
+  normal: {share: 0.63, most: 58.0, drop: 2.0, step: 1.5, breaks: 1.0}
+  high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5, breaks: 1.0}
 width:        # width: m the shape is spread over; touch: m from the touchline the man holding the
               # width stands; overlap, underlap, invert: how often they go (x); crosses: pull of
               # putting one in; defends: how wide they stand without the ball (x)
@@ -60,16 +62,21 @@ tempo:        # hold: seconds a player takes over a ball he has controlled (the 
            breaks: 0.4}
   normal: {hold: 1.6,  keeper: 0.7, first: 1.0,  hurry: 0.0,  care: 0.0,
            breaks: 1.0}
-  fast:   {hold: 1.3,  keeper: 0.4, first: 1.35, hurry: 0.2,  care: 0.003,
+  fast:   {hold: 1.3,  keeper: 0.4, first: 1.35, hurry: 0.15, care: 0.003,
            breaks: 3.0}
 passing:      # directness: preference for balls forward over keeping possession; support: how many
               # come to the man on the ball; behind, drop: how often forwards go in behind, and
               # drop towards the ball (x); wary: how much they'd rather find a man with room (x): one
               # who passes into tight places needs somebody with a touch there; high: pull of a ball up
-              # to somebody in the air, heads: more for each 10 points he's better there than his man
-  short:  {directness: -0.75, support: 4, behind: 0.7, drop: 1.4, wary: 0.5, high: -0.3, heads: 0.0}
-  mixed:  {directness: 0.0,  support: 3, behind: 1.0, drop: 1.0, wary: 1.0, high: 0.0, heads: 0.0}
-  direct: {directness: 0.75, support: 2, behind: 1.5, drop: 0.6, wary: 1.0, high: 0.5, heads: 0.6}
+              # to somebody in the air, heads: more for each 10 points he's better there than his man;
+              # outlets: how many stay up the pitch with the side pinned back in open play (shape.yaml
+              # outlet), one fewer to defend for each after the first. A corner leaves up one, always
+  short:  {directness: -0.75, support: 4, behind: 0.7, drop: 1.4, wary: 0.5, high: -0.3, heads: 0.0,
+           outlets: 1}
+  mixed:  {directness: 0.0,  support: 3, behind: 1.0, drop: 1.0, wary: 1.0, high: 0.0, heads: 0.0,
+           outlets: 1}
+  direct: {directness: 0.75, support: 2, behind: 1.5, drop: 0.6, wary: 1.0, high: 0.5, heads: 0.6,
+           outlets: 2}
 
 # What each way of playing asks of the men who play it, so that it suits some sides and not others:
 # x this at 0 and at 100 of what it takes, and about 1 for a good Premier League player (76).

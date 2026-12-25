@@ -48,7 +48,7 @@ passes:
 shots:                   # against the passes that were on, in the same matches. At 8 to 12 m 69% of
                          # the balls played are shots, at 12 to 16.5 m 44%, to 20 m 32%, to 25 m
                          # 17%, to 30 m 5%
-  tenth: 5.7             # pull of a chance of scoring of one in ten, straight in front...
+  tenth: 6.15            # pull of a chance of scoring of one in ten, straight in front...
   per_log: [0.35, 2.25]   # ...and this much more for each time that chance goes up 2.7 times,
                          # decisions 0 to 100: a poor judge shoots from anywhere...
   wide: 0.19             # ...less this for every metre to the side of the goal's middle
@@ -64,7 +64,7 @@ carries:
                          # inside the touchline, and nothing in the middle). Real players out wide
                          # carry it 1 to 2 m infield for every 2 m forward
   central: 10.0          # m either side of the middle where nobody thinks of coming inside
-  at_a_man: 1.8          # more for going at a man to beat him
+  at_a_man: 1.15         # more for going at a man to beat him
   waits: -2.0            # standing over it with nothing on
   before: 0.4            # s he gives it before an opponent coming at him changes his mind...
   again: [1.1, 0.9]      # ...and before he looks up again anyway: usually, and going flat out

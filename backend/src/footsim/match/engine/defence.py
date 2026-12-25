@@ -47,6 +47,7 @@ if TYPE_CHECKING:
 Array = npt.NDArray[np.float64]
 
 X_MID = 0.42  # formation x of the midfield line (central midfielders .40, wide ones .44)
+FULL_SIDE = 10  # outfield players
 _SOON = np.arange(0.1, 4.6, 0.1)  # s from now: where a keeper looks at the ball's path
 
 
@@ -73,6 +74,14 @@ def line_x(form: Array, back: float, mid: float, front: float) -> Array:
                     mid + (form - X_MID) * (front - mid) / (X_FRONT - X_MID))
 
 
+def _stays_up(eng: "MatchEngine", team: int, layout: Layout) -> list[int]:
+    """The rows of those who stay up the pitch however far back the side is: as many as its way of
+    passing asks for (tactics.yaml outlets), but nobody can spare a second one with a man sent
+    off."""
+    wanted = eng.effect(team, "passing").outlets
+    return layout.outlets[:wanted if len(layout.outfield) >= FULL_SIDE else min(wanted, 1)]
+
+
 def places(eng: "MatchEngine", team: int, layout: Layout, bx: float, by: float
            ) -> tuple[Array, tuple[float, float, float], float]:
     """Everyone's place with the ball at (bx, by), the three lines and the width. The side is
@@ -88,8 +97,8 @@ def places(eng: "MatchEngine", team: int, layout: Layout, bx: float, by: float
         x = np.minimum(x, layout.furthest)  # wide players into the midfield line
     result = np.empty_like(form)
     result[:, 0] = line_x(x, *three)
-    if layout.outlet >= 0:  # somebody stays up for when we win it
-        result[layout.outlet, 0] = max(result[layout.outlet, 0], rules.outlet.at(bx))
+    for k in _stays_up(eng, team, layout):  # for when we win it
+        result[k, 0] = max(result[k, 0], rules.outlet.at(bx))
     low, high = rules.slides
     slides = low + (high - low) * np.clip((x - X_BACK) / (X_MID - X_BACK), 0.0, 1.0)
     result[:, 1] = MID_Y + (form[:, 1] - 0.5) * width + (by - MID_Y) * slides
@@ -167,8 +176,9 @@ def _assign(eng: "MatchEngine", team: int, players: list[int], layout: Layout, p
         eng.mark[i] = -1
     everyone = bx < LENGTH / 2 or eng.effect(team, "pressing").all_mark
     # The man going to the ball and whoever's covering him have their hands full.
+    up = _stays_up(eng, team, layout)[1:]  # the first is a striker, who marks nobody anyway
     takers = [k for k in layout.markers + (layout.forwards if everyone else [])
-              if players[k] not in eng.shapes[team].busy]
+              if players[k] not in eng.shapes[team].busy and (bx >= LENGTH / 2 or k not in up)]
     if not takers or not len(opps):
         return
     reach = three[1] + rules.reach_up

@@ -101,6 +101,22 @@ RESTART_KINDS = ("throw_in", "long_throw", "goal_kick", "corner", "free_kick",
                  "kickoff_after_goal")
 
 
+class FreeKickDef(DefModel):
+    """One near their goal: put into the box, or a shot."""
+
+    within: float = Field(gt=0, le=52)  # m from their goal line
+    line: float = Field(gt=0, lt=1)  # the defence's line, as a share of the ball's own distance...
+    line_between: tuple[float, float]  # ...but no nearer or further out than these (m)
+    onside: float = Field(ge=0)  # m the runners wait short of that line
+    shot_within: float = Field(gt=0)  # m from the goal line, and across from the middle...
+    shot_across: float = Field(gt=0)
+    shot: float = Field(ge=0, le=1)  # ...how often one from there is a shot
+    into_box: float = Field(ge=0, le=1)  # how often one that isn't a shot is put in there
+    # Each runner: where he waits across the line (m from the middle, + towards the side the ball
+    # comes from), and where he runs to (m from the goal line, and across).
+    runs: tuple[tuple[float, float, float], ...] = Field(min_length=1, max_length=8)
+
+
 class RestartsDef(DefModel):
     """Dead-ball restarts in the agent engine (data/config/match/restarts.yaml)."""
 
@@ -110,6 +126,7 @@ class RestartsDef(DefModel):
     second_phase_range: float = Field(gt=0)
     keeper_stays: float = Field(ge=0)
     quick_free_kick_chance: float = Field(ge=0, le=1)
+    free_kick: FreeKickDef
     corner_attackers: int = Field(ge=1, le=9)
     min_corner_attackers: int = Field(ge=0, le=9)
     corner_in: float = Field(ge=0, le=1)
@@ -336,6 +353,7 @@ class PassExecutionDef(DefModel):
     throw_in: float = Field(ge=1, le=99)
     base: float = Field(ge=0)
     skill: float = Field(ge=0)
+    curve: float = Field(gt=0)
     pressure: float = Field(ge=0)
     composure: float = Field(ge=0, le=1)  # how much the passer's composure decides pressure's cost
     fatigue: float = Field(ge=0)
@@ -706,6 +724,7 @@ class FreeKickShotDef(DefModel):
     within: float = Field(gt=0)  # m from goal it's worth that from
     per_metre: float = Field(ge=0)
     least: float = Field(gt=0, lt=1)
+    furthest: float = Field(gt=0)  # m from goal: nobody has a shot from further out
 
 
 class KeepingDef(DefModel):
@@ -1058,6 +1077,7 @@ class LineEffect(DefModel):
     most: float = Field(gt=0)  # m from our goal
     drop: float = Field(ge=0)  # m, from a man with time on the ball
     step: float = Field(ge=0)  # m, up on a man who's shut down
+    breaks: float = Field(ge=0)  # x the tempo's
 
 
 class WidthEffect(DefModel):
@@ -1087,6 +1107,7 @@ class PassingEffect(DefModel):
     wary: float = Field(ge=0)  # x how much a pass to a man with room is preferred
     high: float  # pull of a ball in the air to somebody further forward...
     heads: float  # ...and for each 10 points he's better there than his marker
+    outlets: int = Field(ge=0, le=3)  # how many stay up the pitch with the side pinned back
 
 
 class DemandsDef(DefModel):

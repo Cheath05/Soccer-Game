@@ -23,7 +23,7 @@ StatsBomb's 120 × 80 yard pitch is converted keeping true distances from the go
 
 ## The fit
 
-(**Since E6** the engine's intercept is −0.29, well within the fit's error, and its references are those in `shooting.yaml`: `20261225-one-engine-two-leagues.md`.)
+(**Since E6** the engine's references are those in `shooting.yaml` (`20261225-one-engine-two-leagues.md`), and since v1.273 its intercept is −0.42, within the fit's error: its shots come from better places on average than real ones (`20261225-smoothing-the-edges.md`).)
 
 P(goal) is a logistic regression, by maximum likelihood. It's the shot's xG, blocks included, for an average Premier League shooter against an average Premier League keeper:
 

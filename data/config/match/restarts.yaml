@@ -31,6 +31,28 @@ second_phase_range: 32.0      # ...while it's still within this far (m) of the g
 keeper_stays: 15.0            # m off his own line the attacking side's keeper stands meanwhile
 
 quick_free_kick_chance: 0.2   # a side fouled away from goal restarts before the defence sets
+# A free kick near their goal. In 60 real matches (StatsBomb 360 data) the defence held its line 13.7 m
+# out for one 27 m from the goal line, 7.4 m for one 15 m away and 16.5 m for one from 40 m; five of the
+# attackers waited 1 m short of it, and one in ten was more than 1 m offside. Of 2.75 a match from
+# within 35 m, 25% were shots and 62% went into the box.
+free_kick:
+  within: 35.0                # m from their goal line
+  line: 0.5                   # the defence's line, as a share of the ball's distance...
+  line_between: [7.0, 17.0]   # ...between these (m)
+  onside: 1.0                 # m short of it the runners wait
+  shot_within: 29.0           # m from the goal line, and this far (m) from the middle at most...
+  shot_across: 18.0
+  shot: 0.55                  # ...this many are shots, straight off
+  into_box: 0.83              # of those that aren't, these go into the box
+  # Who runs in as it's struck, the best header first: where he waits across the line (m from the
+  # middle, + towards the side the ball comes from), and where he goes (m from the goal line, and
+  # across). Half of 106 real ones came down 4 to 9.5 m out, a little to the far side.
+  runs:
+    - [-1.5, 7.5, -1.0]
+    - [-5.0, 6.0, -4.5]
+    - [1.5, 5.5, 2.5]
+    - [-8.5, 9.0, -7.5]
+    - [4.5, 10.0, 2.0]
 corner_attackers: 5           # attackers who go into the box for a corner
 min_corner_attackers: 4       # a corner waits for this many in the box (until max_setup)
 corner_in: 0.5                # m in from both lines the ball is put down, inside the quarter circle

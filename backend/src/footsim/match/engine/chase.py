@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from footsim.match.engine import movement
-from footsim.match.engine.pitch import norm
+from footsim.match.engine.pitch import GOAL_HALF, GOAL_HEIGHT, MID_Y, norm
 
 if TYPE_CHECKING:
     from footsim.match.engine.engine import MatchEngine
@@ -21,6 +21,7 @@ G = 9.81
 REACH = 0.9  # m from the ball at which a player can play it
 HEAD = 2.0  # m: nobody can play a ball higher than this
 TIMES = np.array([0.1, 0.25, 0.4, 0.6, 0.8, 1.0, 1.25, 1.5, 1.8, 2.1, 2.5, 3.0, 3.6, 4.5])
+_UNTIL = np.arange(0.1, 6.1, 0.1)  # s from now
 _EVERYONE = np.arange(22)[:, None]
 
 
@@ -41,6 +42,17 @@ def path(eng: "MatchEngine", times: np.ndarray) -> tuple[np.ndarray, np.ndarray]
         rolling, along = times, np.zeros(len(times))
     rolling = np.minimum(rolling, speed / friction)
     return along + speed * rolling - 0.5 * friction * rolling * rolling, high
+
+
+def going_in(eng: "MatchEngine", team: int) -> bool:
+    """Will the ball go into ``team``'s goal, or just wide of it, if nobody touches it?"""
+    x, y = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
+    vx, vy = (eng.ball_v * eng.attack_dir[team]).tolist()
+    if vx >= -1e-6 or x <= 0.0 or abs(y - vy * x / vx - MID_Y) >= GOAL_HALF + 0.5:
+        return False
+    along, high = path(eng, _UNTIL)
+    there = np.flatnonzero(along >= x * math.hypot(vx, vy) / -vx)
+    return bool(len(there)) and float(high[there[0]]) < GOAL_HEIGHT + 0.3
 
 
 def reckon(eng: "MatchEngine") -> None:

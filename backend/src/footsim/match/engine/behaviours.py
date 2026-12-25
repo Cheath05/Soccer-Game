@@ -182,6 +182,7 @@ def _team(eng: "MatchEngine", team: int, attacking: bool) -> None:
         if fetches is not None:
             eng.target[keeper] = eng.to_pitch(team, *fetches)
             eng.urgent[keeper] = True
+            eng.settle[keeper] = True  # there to meet it, not run past it
 
 
 def _phase(eng: "MatchEngine", ball_x: float, attacking: bool) -> Phase:
@@ -261,6 +262,9 @@ def _box_is_live(eng: "MatchEngine") -> bool:
     """After a set piece into the box: is the ball still round there?"""
     if eng.restart is not None or eng.state == "dead":
         return False
+    if eng.runs_in and eng.state == "pass" and eng.pass_info is not None \
+            and eng.pass_info.kind == "cross":
+        return True  # still on its way there
     x = eng.to_att(eng.box_team, float(eng.ball[0]), 0.0)[0]
     return x > LENGTH - eng.defs.restarts.second_phase_range
 
@@ -269,8 +273,15 @@ def _stay_in_the_box(eng: "MatchEngine", team: int, idx: np.ndarray,
                      attacking: bool) -> np.ndarray:
     """A ball has come in from a corner, a long throw or a free kick: everyone stays with what
     he was doing there until it's cleared or a few seconds have gone, except whoever goes to the
-    ball and the keeper."""
+    ball and the keeper. From a free kick that's running in to meet it, as it's struck, and going
+    back with them, once they've seen where it's going."""
     targets = eng.att_points(team, eng.target[idx])
+    for k, i in enumerate(idx.tolist()):
+        run = eng.runs_in.get(i)
+        if run is not None and (team == eng.box_team
+                                or eng.t - eng.free_since >= eng.reads_pass[i]):
+            targets[k] = eng.to_att(team, *run)
+            eng.urgent[i] = eng.settle[i] = True
     layout = eng.layout(team)
     own = eng.att_points(team, eng.pos[idx])
     ball = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))

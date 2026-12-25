@@ -16,6 +16,11 @@
 ## Continuation checkpoint (update at every checkpoint)
 
 - **Branch:** `phase-1-match-believability`.
+- **25 Dec, v1.273: free kicks as real ones are, and the last rough edges** (the user's requests of 25 Dec; branch `set-pieces`; `match/engine/{set_pieces,restarts,actions,behaviours,chase,defence,layout}.py`, `restarts.yaml` `free_kick`, and the values in the write-up `docs/calibration/20261225-smoothing-the-edges.md`). **Done:** nobody waits offside at a free kick; free kicks into the box; poor passers, throw-ins, big scores, own goals, the counter-attack, the home side's passing edge.
+  - **Measured,** 1,000 matches each on seed 73: Premier League 2.84 goals, 25.9 shots, 43/23/35%; League Two 2.59, 22.7, 44/26/30%.
+  - **Reviewed** twice (engine-reviewer's rules). The free kicks had seven findings: six fixed (the worst: both sides ran into the box after a short one), the seventh is older and in the write-up.
+  - **Left** (in the write-up): home advantage against the home side's passing (a conflict, not patched), free kicks near goal twice as many as real ones, the quick engine's numbers for instructions still of 24 Dec.
+  - **Calibration:** `just calibrate-engine --n 200 --division ENG4`.
 - **25 Dec, v1.272: kicks from a dead ball, and how play looks** (the user's report of 25 Dec; branch `set-piece-animation`; `match-viewer/{setpiece,bodies,acts,officials}.ts`, `rig/pose.ts`; pictures only, but the engine's line-up now says which foot a man kicks with). A taker sets the ball, walks back to a mark on his standing foot's side, waits and runs up on a curve; the wall jumps at a shot; men don't stand in the ball's way or in each other.
   - **Measured** on three recorded matches: players drawn inside each other 115 s a match to 43, sudden jumps of the ball's height 54 to 8, spins 751 to 473. Drawing takes as long as before.
   - **Left:** one open-play kick in ten has the boot more than 0.4 m from the ball; slow steps still slide a little.

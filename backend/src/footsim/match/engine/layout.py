@@ -21,6 +21,7 @@ Array = npt.NDArray[np.float64]
 
 MARKERS = {PositionGroup.CB, PositionGroup.FB, PositionGroup.DM, PositionGroup.CM}
 BACK = {PositionGroup.CB, PositionGroup.FB}
+ATTACKERS = {PositionGroup.ST, PositionGroup.W, PositionGroup.AM}
 RUN_TYPES = tuple(RunType)
 
 
@@ -32,7 +33,7 @@ class Layout:
     leans: dict[Phase, Array]  # ...and the role's own part of it: up the pitch, and out to his wing
     furthest: Array  # formation x no further forward than this with the ball near our goal
     keeper: int  # his row, or -1
-    outlet: int  # row of the one who stays up when the side's pinned back, or -1
+    outlets: list[int]  # rows of those who stay up when the side's pinned back, the first first
     outfield: list[int]  # everyone else's rows
     flank: list[int]  # -1 out on the left wing, 1 on the right, 0 neither
     front_wide: tuple[int, int]  # rows of the men furthest forward on the left and right wings...
@@ -89,8 +90,7 @@ def build(eng: "MatchEngine", team: int) -> Layout:
         leans=leans,
         furthest=np.array([defending.drop.get(g, 2.0) for g in groups]),
         keeper=next((k for k, g in enumerate(groups) if g is PositionGroup.GK), -1),
-        outlet=max((k for k in outfield if base[k][0] > highest - defending.up_front),
-                   key=lambda k: float(eng.top[idx[k]]), default=-1),
+        outlets=_outlets(eng, idx, base, groups, highest - defending.up_front),
         outfield=outfield,
         flank=flank,
         front_wide=(front[0], front[1]),
@@ -103,3 +103,19 @@ def build(eng: "MatchEngine", team: int) -> Layout:
         taste=taste,
         reach=np.array([low + per * eng.role[i].movement.freedom for i in idx]),
     )
+
+
+def _outlets(eng: "MatchEngine", idx: list[int], base: list[tuple[float, float]],
+             groups: list[PositionGroup], front: float) -> list[int]:
+    """Who stays up when the side's pinned back, the first of them first: the quickest of the men
+    furthest forward (beyond ``front``, formation x), then the attackers, those furthest forward
+    first and the quickest of each."""
+    def pace(k: int) -> float:
+        return float(eng.top[idx[k]])
+
+    ahead = [k for k, g in enumerate(groups) if g is not PositionGroup.GK and base[k][0] > front]
+    if not ahead:
+        return []
+    first = max(ahead, key=pace)
+    others = [k for k, g in enumerate(groups) if g in ATTACKERS and k != first]
+    return [first, *sorted(others, key=lambda k: (k not in ahead, -pace(k)))]

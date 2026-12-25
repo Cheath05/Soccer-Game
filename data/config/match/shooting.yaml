@@ -7,8 +7,9 @@
 # shot's xG. The choice to shoot, the header's choice to go for goal and the recorded xG all
 # use it. The shooter's finishing and the keeper then move the real chance around it.
 chance:
-  intercept: -0.29     # the fit said -0.2377, give or take 0.48: 5% less than that a shot, as the
-                       # engine's shots were .125 each on average and real ones .12 (E6)
+  intercept: -0.42     # the fit said -0.2377, give or take 0.48: 12 to 16% less than that a shot,
+                       # as the engine's are taken from better places on average than real ones, which
+                       # are worth .12 each (docs/calibration/20261225-smoothing-the-edges.md)
   angle: 1.1699        # per radian the posts make from the ball
   distance: -0.1127    # per metre to the goal's centre
   header: -0.8583
@@ -48,6 +49,7 @@ free_kick:            # a direct one, over the wall
   within: 18.0
   per_metre: 0.0025   # ...and this much less for every one further out...
   least: 0.02         # ...down to this
+  furthest: 32.0      # nobody tries it from further out than this (m): 95% of real ones are within 29
 
 # How often a shot that isn't blocked is on target, for a shooter at the reference rating (one that's
 # a goal always is). Fitted to the same shots (foot 0.60, per_ten 0.04; a little more, and

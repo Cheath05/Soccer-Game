@@ -85,7 +85,7 @@ def test_wingers_drop_into_the_midfield_line_with_the_ball_in_our_half(
         engine: MatchEngine) -> None:
     _they_have_it(engine, 30.0)
     layout, places = engine.layout(0), list(_places(engine).values())
-    outlet = layout.outlet
+    outlet = layout.outlets[0]
     wingers = [k for k in layout.forwards if k != outlet]
     midfield = [k for k in layout.outfield if k not in layout.back_line and k not in wingers
                 and k != outlet]
@@ -99,10 +99,40 @@ def test_somebody_stays_up_when_a_side_is_pinned_back(engine: MatchEngine) -> No
     # The quick one of its forwards, for a long ball out: real sides leave one 25 m from goal
     # with the ball on their own goal line, and further up the further away it is.
     _they_have_it(engine, 15.0)
-    outlet = engine.layout(0).outlet
+    outlet = engine.layout(0).outlets[0]
     deep = sorted(x for x, _ in _places(engine).values())
     assert list(_places(engine).values())[outlet][0] == pytest.approx(deep[-1])
     assert deep[-1] > 30.0 > deep[-2]
+
+
+def _pinned_back(world: World, formation: str, passing: str, off: bool = False) -> tuple[
+        MatchEngine, list[int]]:
+    """A side under siege, and the players it leaves more than 30 m from its goal; ``off``: with its
+    first striker sent off."""
+    home = synthetic_sheet(world.defs, world.picker, 1, 70, formation=formation)
+    away = synthetic_sheet(world.defs, world.picker, 2, 70)
+    home.instructions["passing"] = passing
+    match = MatchEngine(world.defs, home, away, derive_rng(1, "shape"), record=False)
+    match.restart = None
+    if off:
+        match.send_off(next(int(i) for i in match.team_indices(0)
+                            if match.group[i] is PositionGroup.ST), "straight")
+        match.restart = None
+    _they_have_it(match, 15.0)
+    return match, [i for i, (x, _) in _places(match).items() if x > 30.0]
+
+
+@pytest.mark.parametrize("formation", ["4-3-3", "4-4-2"])
+def test_a_direct_side_keeps_two_up_and_pays_for_it(world: World, formation: str) -> None:
+    _, mixed = _pinned_back(world, formation, "mixed")
+    match, direct = _pinned_back(world, formation, "direct")
+    assert len(mixed) == 1 and len(direct) == 2 and mixed[0] in direct
+    assert all(match.mark[i] < 0 for i in direct)  # neither has a man to mark
+
+
+def test_nobody_is_spared_for_a_second_one_with_a_man_sent_off(world: World) -> None:
+    _, up = _pinned_back(world, "4-4-2", "direct", off=True)
+    assert len(up) == 1
 
 
 def _settle(engine: MatchEngine, i: int, x: float, y: float = MID_Y) -> dict[int, float]:

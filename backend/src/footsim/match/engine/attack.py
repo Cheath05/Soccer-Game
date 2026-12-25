@@ -310,7 +310,7 @@ def _send_runners(eng: "MatchEngine", team: int, players: list[int], layout: Lay
     rushes = passing.behind
     if countering:  # from further back, and all of them at once
         high_x = max(high_x, rules.breaks.start)
-        rushes *= rules.breaks.rate * eng.effect(team, "tempo").breaks
+        rushes *= rules.breaks.rate * actions.breaks(eng, team)
     # The furthest forward first: they're who a side with one runner wants running.
     for k in sorted(layout.outfield, key=lambda k: -places[k][0]):
         i = players[k]

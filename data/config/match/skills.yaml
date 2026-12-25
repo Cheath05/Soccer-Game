@@ -13,6 +13,7 @@ corner: {crossing: 0.65, curve: 0.35}
 long_throw: {strength: 1.0}                        # into the box from the touchline
 keeper_kick: {gk_kicking: 1.0}
 keeper_throw: {gk_throwing: 1.0}                   # out of his hands, to somebody near enough
+keeper_pass: {gk_kicking: 0.6, short_passing: 0.4}  # to feet, from his
 dribble: {dribbling: 0.45, agility: 0.2, balance: 0.15, strength: 0.2}  # keeping it from a challenge
 
 # Going for goal

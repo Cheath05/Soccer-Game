@@ -39,7 +39,8 @@ def copy_code() -> bool:
     if not (SETTINGS / "ssh_config").exists():
         return False
     files = subprocess.run(
-        ["git", "ls-files", "backend", "data/config", "data/changelog.yaml"],
+        ["git", "ls-files", "backend", "data/config", "data/changelog.yaml",
+         "data/import_profiles", "frontend/src/lib"],
         cwd=ROOT, capture_output=True, check=True).stdout
     done = subprocess.run(
         ["rsync", "-a", "--files-from=-", "-e", " ".join(SSH[:-1]), "./", f"second:{THERE}/"],

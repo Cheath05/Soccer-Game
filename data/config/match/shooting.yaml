@@ -34,9 +34,9 @@ long: 18.0            # m from goal: from further out it's a long shot
 # How the shooter's skill and the keeper's move a chance around its xG. Ten points more of the
 # skill for the shot is about this much more goals (e^...); the best finishers in the world score a
 # fifth to a quarter more than their chances were worth, year after year.
-finishing: 0.10
+finishing: 0.11
 keeping:
-  per_ten: 0.09       # ...and ten points more of the keeper's skill this much fewer
+  per_ten: 0.08       # ...and ten points more of the keeper's skill this much fewer
   close: 8.0          # m from goal: up to here it's his reflexes (skills.yaml save_close)...
   far: 25.0           # ...and from here his dive and where he stands (save_far)
   alone: 18.0         # a man this close with nobody but him in the way: one on one (save_alone)

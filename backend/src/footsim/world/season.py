@@ -793,7 +793,7 @@ def develop_players(conn: Connection, world: World, meta: CareerMeta, day: date,
         minutes=minutes,
         bench_minutes=np.array([r.bench_minutes for r in rows], dtype=float),
         growth_factor=growth,
-        focus=style_training.focus(conn, world, ids, groups,
+        focus=style_training.focus(conn, world, meta, day, ids, groups,
                                    coached.focus if coached is not None else None),
     )
     new, progress, moves = apply_month(rules, world.model, inp, traits, progress,

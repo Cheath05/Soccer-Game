@@ -403,13 +403,6 @@ const BAND_COLOR: Record<FamiliarityBand, string> = {
   awkward: 'orange',
   unconvincing: 'red',
 }
-const BAND_HINT: Record<FamiliarityBand, string> = {
-  natural: 'natural',
-  accomplished: 'accomplished, not yet natural',
-  competent: 'competent, not yet natural',
-  awkward: 'awkward, not yet natural',
-  unconvincing: 'unconvincing, not yet natural',
-}
 
 /** Months until the position being trained is natural, from the training rate (at least 1). */
 function monthsLeft(t: Training, familiarity: number): number | null {
@@ -441,13 +434,13 @@ function PositionsCard({ playerId, ratings, own }: { playerId: number; ratings: 
           const months = trained && t ? monthsLeft(t, have) : null
           return (
             <Group key={r.position} gap="xs" wrap="nowrap" align="center">
-              <Badge color={positionColor(r.position)} variant={r.primary ? 'filled' : 'light'} w={52} title={r.name}>
+              <Badge color={positionColor(r.position)} variant={r.primary ? 'filled' : 'light'} w={52} style={{ flexShrink: 0 }} title={r.name}>
                 {r.position}
               </Badge>
-              <Text size="xs" c="dimmed" w={40}>
+              <Text size="xs" c="dimmed" w={40} visibleFrom="sm">
                 {r.primary ? 'Main' : ''}
               </Text>
-              <Badge color={BAND_COLOR[r.band]} variant="light" w={110}>
+              <Badge color={BAND_COLOR[r.band]} variant="light" w={126} style={{ flexShrink: 0 }}>
                 {r.band}
               </Badge>
               <Text size="sm" style={{ flex: 1 }}>
@@ -457,22 +450,22 @@ function PositionsCard({ playerId, ratings, own }: { playerId: number; ratings: 
                 {loss > 0 && (
                   <Text span c="dimmed">
                     {' '}
-                    (−{loss}: {BAND_HINT[r.band]})
+                    (−{loss})
                   </Text>
                 )}
                 {trained && (
-                  <Text span size="xs" c="blue.7" fw={600}>
+                  <Text span size="xs" c="blue.7" fw={600} visibleFrom="sm">
                     {' '}
                     · training{months !== null ? `, ${monthsText(months)}` : ''}
                   </Text>
                 )}
               </Text>
-              <Progress value={Math.min(100, (r.familiarity / 18) * 100)} w={70} title={`Familiarity ${r.familiarity} of 18`} />
+              <Progress value={Math.min(100, (r.familiarity / 18) * 100)} w={70} visibleFrom="sm" title={`Familiarity ${r.familiarity} of 18`} />
               <Text size="xs" c="dimmed" w={34} ta="right">
                 {r.familiarity}/18
               </Text>
               {own && (
-                <div style={{ width: 64 }}>
+                <div style={{ width: 56, flexShrink: 0 }}>
                   {r.band !== 'natural' &&
                     (trained ? (
                       <Button size="compact-xs" variant="default" loading={set.isPending} onClick={() => set.mutate(null)}>

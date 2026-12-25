@@ -29,7 +29,6 @@ class StyleTrainingDef(DefModel):
     natural_rate: float = Field(gt=0, le=1)
     best: int = Field(ge=1, le=99)
     loses_most: int = Field(ge=0)
-    cost: float = Field(ge=0)
     focus: float = Field(ge=0, le=1)
 
     @field_validator("natural")

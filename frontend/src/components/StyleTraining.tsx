@@ -16,13 +16,13 @@ const time = (months: number) => (months === 1 ? 'about a month' : months < 24 ?
 /** How far he has come from where he started, in percent. */
 const covered = (from: number, now: number, goal: number) => (goal - from < 0.05 ? 100 : Math.max(0, Math.min(100, (100 * (now - from)) / (goal - from))))
 
-function Bar({ start, points, goal, months, name }: { start: number; points: number; goal: number; months: number | null; name: string }) {
+function Bar({ start, points, goal, months, name, waiting }: { start: number; points: number; goal: number; months: number | null; name: string; waiting: boolean }) {
   const done = Math.round(covered(start, points, goal))
   return (
     <>
       <Progress value={done} aria-label={`${name}: ${done}%`} />
       <Text size="xs" c="dimmed" mt={4}>
-        {done}% of the way{months !== null ? ` · ${time(months)} to go` : ''}
+        {done}% of the way{waiting ? ' · waiting for a place: hire a coach, or stop another player' : months !== null ? ` · ${time(months)} to go` : ''}
       </Text>
     </>
   )
@@ -75,7 +75,7 @@ export function StyleTrainingCard({ playerId }: { playerId: number }) {
         Style training
       </Title>
       <Text size="xs" c="dimmed" mb="xs">
-        Each month a few points move into the ratings a style asks for, out of ones it doesn&apos;t, so his overall stays about the same. The better he suits the style you play, the surer he is in a match. He learns faster when he is young, and when your side has been taught the style. Pace hardly moves.
+        Each month a few points move into the ratings a style asks for. Each costs him a point somewhere the style doesn&apos;t need, so his overall stays about the same. The better he suits the style you play, the surer he is in a match. He learns faster when he is young, and when your side has been taught the style. Pace hardly moves.
       </Text>
       <Stack gap="xs">
         {current && (
@@ -88,7 +88,7 @@ export function StyleTrainingCard({ playerId }: { playerId: number }) {
                 Stop
               </Button>
             </Group>
-            <Bar start={data.start} points={current.points} goal={current.goal} months={current.months} name={current.name} />
+            <Bar start={data.start} points={current.points} goal={current.goal} months={current.months} name={current.name} waiting={data.waiting} />
             <Asks option={current} />
           </div>
         )}
@@ -160,7 +160,7 @@ export function Learners() {
               <PlayerLink player={p} />
               <Text size="sm">{p.style_name}</Text>
             </Group>
-            <Bar start={p.start} points={p.points} goal={p.goal} months={p.months} name={p.name} />
+            <Bar start={p.start} points={p.points} goal={p.goal} months={p.months} name={p.name} waiting={p.waiting} />
           </div>
         ))}
       </Stack>

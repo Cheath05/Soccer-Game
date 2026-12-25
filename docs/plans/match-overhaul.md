@@ -137,14 +137,17 @@ The user's request of 24 Dec: hire coaches who specialise in a style, by tier, w
 The user's request of 24 Dec: get a player and progress towards changing his style of play.
 
 - **What it does** (`rules/development.yaml` `style_training`, `world/style_training.py`): on the 1st of each
-  month points move into the ratings a style asks of his position, and out of ones it doesn't. What he gains
-  as he develops goes there too. In a match it counts through sureness, like any other player's fit.
-- **The trade.** His overall stays the same (measured on two squads and every style: +0.01 on average, -0.10
-  to +0.12 for 90% of them). A rating gains 8 at most and loses 5 at most over a career, and what a man is
+  month points move into the ratings a style asks of his position, and out of ones it doesn't. Some of
+  what he gains as he develops goes there too (not to what a man is born with). In a match it counts through sureness, like any other player's fit.
+- **The trade.** Every point costs one elsewhere, worth about as much to his overall, which stays the same.
+  Measured on two squads and every style (245 players and styles): +17 points and -22 on average, and an
+  overall within -0.11 to +0.13 for 90% of them. Overall alone wasn't enough: decisions or anticipation count
+  for nothing in some positions' overall, though they do in a match, so they came free. A rating gains 8 at most and loses 5 at most over a career, and what a man is
   born with (pace, agility, balance, jumping) gains 2.
 - **How long.** Half the players under 22 are there within 5-12 months for most styles, 22-28 within 8-22,
   and past 28 it's often years. A side that knows the style perfectly makes it 1.6 times as quick.
-- **How many.** Three at once, and two more for each coach. Computer clubs don't.
+- **How many.** Three at once, and two more for each coach. If he lets a coach go, the last to
+  start wait for a place. Computer clubs don't train styles.
 
 ## The pictures
 

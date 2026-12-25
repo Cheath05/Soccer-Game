@@ -148,6 +148,7 @@ function useStaffChange(change: (id: string) => Promise<Coaches>) {
     mutationFn: change,
     onSuccess: (data) => {
       client.setQueryData(COACHES, data)
+      void client.invalidateQueries({ queryKey: ['style-training'] }) // coaches make room for learners
       return client.invalidateQueries({ queryKey: KEY, exact: true }) // his savings
     },
   })

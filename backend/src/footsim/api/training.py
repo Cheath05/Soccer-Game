@@ -103,6 +103,7 @@ class StyleOptionOut(BaseModel):
 class StyleTrainingOut(BaseModel):
     style: str | None  # the one he's learning
     start: float  # how well he suited it when he started
+    waiting: bool  # for a place: the user has let a coach go since
     learning: int  # the user's players learning one
     places: int  # and how many can at once
     options: list[StyleOptionOut]  # the styles that ask something of his position
@@ -120,6 +121,7 @@ class LearnerOut(BaseModel):
     points: float
     goal: float
     months: int | None
+    waiting: bool
 
 
 class LearnersOut(BaseModel):
@@ -144,13 +146,15 @@ def _style_training(player_id: int, session: Session) -> StyleTrainingOut:
         learning = sum(m.style is not None and trains(conn, meta, pid)
                        for pid, m in learners.items())
         places = styles.places(conn, world)
+        waiting = (player_id in learners and learners[player_id].style is not None
+                   and player_id not in styles.working(conn, world, meta, learners))
     man, mine = found[player_id], learners.get(player_id, styles.Learner())
     options = []
     for style in world.defs.styles.values():
         asked = styles.asks(style, man.group)
         if not asked:
             continue
-        view = styles.outlook(world, man, style, mine.gained, known.get(style.key, 0.0))
+        view = styles.outlook(world, man, style, mine, known.get(style.key, 0.0))
         options.append(StyleOptionOut(
             key=style.key, name=style.name, about=style.about, points=round(view.fit, 1),
             goal=round(view.goal, 1), months=view.months,
@@ -159,7 +163,8 @@ def _style_training(player_id: int, session: Session) -> StyleTrainingOut:
                            usual=round(usual_rating(man.group, name, man.overall)),
                            gained=mine.gained.get(name, 0))
                   for name, share in sorted(asked.items(), key=lambda a: -a[1])]))
-    return StyleTrainingOut(style=mine.style, start=round(mine.start, 1), learning=learning,
+    return StyleTrainingOut(style=mine.style, start=round(mine.start, 1), waiting=waiting,
+                            learning=learning,
                             places=places, options=options)
 
 
@@ -193,13 +198,15 @@ def get_learners(session: Session) -> LearnersOut:
                     if m.style is not None and trains(conn, meta, pid)}
         found = styles.men(conn, world, list(learners), meta.current_date)
         known, places = _known(conn, meta), styles.places(conn, world)
+        at_work = styles.working(conn, world, meta, learners)
     players = []
     for pid, man in found.items():
         mine = learners[pid]
         assert mine.style is not None
         style = world.defs.styles[mine.style]
-        view = styles.outlook(world, man, style, mine.gained, known.get(style.key, 0.0))
+        view = styles.outlook(world, man, style, mine, known.get(style.key, 0.0))
         players.append(LearnerOut(id=pid, name=man.name, style_name=style.name,
                                   start=round(mine.start, 1), points=round(view.fit, 1),
-                                  goal=round(view.goal, 1), months=view.months))
+                                  goal=round(view.goal, 1), months=view.months,
+                                  waiting=pid not in at_work))
     return LearnersOut(places=places, players=sorted(players, key=lambda p: p.name))

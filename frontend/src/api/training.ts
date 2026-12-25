@@ -44,6 +44,7 @@ export interface StyleOption {
 export interface StyleTraining {
   style: string | null
   start: number
+  waiting: boolean // for a place: you have let a coach go since
   learning: number
   places: number
   options: StyleOption[]
@@ -57,6 +58,7 @@ export interface Learner {
   points: number
   goal: number
   months: number | null
+  waiting: boolean
 }
 
 export const useStyleTraining = (playerId: number) =>

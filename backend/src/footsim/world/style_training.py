@@ -2,9 +2,10 @@
 
 The user picks one of his players and a way of playing (match/styles.yaml). On the 1st of each
 month points move into the ratings that style asks of his position, and out of ones it doesn't, so
-he's a different player and not a better one: his overall stays about the same. What he gains as he
-develops goes there too (``focus``). It's quicker for the young, and with a side that has been
-taught the style (managing/coaches.py). What he was born with, his pace above all, hardly moves.
+he's a different player and not a better one: every point costs one elsewhere, and his overall
+stays about the same. Some of what he gains as he develops goes there too (``focus``). It's quicker
+for the young, and with a side that has been taught the style (managing/coaches.py). What he was
+born with, his pace above all, hardly moves.
 
 How well he suits a style is in points better than usual at what it asks, for a player as good as he
 is: the same measure as the Tactics page's, and what makes him sure of his job in a match
@@ -124,6 +125,25 @@ def suits(man: Man, asked: Mapping[str, float]) -> float:
                for name, share in asked.items())
 
 
+def _worth(world: World, group: PositionGroup, asked: Mapping[str, float]
+           ) -> tuple[FloatArray, npt.NDArray[np.bool_]]:
+    """What a point of each rating is worth to his overall, and which ones he can lose by learning:
+    not what's asked, nor what he was born with, nor (for an outfield player) a goalkeeper's."""
+    keep = {*asked, *world.defs.development.style_training.natural}
+    if group is not PositionGroup.GK:
+        keep |= set(attributes_in(AttrGroup.GOALKEEPING))
+    return (_group_weights(world.model, group),
+            np.array([name not in keep for name in ATTRIBUTES]))
+
+
+def _spare(world: World, man: Man, can_lose: npt.NDArray[np.bool_], gained: Mapping[str, int]
+           ) -> npt.NDArray[np.int64]:
+    """Points each rating can still lose."""
+    most = world.defs.development.style_training.loses_most
+    return np.array([max(0, min(most + gained.get(name, 0), int(man.attrs[k]) - 1))
+                     if can_lose[k] else 0 for k, name in enumerate(ATTRIBUTES)])
+
+
 def _room(world: World, man: Man, asked: Mapping[str, float], gained: Mapping[str, int]
           ) -> dict[str, int]:
     """Points each rating asked for can still gain."""
@@ -140,21 +160,26 @@ def pace(world: World, age: float, known: float) -> float:
     return rules.points_per_month * factor * (1 + rules.coached * known)
 
 
-def outlook(world: World, man: Man, style: StyleDef, gained: Mapping[str, int], known: float
-            ) -> Outlook:
+def outlook(world: World, man: Man, style: StyleDef, mine: Learner, known: float) -> Outlook:
     """Where learning ``style`` would take him, and about how long it would be."""
     rules = world.defs.development.style_training
     asked = asks(style, man.group)
     fit = suits(man, asked)
-    room = {name: float(n) for name, n in _room(world, man, asked, gained).items()}
-    goal = min(max(fit, rules.goal), fit + sum(asked[name] * n for name, n in room.items()))
+    room = {name: float(n) for name, n in _room(world, man, asked, mine.gained).items()}
+    # He goes no further than what he has left to lose for it.
+    worth, can_lose = _worth(world, man.group, asked)
+    left = float(worth @ _spare(world, man, can_lose, mine.gained)) - mine.owed
+    cost = sum(float(worth[ATTR_INDEX[name]]) * n for name, n in room.items())
+    afford = 1.0 if cost <= left else max(0.0, left) / cost
+    goal = min(max(fit, rules.goal),
+               fit + afford * sum(asked[name] * n for name, n in room.items()))
     now, months = fit, 0
     while now < goal - 0.05 and months < LONGEST:
         months += 1
-        left = [name for name in asked if room[name] > 0]
-        total = sum(asked[name] for name in left)
+        open_ = [name for name in asked if room[name] > 0]
+        total = sum(asked[name] for name in open_)
         speed = pace(world, man.age + months / 12, known)
-        for name in left:
+        for name in open_:
             rate = rules.natural_rate if name in rules.natural else 1.0
             step = min(room[name], speed * asked[name] / total * rate)
             room[name] -= step
@@ -182,7 +207,7 @@ def set_style(conn: Connection, world: World, meta: CareerMeta, player_id: int,
         if others >= places(conn, world):
             raise TrainingRefused(f"{others} players are learning a style already, and that's all "
                                   "you have room for. Hire a coach, or stop one of them.")
-        view = outlook(world, man, wanted, mine.gained, 0.0)
+        view = outlook(world, man, wanted, mine, 0.0)
         if view.goal - view.fit < 0.05:
             raise TrainingRefused("He suits it as well as training can make him.")
         mine.style, mine.since, mine.start = style, day.isoformat(), view.fit
@@ -190,29 +215,45 @@ def set_style(conn: Connection, world: World, meta: CareerMeta, player_id: int,
     save(conn, learners)
 
 
-def stop_all(conn: Connection) -> None:
-    """The user has left the club: nobody there trains with him now."""
+def stop_gone(conn: Connection, meta: CareerMeta) -> None:
+    """The user has changed clubs: whoever no longer trains with him stops. His national squad
+    goes on."""
     learners = load(conn)
+    for pid, mine in learners.items():
+        if mine.style is not None and not trains(conn, meta, pid):
+            mine.style = mine.since = None
     if learners:
-        for learner in learners.values():
-            learner.style = learner.since = None
         save(conn, learners)
 
 
-def focus(conn: Connection, world: World, ids: list[int], groups: list[PositionGroup],
-          coached: FloatArray | None) -> FloatArray | None:
+def working(conn: Connection, world: World, meta: CareerMeta, learners: Mapping[int, Learner]
+            ) -> list[int]:
+    """Who gets the coaches' time: those who train with the user, as many as he has room for, the
+    first to start first. The others wait (he has let a coach go since)."""
+    found = [pid for pid, m in learners.items() if m.style is not None and trains(conn, meta, pid)]
+    return sorted(found, key=lambda pid: (learners[pid].since or "", pid))[:places(conn, world)]
+
+
+def focus(conn: Connection, world: World, meta: CareerMeta, day: date, ids: list[int],
+          groups: list[PositionGroup], coached: FloatArray | None) -> FloatArray | None:
     """What development.py is to favour, with those learning a style in it (players, attributes):
-    what they gain in particular ratings goes to what it asks, whatever their coaches train."""
-    learning = {pid: m.style for pid, m in load(conn).items() if m.style is not None}
+    some of what they gain in particular ratings goes to what it asks, whatever their coaches train,
+    but not to what a man is born with. Nobody who starts today has begun."""
+    learners = load(conn)
+    learning = {pid: learners[pid].style for pid in working(conn, world, meta, learners)
+                if learners[pid].since != day.isoformat()}
     if not learning:
         return coached
     found = np.zeros((len(ids), len(ATTRIBUTES))) if coached is None else coached.copy()
-    share = world.defs.development.style_training.focus
+    rules = world.defs.development.style_training
     for i, (pid, group) in enumerate(zip(ids, groups, strict=True)):
-        if pid in learning:
+        style = learning.get(pid)
+        if style is not None:
+            asked = {name: part for name, part in asks(world.defs.styles[style], group).items()
+                     if name not in rules.natural}
             found[i] = 0.0
-            for name, part in asks(world.defs.styles[learning[pid]], group).items():
-                found[i, ATTR_INDEX[name]] = share * part
+            for name, part in asked.items():
+                found[i, ATTR_INDEX[name]] = rules.focus * part / sum(asked.values())
     return found
 
 
@@ -225,23 +266,33 @@ def train_styles(conn: Connection, world: World, meta: CareerMeta, day: date) ->
     rng = derive_rng(meta.seed, "style-training", day.isoformat())
     staff = coaches.load(conn)
     known = staff.known if staff.team == coaches.side_of(meta) else {}
+    at_work = working(conn, world, meta, learners)
     found, news, updates = men(conn, world, learning, day), [], []
     for pid in sorted(learning):
         mine, man = learners[pid], found.get(pid)
         assert mine.style is not None
-        if man is None or not trains(conn, meta, pid):  # sold, released or retired
+        style = world.defs.styles[mine.style]
+        if man is None or not trains(conn, meta, pid):  # sold, retired, out of the national squad
             mine.style = mine.since = None
+            if man is not None:
+                news.append(f"{man.name} no longer trains with you, so he has stopped learning "
+                            f"{style.name}")
+            continue
+        if pid not in at_work:
+            news.append(f"{man.name} is waiting to learn {style.name}: you have more players "
+                        "learning a style than room for them")
             continue
         if mine.since == day.isoformat():  # he starts today: no month's work yet
             continue
-        style = world.defs.styles[mine.style]
         moved = _month(world, man, style, mine, known.get(style.key, 0.0), rng)
         if moved:
             updates.append({"pid": pid, **{name: int(man.attrs[k])
                                            for k, name in enumerate(ATTRIBUTES)}})
-        view = outlook(world, man, style, mine.gained, 0.0)
+        view = outlook(world, man, style, mine, 0.0)
         if view.goal - view.fit < 0.05:
-            news.append(f"{man.name} has learned to play {style.name}")
+            news.append(f"{man.name} has learned to play {style.name}"
+                        if view.fit >= world.defs.development.style_training.goal - 0.05 else
+                        f"{man.name} has gone as far as he can in learning {style.name}")
             mine.style = mine.since = None
         elif moved:
             news.append(f"{man.name} is learning {style.name} ({_told(moved)})")
@@ -258,39 +309,38 @@ def _month(world: World, man: Man, style: StyleDef, mine: Learner, known: float,
     """Move his ratings (``man.attrs``, in place) a month on. Returns what moved."""
     rules = world.defs.development.style_training
     asked = asks(style, man.group)
-    worth = _group_weights(world.model, man.group)  # overall, for a point of each rating
-    # What he can lose: what his position values and the style doesn't ask, but not what he was
-    # born with, nor (for an outfield player) a goalkeeper's.
-    keep = {*asked, *rules.natural}
-    if man.group is not PositionGroup.GK:
-        keep |= set(attributes_in(AttrGroup.GOALKEEPING))
-    losing = worth * np.array([name not in keep and mine.gained.get(name, 0) > -rules.loses_most
-                               for name in ATTRIBUTES])
+    worth, can_lose = _worth(world, man.group, asked)
+    usual = float(worth[worth > 0].mean())
     moved: dict[str, int] = {}
+
+    def move(k: int, by: int) -> None:
+        name = ATTRIBUTES[k]
+        man.attrs[k] += by
+        mine.owed += by * float(worth[k])
+        mine.gained[name] = mine.gained.get(name, 0) + by
+        moved[name] = moved.get(name, 0) + by
+
     for _ in range(int(rng.poisson(pace(world, man.age, known)))):
         room = _room(world, man, asked, mine.gained)
         left = [name for name in asked if room[name] > 0]
-        if not left or suits(man, asked) >= rules.goal or mine.owed > 2 * worth.max():
+        spare = _spare(world, man, can_lose, mine.gained)
+        if not left or suits(man, asked) >= rules.goal or worth @ spare <= mine.owed:
             break
         shares = np.array([asked[name] for name in left])
         name = left[int(rng.choice(len(left), p=shares / shares.sum()))]
         if name in rules.natural and rng.random() >= rules.natural_rate:
             continue
-        man.attrs[ATTR_INDEX[name]] += 1
-        mine.gained[name] = mine.gained.get(name, 0) + 1
-        mine.owed += rules.cost * float(worth[ATTR_INDEX[name]])
-        moved[name] = moved.get(name, 0) + 1
-        while losing.sum() > 0:
-            k = int(rng.choice(len(ATTRIBUTES), p=losing / losing.sum()))
-            if mine.owed < worth[k] / 2 or man.attrs[k] <= 1:
-                break
-            man.attrs[k] -= 1
-            mine.owed -= float(worth[k])
-            lost = ATTRIBUTES[k]
-            mine.gained[lost] = mine.gained.get(lost, 0) - 1
-            if mine.gained[lost] <= -rules.loses_most:
-                losing[k] = 0.0
-            moved[lost] = moved.get(lost, 0) - 1
+        move(ATTR_INDEX[name], 1)
+        # A point elsewhere for it, one worth about as much to his overall; and more while that
+        # would still rise.
+        first = True
+        while spare.any() and (first or mine.owed > usual):
+            near = np.where(spare > 0, np.exp(-2 * np.abs(worth - mine.owed) / usual), 0.0)
+            near = near if near.sum() > 1e-12 else (spare > 0) * (worth + 1e-6)
+            k = int(rng.choice(len(ATTRIBUTES), p=near / near.sum()))
+            move(k, -1)
+            spare[k] -= 1
+            first = False
     return {name: n for name, n in moved.items() if n}
 
 

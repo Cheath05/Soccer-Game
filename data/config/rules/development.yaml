@@ -107,7 +107,7 @@ style_training:
   natural_most: 2           # ...gains no more than this, so a slow man never becomes a sprinter
   natural_rate: 0.3         # and that much more slowly
   best: 95                  # no rating goes above this by it
-  loses_most: 5             # points a rating can lose by it, in all
-  cost: 1.0                 # of the overall the points gained are worth, how much is lost elsewhere
+  loses_most: 5             # points a rating can lose by it, in all: every point gained costs one
+                            # elsewhere, and more if his overall would rise
   focus: 0.6                # of what he gains in particular ratings as he develops (specific_share),
                             # the share that goes to what the style asks

@@ -27,14 +27,15 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
-- version: "VERSION"
+- version: "1.254"
   date: "2026-12-24"
   title: Train a player to play a style
   changes:
     - "Style training: on your own player's page, under Positions & training, choose a playing style for him to learn. You see the ratings it asks for beside his own, and about how long it will take."
-    - "Each month a few points move into those ratings and out of ones the style doesn't use. He becomes a different player, not a better one: his overall stays about the same, but he's surer of his job when you play that style."
+    - "Each month a few points move into those ratings and out of ones the style doesn't use. Every point costs him one somewhere else, so his overall stays about the same, but he's surer of his job when you play that style."
     - "Young players learn fastest, and it's quicker still if your coaches have taught your side the style. Pace hardly moves."
     - "Three players can learn a style at once, and two more for each coach you hire. My career → Coaches shows how far each has come."
+    - "On a phone, a player's Positions list shows its position names and levels in full again."
 
 - version: "1.252"
   date: "2026-12-24"

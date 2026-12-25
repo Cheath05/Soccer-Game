@@ -76,7 +76,7 @@ def test_sim_to_a_date_plays_the_users_matches_on_the_way(client: TestClient) ->
 def test_a_sim_can_be_stopped_and_the_game_carries_on(client: TestClient) -> None:
     career = _career(client)
     client.post("/api/career/sim", json={"until": career["season_end"]})
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 400  # about a minute on its own, longer in a full run
     while not client.get("/api/career/sim").json()["results"]:
         assert time.monotonic() < deadline, "no match was played"
         status = client.get("/api/career/sim").json()

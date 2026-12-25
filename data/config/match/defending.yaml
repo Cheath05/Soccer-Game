@@ -105,9 +105,9 @@ marking:
   # Ratings at which the values below are as they were before 2.3f: an average marker
   # behaves as before, and a better or worse one tighter or looser.
   reference: 60
-  goal_side: 1.8            # m he stands goal-side of his man at the reference...
-  goal_side_per_point: 0.02 # ...less this per point of marking above it (more below)
-  goal_side_min: 0.9        # and never closer than this
+  goal_side: 1.5            # m he stands goal-side of his man at the reference...
+  goal_side_per_point: 0.035 # ...less this per point of marking above it (more below)
+  goal_side_min: 0.7        # and never closer than this
   commitment: 0.22          # share of the way from his zone to his man at the reference...
   commitment_per_point: 0.0   # ...plus this per point of marking (the role's track_runners
                               # adds up to 0.3 on top). 0.012 (iteration 1) pulled markers out
@@ -152,10 +152,10 @@ shot_pressure:
   per_point: 0.01           # ...more the better he is: positioning and tackling, per point
                             # above the reference (so 1.05x at 80, 0.75x at 50)...
   composure_reference: 74   # ...and less the more composed the shooter, in proportion to how far
-  composure_nerveless: 120  # he is short of this, where nothing would put him off
+  composure_nerveless: 200  # he is short of this, where nothing would put him off
 touch_pressure:
   reference: 60
-  per_point: 0.015          # an opponent at a receiver's first touch puts him off this much
+  per_point: 0.025          # an opponent at a receiver's first touch puts him off this much
                             # more per point of marking above the reference (1.3x at 80, 0.85x
                             # at 50), as his own first touch makes it matter less
 clearances:

@@ -48,8 +48,8 @@ passes:
 shots:                   # against the passes that were on, in the same matches. At 8 to 12 m 69% of
                          # the balls played are shots, at 12 to 16.5 m 44%, to 20 m 32%, to 25 m
                          # 17%, to 30 m 5%
-  tenth: 6.0             # pull of a chance of scoring of one in ten, straight in front...
-  per_log: [1.15, 1.6]   # ...and this much more for each time that chance goes up 2.7 times,
+  tenth: 5.75             # pull of a chance of scoring of one in ten, straight in front...
+  per_log: [0.35, 2.25]   # ...and this much more for each time that chance goes up 2.7 times,
                          # decisions 0 to 100: a poor judge shoots from anywhere...
   wide: 0.19             # ...less this for every metre to the side of the goal's middle
   least: 0.012           # no chance smaller than this is worth a shot
@@ -82,7 +82,7 @@ leanings:                # what instructions and roles add
   dribble: 0.5           # for running with it, x the role's dribble_bias
   crosses: 0.8           # for putting a cross in, x the role's cross_bias
   shoots: 0.8            # for shooting, x the role's shoot_bias and the side's mentality...
-  long_shots: 0.02       # ...and from far out (shots.far), for each point of long_shots above 65
+  long_shots: 0.01       # ...and from far out (shots.far), for each point of long_shots above 65
   ahead: 0.010           # for each 10 m a pass goes forward, for each point of decisions above...
   usual: 77              # ...an average Premier League player's. Played on from 800 choices, four
                          # times each, the passes forward led to more than players think and those

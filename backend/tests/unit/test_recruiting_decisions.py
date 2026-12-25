@@ -191,3 +191,21 @@ def test_the_fit_label_follows_the_prestige_score() -> None:
     hs = get_world().defs.college.recruiting
     labels = [fit_label(hs, part) for part in (0.9, 0.5, 0.3, 0.15, 0.05)]
     assert labels == ["good", "good", "reach", "long_shot", "out_of_reach"]
+
+
+def test_a_transfer_from_every_school_can_weigh_the_distance(world: World) -> None:
+    """Simon Fraser is in Canada, and some are in Puerto Rico: a man of theirs in the portal
+    stopped the game on signing day, as his school was in no list of places."""
+    lower = world.defs.college.lower
+    assert lower is not None
+    homes = {t.state for d in lower.divisions.values() for c in d.conferences.values()
+             for t in c.teams}
+    near, far = _program(1, state="WA"), _program(2, state="FL")
+    assert {"BC", "PR"} <= homes
+    for home in sorted(homes):
+        r = _recruit(state=home)
+        board = _board(world, [near, far], [r])
+        assert 0 < rc.home_score(board, r, near) <= 1
+    r = _recruit(state="BC")
+    board = _board(world, [near, far], [r])
+    assert rc.home_score(board, r, near) > rc.home_score(board, r, far)

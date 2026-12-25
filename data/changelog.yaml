@@ -27,6 +27,12 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.278"
+  date: "2026-12-25"
+  title: College careers no longer stop on signing day
+  changes:
+    - "Fixed: a college career could stop with an error on signing day (2 February) and never get to its next season. It happened when a player from a school in Canada or Puerto Rico was in the transfer portal. A career that is stuck carries on from where it stopped."
+
 - version: "1.277"
   date: "2026-12-25"
   title: Defenders who defend, and nobody freezes

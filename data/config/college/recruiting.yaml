@@ -171,11 +171,14 @@ user:
 
 # Where recruits come from, and where every program is: a state's population centre and its share
 # of the high-school class (roughly where US youth soccer players are). DC is a program's state.
+# BC (Simon Fraser, in Canada) and PR (Puerto Rico) are Division II programs': no recruits come
+# from there, but players in the transfer portal weigh how far a program is from their school.
 states:
   AL: {lat: 33.0, lon: -86.8, weight: 0.8}
   AK: {lat: 61.4, lon: -150.0, weight: 0.15}
   AZ: {lat: 33.4, lon: -111.9, weight: 2.0}
   AR: {lat: 34.9, lon: -92.4, weight: 0.5}
+  BC: {lat: 49.3, lon: -122.9, weight: 0}
   CA: {lat: 35.5, lon: -119.4, weight: 14.0}
   CO: {lat: 39.5, lon: -105.0, weight: 2.4}
   CT: {lat: 41.5, lon: -72.9, weight: 1.4}
@@ -211,6 +214,7 @@ states:
   OK: {lat: 35.6, lon: -97.0, weight: 0.8}
   OR: {lat: 44.7, lon: -122.6, weight: 1.2}
   PA: {lat: 40.5, lon: -77.0, weight: 3.6}
+  PR: {lat: 18.3, lon: -66.3, weight: 0}
   RI: {lat: 41.8, lon: -71.4, weight: 0.3}
   SC: {lat: 34.0, lon: -80.9, weight: 1.2}
   SD: {lat: 43.9, lon: -97.6, weight: 0.15}

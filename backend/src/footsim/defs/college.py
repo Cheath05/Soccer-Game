@@ -755,8 +755,11 @@ class CollegeDef(DefModel):
         if largest and (largest - 1).bit_length() > len(self.rules.conference_tournament.rounds):
             raise ValueError(f"a conference tournament of {largest} needs more round dates")
         states = self.recruiting.states
-        missing = sorted({t.state for c in self.conferences.values() for t in c.teams
-                          if t.state not in states})
+        homes = {t.state for c in self.conferences.values() for t in c.teams}
+        if self.lower is not None:  # their players enter the transfer portal
+            homes |= {t.state for d in self.lower.divisions.values()
+                      for c in d.conferences.values() for t in c.teams}
+        missing = sorted(homes - set(states))
         if missing:
             raise ValueError(f"recruiting.yaml states: no centre for {missing}")
         return self

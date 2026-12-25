@@ -250,7 +250,7 @@ def club_finances(session: Session) -> FinancesOut:
         try:
             return finances.finances(conn, get_world())
         except finances.NoClub as exc:
-            raise HTTPException(404, "watching only: no club of your own") from exc
+            raise HTTPException(404, "no club of your own with finances") from exc
 
 
 @router.put("/career/board")

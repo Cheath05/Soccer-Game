@@ -51,7 +51,7 @@ MOODS = [(80, "Delighted"), (65, "Pleased"), (45, "Satisfied"), (30, "Concerned"
 
 
 class NoClub(LookupError):
-    """A watch-only career has no club of its own."""
+    """A watch-only career has no club of its own, and a college program no club's money."""
 
 
 def mood(confidence: int | None) -> str:
@@ -69,7 +69,9 @@ def finances(conn: Connection, world: World) -> FinancesOut:
     club_id = meta.user_club_id
     if club_id is None:
         raise NoClub()
-    row = conn.execute(select(club_finance).where(club_finance.c.club_id == club_id)).one()
+    row = conn.execute(select(club_finance).where(club_finance.c.club_id == club_id)).first()
+    if row is None:  # a college program has no such money: its own is on the College page
+        raise NoClub()
     name = str(conn.execute(select(club.c.name).where(club.c.id == club_id)).scalar_one())
     league = club_leagues(conn, meta.season_id).get(club_id)
     key = league[0] if league else None

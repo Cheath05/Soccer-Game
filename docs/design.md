@@ -33,7 +33,7 @@ These supersede the matching parts of the sections below.
 - **2026-09-28. First playable demo.**
   - **Other matches** use the fast statistical engine (Tier 1, v1). It plays minute by minute from slot ratings, with goals, cards, injuries, substitutions, extra time and penalties. It's calibrated to real outcome rates: ~2.8 goals, 44% home wins, 24% draws. Its parameters are in `data/config/match/quick_engine.yaml`.
   - **The user's matches**, watched or instant, use the agent engine (Tier 0, v1), as §12 designs.
-  - **Agent engine calibration.** It was calibrated in batches against real Premier League targets, and currently averages 3.4 goals (target 2.8), 32 shots (25), 88% pass accuracy (82%), 28 fouls (22), 5 offsides (4) and 8.5 corners (10). Home-win and draw rates are realistic.
+  - **Agent engine calibration.** One set of values gives each league its own real numbers, checked on 1,000 matches each with the real squads (25 Dec 2026, `docs/calibration/20261225-one-engine-two-leagues.md`). Premier League: 3.05 goals, 25.7 shots, 23 fouls, 83% pass accuracy, 44/23/33% home wins, draws and away wins. League Two: 2.79 goals, 23.4 shots, 22 fouls, 80%, 46/25/30%. Big scores, tackles and the home side's passing are still a little high.
   - **Engine cost:** about 6.5 s per headless match in pure Python, well inside the 15 s budget.
   - **Next calibration steps:** fit the Tier 1 surrogate to Tier 0 outputs (§12) so both engines agree, and move the agent engine's tuning constants into YAML.
 - **Seeds and determinism.** Each career gets its own random seed, so careers differ. Within a career every match and season process is reproducible from that seed.

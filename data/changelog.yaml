@@ -27,6 +27,16 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.268"
+  date: "2026-12-25"
+  title: Matches as real as their league
+  changes:
+    - "The Premier League has fewer goals and shots and more draws, and League Two has more fouls. Both now match real football, checked over 1,000 matches of each with the real squads."
+    - "Defenders count for more: a good marker stays closer to his man and makes his first touch harder, and players think twice before passing to somebody who's tightly marked."
+    - "Good decision-makers leave poor shots alone and look for something better. Composure still helps under pressure, but it no longer matters as much as finishing."
+    - "Tackling counts for fouls too: a poor tackler gets the man more often, and a good one less. An aggressive player stands out in any league, not only at the top."
+    - "Keepers save as many shots as real ones, and can no longer hold a shot that was out of reach."
+
 - version: "1.257"
   date: "2026-12-25"
   title: Your coaches choose who trains

@@ -192,4 +192,4 @@ match changes, a changelog entry, and an entry in `progress.md`.
 - [x] E5 tactics, with playing styles and coaches
 - [x] V2 pace
 - [x] V3-V5 the new viewer
-- [ ] E6 acceptance, then the phone
+- [x] E6 acceptance (`docs/calibration/20261225-one-engine-two-leagues.md`), then the phone

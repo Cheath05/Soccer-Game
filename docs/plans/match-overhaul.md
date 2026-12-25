@@ -84,6 +84,29 @@ doesn't. What makes one suit a side and not another is what the instructions ask
 - **The aim.** Against balanced, with ordinary men, no style is better or worse by much. With men who
   suit it it's clearly better than with men who don't. No style wins everywhere.
 
+**As measured, 24 Dec** (synthetic sides of 76, neutral ground; a side with its style against one playing
+balanced; xG difference a match; 100 matches for each style, 120 more for the last three; own men and wrong
+men are 8 points up or down at what the style asks, opponents ordinary):
+
+| Style | Its own men | The wrong men | xG conceded |
+|---|---|---|---|
+| Tiki-taka | +0.69 | -0.74 | 1.63 |
+| Gegenpress | +1.01 | -0.98 | 1.79 |
+| Wing play | +0.45 | -0.36 | 1.56 |
+| Counter-attack | +0.39 | -1.29 | 1.79 |
+| Low block | -0.16 | -0.56 | 1.42 |
+| Direct | +0.30 | -0.79 | 1.78 |
+
+Part of the difference is that the first men are simply better players. With both sides given the same men,
+a style did 0.68 better with its own than with the wrong ones (480 matches, give or take 0.22). One
+instruction on its own moves xG difference by at most 0.19, but for a high press: +0.37, for 10 points of
+stamina (560 matches with everything set at random, give or take 0.23).
+
+What it took: a deep line that waits near its box instead of falling back onto its goal, and keeps its shape;
+low-pressing sides that tackle like the rest; a fast tempo that costs less, and breaks that go on longer.
+Tried and dropped, for no gain in 600 matches: more men between the ball and the goal; lines packed
+closer (it was worse).
+
 ### Coaches
 
 The user's request of 24 Dec: hire coaches who specialise in a style, by tier, with a second style.
@@ -136,8 +159,8 @@ match changes, a changelog entry, and an entry in `progress.md`.
 - [x] V1 protocol (backend)
 - [x] E1 running
 - [x] E2 + E3 attack and defence intents (together: runs without trackers would flood the goals)
-- [ ] E4 ratings
-- [ ] E5 tactics
+- [x] E4 ratings
+- [x] E5 tactics, with playing styles and coaches
 - [x] V2 pace
 - [x] V3-V5 the new viewer
 - [ ] E6 acceptance, then the phone

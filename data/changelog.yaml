@@ -27,6 +27,19 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "VERSION"
+  date: "2026-12-24"
+  title: Playing styles, and coaches who teach them
+  changes:
+    - "Tactics: pick a playing style and all six instructions are set for you. Tiki-taka, Gegenpress, Counter-attack, Low block, Direct, Wing play or Balanced. You can change style during a match too."
+    - "Styles need the right players. Each one shows how well your starting XI fits and what they're good at or short of. The same style can win you matches with one squad and lose them with another."
+    - "My career has a Coaches tab. Hire up to two coaches from your own savings, each a specialist in one style and usually a second. There are four tiers, up to World-class."
+    - "Week by week your side learns its coaches' styles. The better it knows the style it plays, the quicker everyone thinks in a match. The players the style leans on also develop faster. Coaches come with you to a new job."
+    - "Every instruction has been rebalanced. Sitting deep makes you harder to break down, counter-attacks run into the space behind, a fast tempo costs less, and a high press tires your players more."
+    - "Players' ratings tell more in a match: every one of them now counts for something, from vision and reactions to balance and a goalkeeper's kicking."
+    - "The home crowd counts a little less than it did."
+    - "Computer-run clubs pick a style that suits their players."
+
 - version: "1.229"
   date: "2026-12-24"
   title: Full screen, tidied up

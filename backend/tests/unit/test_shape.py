@@ -45,8 +45,10 @@ def test_the_line_instruction_sets_how_high_the_back_line_goes(world: World) -> 
         match = MatchEngine(world.defs, home, away, derive_rng(1, "shape"), record=False)
         return defence.lines(match, ball, match.effect(0, "line"))[0]
 
-    for ball in (55.0, 90.0):
+    for ball in (75.0, 90.0):
         assert back("deep", ball) + 3.0 < back("normal", ball) < back("high", ball) - 3.0
+    # Near its goal a deep line stands where any other would: it doesn't fall back onto it.
+    assert back("deep", 35.0) == back("normal", 35.0) < back("high", 35.0)
 
 
 def test_formation_x_maps_onto_the_lines() -> None:

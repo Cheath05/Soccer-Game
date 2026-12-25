@@ -131,7 +131,7 @@ booked_caution: 0.07      # a booked player's chance of fouling in a duel, whoev
                           # second yellows almost never happened; on his tackle rate alone,
                           # booked defenders kept fouling attackers who ran at them (0.33 a match)
 
-yellow: {base: 0.13, sliding: 0.08, aggressive: 0.06, from_behind: 0.05, tactical: 0.75}
+yellow: {base: 0.115, sliding: 0.08, aggressive: 0.06, from_behind: 0.05, tactical: 0.75}
 red: {base: 0.0007, reckless: 0.005}  # straight reds per foul (0.0015 until 2.4's DOGSO reds)
 aggression_cards: [60, 100]  # a foul's card risk from aggression grows from nothing at 60 to the
                              # full `aggressive` (and the reckless red) at 100. It was a step at 80.

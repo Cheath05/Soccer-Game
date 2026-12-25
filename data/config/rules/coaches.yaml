@@ -28,5 +28,6 @@ focus: 0.6                # of the points a player gains in particular ratings (
 # On the pitch: a side playing a style it knows is surer of its job, because everybody knows where the
 # others will be. Knowing it perfectly is worth this many points on what they read and decide with
 # (match/tactics.yaml sure), for as long as it plays that way.
-# Measured (240 fixtures, each with and without, 24 Dec): +0.23 xG a match, give or take 0.17.
-drilled: 8.0
+# Measured (480 fixtures, each with and without, 24 Dec): +0.25 xG a match, give or take 0.13; 8 points
+# gave +0.13 on the same fixtures.
+drilled: 14.0

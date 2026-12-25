@@ -47,7 +47,7 @@ function Results({ results }: { results: SimResult[] }) {
 }
 
 // "Sim to…": moves the career on to a chosen day, playing the user's matches instantly, with
-// progress and a Stop button meanwhile and a summary at the end.
+// progress and a Stop button meanwhile and a summary at the end (SimWindows).
 // `compact` (phone header) swaps the button for a "⋯" icon whose menu starts with `extraItems`
 // (the header's Save), so a phone has one overflow menu instead of two buttons.
 export default function SimToDate({
@@ -64,30 +64,9 @@ export default function SimToDate({
   const status = useSimStatus()
   const targets = useSimTargets(career.date)
   const start = useStartSim()
-  const stop = useStopSim()
-  const client = useQueryClient()
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState('')
-  const [summary, setSummary] = useState<SimStatus | null>(null)
-  // The news (and at the season's end, how it went) gets a window of its own, after the
-  // results: closing one never takes the other with it.
-  const [news, setNews] = useState<SimStatus | null>(null)
-  const closeSummary = () => {
-    if (summary && (summary.messages.length > 0 || summary.season_final)) setNews(summary)
-    setSummary(null)
-  }
-  const wasRunning = useRef(false)
-  const job = status.data ?? null
-  const running = job?.running ?? false
-
-  // When a sim this page watched ends: refresh everything and show what happened.
-  useEffect(() => {
-    if (wasRunning.current && !running && job) {
-      setSummary(job)
-      void client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'world-leagues' && q.queryKey[0] !== 'sim' })
-    }
-    wasRunning.current = running
-  }, [running, job, client])
+  const running = status.data?.running ?? false
 
   const go = (to: string | { target: string }) => {
     setPicking(false)
@@ -97,12 +76,6 @@ export default function SimToDate({
   const latest = addDays(career.date, MAX_DAYS)
   // The season's calendar ends after its play-offs; the rollover on that day stops the sim.
   const endOfSeason = addDays(career.season_end, 1)
-
-  let progress = 0
-  if (job) {
-    const total = daysBetween(job.start, job.until <= career.season_end ? job.until : career.season_end)
-    progress = total > 0 ? Math.min(100, (100 * daysBetween(job.start, job.date)) / total) : 100
-  }
 
   return (
     <>
@@ -172,7 +145,45 @@ export default function SimToDate({
           </Button>
         </Stack>
       </Modal>
+    </>
+  )
+}
 
+// What a sim shows: its progress, its results, then the news. The page has one of these whatever its
+// layout: in the header they'd be lost, unread, as a phone is turned or a window made narrower.
+export function SimWindows({ career }: { career: Career }) {
+  const status = useSimStatus()
+  const stop = useStopSim()
+  const client = useQueryClient()
+  const [summary, setSummary] = useState<SimStatus | null>(null)
+  // The news (and at the season's end, how it went) gets a window of its own, after the
+  // results: closing one never takes the other with it.
+  const [news, setNews] = useState<SimStatus | null>(null)
+  const closeSummary = () => {
+    if (summary && (summary.messages.length > 0 || summary.season_final)) setNews(summary)
+    setSummary(null)
+  }
+  const wasRunning = useRef(false)
+  const job = status.data ?? null
+  const running = job?.running ?? false
+
+  // When a sim this page watched ends: refresh everything and show what happened.
+  useEffect(() => {
+    if (wasRunning.current && !running && job) {
+      setSummary(job)
+      void client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'world-leagues' && q.queryKey[0] !== 'sim' })
+    }
+    wasRunning.current = running
+  }, [running, job, client])
+
+  let progress = 0
+  if (job) {
+    const total = daysBetween(job.start, job.until <= career.season_end ? job.until : career.season_end)
+    progress = total > 0 ? Math.min(100, (100 * daysBetween(job.start, job.date)) / total) : 100
+  }
+
+  return (
+    <>
       <Modal opened={running} onClose={() => undefined} withCloseButton={false} closeOnClickOutside={false} closeOnEscape={false} centered title="Simulating">
         {job && (
           <Stack>

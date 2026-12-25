@@ -27,7 +27,7 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
-- version: "VERSION"
+- version: "1.252"
   date: "2026-12-24"
   title: Playing styles, and coaches who teach them
   changes:
@@ -36,8 +36,9 @@
     - "My career has a Coaches tab. Hire up to two coaches from your own savings, each a specialist in one style and usually a second. There are four tiers, up to World-class."
     - "Week by week your side learns its coaches' styles. The better it knows the style it plays, the quicker everyone thinks in a match. The players the style leans on also develop faster. Coaches come with you to a new job."
     - "Every instruction has been rebalanced. Sitting deep makes you harder to break down, counter-attacks run into the space behind, a fast tempo costs less, and a high press tires your players more."
-    - "Players' ratings tell more in a match: every one of them now counts for something, from vision and reactions to balance and a goalkeeper's kicking."
-    - "Computer-run league clubs pick a style that suits their players each summer, so in a career you've already started they begin next season."
+    - "Players' ratings tell more in a match: nearly every one of them now counts for something, from vision and reactions to balance and a goalkeeper's kicking."
+    - "Computer-run league clubs pick a style that suits their players each summer, so in a career you've already started they begin next season. College teams keep to Balanced for now."
+    - "Fixed: after Sim to, the results and news windows closed by themselves if you turned your phone or resized the window."
 
 - version: "1.229"
   date: "2026-12-24"

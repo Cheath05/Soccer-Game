@@ -20,7 +20,7 @@ import { MoreSheet, TabBar } from './PhoneNav'
 import SeasonSummary from './SeasonSummary'
 import SectionTabs from './SectionTabs'
 import Sidebar from './Sidebar'
-import SimToDate from './SimToDate'
+import SimToDate, { SimWindows } from './SimToDate'
 import VersionTag from './VersionTag'
 import StartPage from '../pages/StartPage'
 
@@ -239,6 +239,7 @@ export default function Layout() {
           }
         />
       )}
+      <SimWindows career={data} />
       <Modal
         opened={seasonFinal !== null}
         onClose={() => setSeasonFinal(null)}

@@ -98,7 +98,7 @@ def test_changes_are_logged_with_who_made_them(world: World) -> None:
 
 def test_reads_a_high_line_from_the_pitch(world: World) -> None:
     """Judged over a few matches, like the press below: one in eight misleads him this early."""
-    seeds = (11, 12, 13)
+    seeds = (11, 12, 13, 14, 15, 16)
     high = [_engine(world, seed, away={"line": "high"}, ai_manager=(True, False))
             for seed in seeds]
     usual = [_engine(world, seed, ai_manager=(True, False)) for seed in seeds]
@@ -106,7 +106,7 @@ def test_reads_a_high_line_from_the_pitch(world: World) -> None:
         engine.run(max_ticks=6010)  # just past the ten-minute review: he needs enough looks first
     p = world.defs.tactics.manager
     read = [e.managers[0].opponent_high_line(e.t, p) for e in (*high, *usual)]
-    assert sum(read[:3]) >= 2 and sum(read[3:]) <= 1
+    assert sum(read[:6]) >= 4 and sum(read[6:]) <= 2
     for engine, is_high in zip((*high, *usual), read, strict=True):
         assert engine.instructions[0]["passing"] == ("direct" if is_high else "mixed")
 

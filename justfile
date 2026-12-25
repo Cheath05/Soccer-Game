@@ -12,6 +12,10 @@ setup:
 test:
     cd {{backend}} && uv run pytest
 
+# The same tests, shared with a second machine if there is one (scripts/share_tests.py)
+test-shared *args:
+    python3 scripts/share_tests.py {{args}}
+
 # Lint and type-check the backend
 lint:
     cd {{backend}} && uv run ruff check src tests

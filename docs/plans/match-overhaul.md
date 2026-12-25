@@ -77,8 +77,9 @@ doesn't. What makes one suit a side and not another is what the instructions ask
 - **Sureness** (`tactics.yaml sure`). A man asked to do what he's good at does it without thinking; asked
   to do what he isn't, he hesitates. That is points, up or down, on the ratings he reads the game and
   chooses with, only where he does that (`engine.judges`). How well he strikes, keeps or wins a ball is his
-  ratings as they are, so "tactics change behaviour, never ability" stands. Balanced asks nothing special. Without it, 960 matches found no style that did
-  better with its own men than with the wrong ones (+0.06 xG, give or take 0.18).
+  ratings as they are, so "tactics change behaviour, never ability" stands. Balanced asks nothing special.
+  Without it, 960 matches found no style that did better with its own men than with the wrong ones (+0.06 xG,
+  give or take 0.18).
 - **Costs.** Pressing takes legs; passing at speed goes astray for those who can't do it; a high line
   leaves room for quick men; a deep one gives up the ball and the pitch; long balls need somebody to
   win them; a break needs runners.
@@ -86,20 +87,23 @@ doesn't. What makes one suit a side and not another is what the instructions ask
   suit it it's clearly better than with men who don't. No style wins everywhere.
 
 **As measured, 24 Dec** (synthetic sides of 76, neutral ground; a side with its style against one playing
-balanced; xG difference a match; 100 matches for each style, 120 more for the last three; own men and wrong
-men are 8 points up or down at what the style asks, opponents ordinary):
+balanced; xG difference a match; 80 matches for each style, so each number is give or take about 0.4; own men
+and wrong men are 8 points up or down at what the style asks, opponents ordinary):
 
 | Style | Its own men | The wrong men | xG conceded |
 |---|---|---|---|
-| Tiki-taka | +0.69 | -0.74 | 1.63 |
-| Gegenpress | +1.01 | -0.98 | 1.79 |
-| Wing play | +0.45 | -0.36 | 1.56 |
-| Counter-attack | +0.39 | -1.29 | 1.79 |
-| Low block | -0.16 | -0.56 | 1.42 |
-| Direct | +0.30 | -0.79 | 1.78 |
+| Tiki-taka | +0.90 | -0.69 | 1.60 |
+| Gegenpress | +0.67 | -0.37 | 1.63 |
+| Wing play | +0.34 | -0.24 | 1.61 |
+| Direct | +0.21 | -0.65 | 1.71 |
+| Counter-attack | +0.12 | -1.04 | 1.67 |
+| Low block | +0.09 | -0.77 | 1.35 |
+| All | +0.39 | -0.63 | |
 
-Part of the difference is that the first men are simply better players. With both sides given the same men,
-a style did 0.68 better with its own than with the wrong ones (480 matches, give or take 0.22). One
+Counter-attack and low block gain least from the right men and lose most with the wrong ones: look at them
+again in E6. Part of the difference is that the first men are simply better players. With both sides given the
+same men, and sureness still touching technique (it no longer does), a style did 0.68 better with its own than
+with the wrong ones (480 matches, give or take 0.22). One
 instruction on its own moves xG difference by at most 0.19, but for a high press: +0.37, for 10 points of
 stamina (560 matches with everything set at random, give or take 0.23).
 
@@ -119,6 +123,7 @@ The user's request of 24 Dec: hire coaches who specialise in a style, by tier, w
   coach's tier, and fades without him. A new side starts from nothing. Not knowing a style costs nothing:
   a side without coaches plays as it always did.
 - **In a match.** A side that knows the style it plays is surer of it: more of the same points.
+  Knowing it perfectly is worth +0.25 xG a match (480 fixtures, each with and without, give or take 0.13).
   Instructions changed from the style's take that away again. It travels on the team sheet, so a match
   replays exactly.
 - **In training.** Players his main style leans on grow a little more, and 60% of the points they gain in

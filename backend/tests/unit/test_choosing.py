@@ -171,11 +171,16 @@ def test_a_long_ball_over_the_top_finds_a_man_on_the_shoulder(world: World) -> N
 
 @pytest.fixture(scope="module")
 def runs(world: World) -> dict[str, list[float]]:
-    """Every run in behind in a quarter of an hour: how far short of the offside line he was as
-    he set off, and as he wanted the ball played."""
-    engine = _engine(world, seed=5, empty=False)
-    waits = world.defs.attack.behind.waits
+    """Every run in behind in a quarter of an hour of four matches: how far short of the offside
+    line he was as he set off, and as he wanted the ball played."""
     found: dict[str, list[float]] = {"start": [], "wants": []}
+    for seed in (1, 2, 3, 4):  # over 48 matches 74% are onside, but in one of twelve under 65%
+        _follow_runs(_engine(world, seed=seed, empty=False), found)
+    return found
+
+
+def _follow_runs(engine: MatchEngine, found: dict[str, list[float]]) -> None:
+    waits = engine.defs.attack.behind.waits
     seen: dict[int, int] = {}
     waiting: dict[int, tuple[int, float]] = {}
     for _ in range(9000):
@@ -196,7 +201,6 @@ def runs(world: World) -> dict[str, list[float]]:
             elif i in waiting and engine.t >= waiting[i][1]:
                 found["wants"].append(short)
                 waiting.pop(i)
-    return found
 
 
 def test_a_runner_sets_off_onside_and_wants_it_about_level_with_the_line(

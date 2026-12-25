@@ -32,10 +32,12 @@ from footsim.api.schemas import (
     FixtureOut,
     LeagueOption,
     LeaguePlayoffOut,
+    LineupCheckOut,
     MatchOut,
     NationOption,
     NewCareerIn,
     PlayerDetailOut,
+    PlayerSearchOut,
     PlayerSeasonOut,
     SaveSlotOut,
     SeasonOut,
@@ -398,6 +400,13 @@ def club_fixtures(club_id: int, session: Session, season: int | None = None) -> 
         return queries.fixtures(conn, club_id=club_id, season_id=season)
 
 
+@router.get("/players/search")
+def player_search(session: Session, q: str = "") -> list[PlayerSearchOut]:
+    """Find a player anywhere by a few letters of his name."""
+    with session.read() as conn:
+        return queries.search_players(conn, get_world(), q[:60])
+
+
 @router.get("/players/{player_id}")
 def player(player_id: int, session: Session) -> PlayerDetailOut:
     with session.read() as conn:
@@ -539,6 +548,13 @@ def _tactic_team(conn: Connection, team: str) -> int | None:
 def get_tactics(session: Session, team: str = "club") -> TacticsOut:
     with session.read() as conn:
         return queries.tactics(conn, get_world(), club_id=_tactic_team(conn, team))
+
+
+@router.get("/tactics/checks")
+def tactics_checks(session: Session, team: str = "club") -> list[LineupCheckOut]:
+    """What's worth putting right in the eleven before kick-off, and who could come in."""
+    with session.read() as conn:
+        return queries.lineup_checks(conn, get_world(), club_id=_tactic_team(conn, team))
 
 
 @router.post("/tactics/best")

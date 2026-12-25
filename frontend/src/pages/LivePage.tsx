@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useCareer } from '../api/hooks'
 import { useDevice, useTall } from '../lib/device'
+import { useShortcut } from '../lib/shortcuts'
 
 import Commentary from '../match-viewer/Commentary'
 import GoalBanner from '../match-viewer/GoalBanner'
@@ -160,6 +161,8 @@ export default function LivePage() {
     wasPlaying.current = false
     setReplay(null)
   }, [send, copy])
+  // The space bar is Pause and Play.
+  useShortcut(' ', () => send({ type: live?.paused ? 'resume' : 'pause' }), { when: link === 'open' && !!live && !live.atBreak && !live.finished && !ended && !replay })
   // Which match it is, kept: once it's over it's no longer the career's next one.
   const next = useCareer().data?.next_fixture ?? null
   const [fixture, setFixture] = useState(next)

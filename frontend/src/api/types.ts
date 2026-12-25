@@ -188,6 +188,17 @@ export interface ClubSearchResult {
   competition_key: string | null
 }
 
+/** A player found by name (GET /api/players/search); `club` null: a free agent. */
+export interface PlayerSearchResult {
+  id: number
+  name: string
+  age: number
+  position: string
+  overall: number
+  club: ClubRef | null
+  own_player: boolean
+}
+
 export interface SeasonFinal {
   competition: string
   position: number
@@ -547,6 +558,7 @@ export interface PlayerDetail extends Omit<SquadPlayer, 'condition' | 'wage_week
   trains_with_you?: boolean // his club's or his national squad's: he trains positions with you
   retired?: boolean
   international?: InternationalCareer | null // his national team (W8)
+  shortlisted?: boolean // on the user's shortlist (Transfers)
 }
 
 /** A player's season in one competition (or, on a total row, in all of them). */
@@ -667,6 +679,20 @@ export interface SheetEntry {
   role_name: string
   adjustments: RatingAdjustment[]
   available: boolean
+}
+
+/** Something about the eleven worth a look before kick-off (GET /api/tactics/checks): a player you
+ * picked who can't play (`swap` has his place), or a starter who is tired or out of position
+ * (`swap` could come in). */
+export interface LineupCheck {
+  kind: 'out' | 'tired' | 'position'
+  slot: string
+  position: string
+  player_id: number
+  name: string
+  rating: number | null // in that position; null: he can't play
+  condition: number
+  swap: { player_id: number; name: string; rating: number; condition: number } | null
 }
 
 /** A way of playing: the team instructions it is, and how well it suits the starting eleven. */

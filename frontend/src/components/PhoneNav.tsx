@@ -63,6 +63,9 @@ function Entry({ item, onPick }: { item: ShownItem; onPick: (page: ShownPage) =>
   )
 }
 
+// The sheet opens with this chosen; otherwise the search in it is, and its list opens before it's there.
+const CLOSE = { 'aria-label': 'Close', size: 44, 'data-autofocus': true }
+
 export function MoreSheet({ opened, onClose, title, groups, onPick, header, footer }: {
   opened: boolean
   onClose: () => void
@@ -80,7 +83,7 @@ export function MoreSheet({ opened, onClose, title, groups, onPick, header, foot
       size="auto"
       title={title}
       radius="lg"
-      closeButtonProps={{ 'aria-label': 'Close', size: 44 }}
+      closeButtonProps={CLOSE}
       styles={{
         inner: { alignItems: 'flex-end' },
         content: { height: 'auto', maxHeight: '88dvh', borderBottomLeftRadius: 0, borderBottomRightRadius: 0, background: 'var(--fs-surface)' },

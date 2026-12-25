@@ -7,12 +7,13 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 
+from footsim.api.queries import players_named
 from footsim.api.routes import Session, _not_simulating
 from footsim.api.schemas import ClubRef
 from footsim.world.clauses import Clauses, live_clauses_sql
-from footsim.world.context import get_world
+from footsim.world.context import World, get_world
 from footsim.world.loans import LENGTH_NAMES
 from footsim.world.market import (
     FREE,
@@ -28,7 +29,7 @@ from footsim.world.market import (
     season_calendar_end,
     use_buy_back,
 )
-from footsim.world.meta import read_meta
+from footsim.world.meta import CareerMeta, read_key, read_meta, write_key
 from footsim.world.money import quote
 from footsim.world.renewals import RenewalRefused, expiring_for_user, renew
 from footsim.world.squads import display_name
@@ -36,6 +37,8 @@ from footsim.world.transfers import MoveRefused, owner_contract
 
 router = APIRouter(prefix="/api/transfers")
 SEARCH_LIMIT = 60
+SHORTLIST = "shortlist"  # game_meta: the players the user keeps an eye on, in the order added
+SHORTLIST_LIMIT = 60
 
 
 class MarketPlayerOut(BaseModel):
@@ -49,6 +52,7 @@ class MarketPlayerOut(BaseModel):
     value_eur: int
     contract_end: str | None
     listed: bool
+    shortlisted: bool = False
 
 
 class TalksOut(BaseModel):
@@ -185,6 +189,44 @@ def _offer_out(result: OfferResult) -> OfferOut:
                     rounds_left=result.rounds_left, ended=result.ended)
 
 
+def _leagues(conn: Connection, meta: CareerMeta) -> dict[int, tuple[str, str]]:
+    """Every club's league this season: its key and name."""
+    return {int(r.club_id): (str(r.key), str(r.name)) for r in conn.execute(text(
+        "SELECT m.club_id, c.key, c.name FROM club_league_membership m JOIN competition c "
+        "ON c.id = m.competition_id WHERE m.season_id = :s"), {"s": meta.season_id})}
+
+
+def _market_players(conn: Connection, world: World, meta: CareerMeta, market: _Market,
+                    rows: list[int], leagues: dict[int, tuple[str, str]]
+                    ) -> list[MarketPlayerOut]:
+    """The market's players in ``rows``, in that order, as the lists show them."""
+    p = market.players
+    ids = [int(p.ids[k]) for k in rows]
+    if not ids:
+        return []
+    marks = ", ".join(str(i) for i in ids)
+    info = {r.id: r for r in conn.execute(text(
+        f"SELECT pe.id, pe.first_name, pe.last_name, pe.known_as, k.end_date, c.name AS club "
+        f"FROM person pe LEFT JOIN contract k ON k.person_id = pe.id AND k.is_active = 1 "
+        f"AND k.kind != 'loan' LEFT JOIN club c ON c.id = k.club_id WHERE pe.id IN ({marks})"
+    ))}
+    starred = set(read_key(conn, SHORTLIST, []))
+    result = []
+    for k, player_id in zip(rows, ids, strict=True):
+        r = info[player_id]
+        owner = int(market.owner[k])
+        league = leagues.get(owner)
+        result.append(MarketPlayerOut(
+            id=player_id, name=display_name(r.first_name, r.last_name, r.known_as),
+            age=int(market.age[k]), position=str(p.primary[k]), overall=int(p.overall[k]),
+            club=ClubRef(id=owner, name=r.club) if owner != FREE else None,
+            league=league[1] if league else None,
+            value_eur=quote(float(market.value[k]), world, meta.currency),
+            contract_end=r.end_date, listed=bool(market.listed[k]),
+            shortlisted=player_id in starred))
+    return result
+
+
 @router.get("/search")
 def search(session: Session, position: str | None = None, min_overall: int = 0,
            max_overall: int = 99, max_age: int = 45, max_value_eur: int | None = None,
@@ -197,9 +239,7 @@ def search(session: Session, position: str | None = None, min_overall: int = 0,
         meta = read_meta(conn)
         market = _Market(conn, world, meta, meta.current_date, season_calendar_end(world, meta))
         p = market.players
-        leagues = {r.club_id: (r.key, r.name) for r in conn.execute(text(
-            "SELECT m.club_id, c.key, c.name FROM club_league_membership m JOIN competition c "
-            "ON c.id = m.competition_id WHERE m.season_id = :s"), {"s": meta.season_id})}
+        leagues = _leagues(conn, meta)
         rows = []
         for k in range(len(p.ids)):
             owner = int(market.owner[k])
@@ -217,36 +257,49 @@ def search(session: Session, position: str | None = None, min_overall: int = 0,
                 continue
             rows.append(k)
         if name:
-            wanted = name.lower()
-            people = {r.id: display_name(r.first_name, r.last_name, r.known_as) for r in
-                      conn.execute(text("SELECT id, first_name, last_name, known_as FROM person "
-                                        "WHERE lower(coalesce(known_as, '') || ' ' || "
-                                        "first_name || ' ' || last_name) LIKE :q"),
-                                   {"q": f"%{wanted}%"})}
+            people = {pid for pid, _ in players_named(conn, name)}
             rows = [k for k in rows if int(p.ids[k]) in people]
         rows.sort(key=lambda k: (-p.overall[k], market.age[k], int(p.ids[k])))
-        rows = rows[:SEARCH_LIMIT]
-        ids = [int(p.ids[k]) for k in rows]
+        return _market_players(conn, world, meta, market, rows[:SEARCH_LIMIT], leagues)
+
+
+class ShortlistIn(BaseModel):
+    shortlisted: bool
+
+
+@router.get("/shortlist")
+def shortlist(session: Session) -> list[MarketPlayerOut]:
+    """The players the user keeps an eye on, the last added first. One who has joined the
+    user's club or retired isn't shown."""
+    world = get_world()
+    with session.read() as conn:
+        ids = read_key(conn, SHORTLIST, [])
         if not ids:
             return []
-        marks = ", ".join(str(i) for i in ids)
-        info = {r.id: r for r in conn.execute(text(
-            f"SELECT pe.id, pe.first_name, pe.last_name, pe.known_as, k.end_date, c.name AS club "
-            f"FROM person pe LEFT JOIN contract k ON k.person_id = pe.id AND k.is_active = 1 "
-            f"AND k.kind != 'loan' LEFT JOIN club c ON c.id = k.club_id WHERE pe.id IN ({marks})"
-        ))}
-        result = []
-        for k, player_id in zip(rows, ids, strict=True):
-            r = info[player_id]
-            owner = int(market.owner[k])
-            result.append(MarketPlayerOut(
-                id=player_id, name=display_name(r.first_name, r.last_name, r.known_as),
-                age=int(market.age[k]), position=str(p.primary[k]), overall=int(p.overall[k]),
-                club=ClubRef(id=owner, name=r.club) if owner != FREE else None,
-                league=leagues.get(owner, (None, None))[1],
-                value_eur=quote(float(market.value[k]), world, meta.currency),
-                contract_end=r.end_date, listed=bool(market.listed[k])))
-        return result
+        meta = read_meta(conn)
+        market = _Market(conn, world, meta, meta.current_date, season_calendar_end(world, meta))
+        rows = [k for k in (market.players.index.get(int(i)) for i in reversed(ids))
+                if k is not None and int(market.owner[k]) != meta.user_club_id]
+        return _market_players(conn, world, meta, market, rows, _leagues(conn, meta))
+
+
+@router.put("/shortlist/{player_id}")
+def set_shortlisted(player_id: int, body: ShortlistIn, session: Session) -> ShortlistIn:
+    """Put a player on the user's shortlist, or take him off."""
+    _not_simulating(session)
+    with session.write() as conn:
+        if conn.execute(text("SELECT 1 FROM player WHERE person_id = :p"),
+                        {"p": player_id}).first() is None:
+            raise HTTPException(404, "no such player")
+        ids = [int(i) for i in read_key(conn, SHORTLIST, []) if int(i) != player_id]
+        if body.shortlisted:
+            if len(ids) >= SHORTLIST_LIMIT:
+                raise HTTPException(400, f"Your shortlist is full ({SHORTLIST_LIMIT} players): "
+                                    "take somebody off it first.")
+            ids.append(player_id)
+        write_key(conn, SHORTLIST, ids)
+    session.autosave()
+    return body
 
 
 @router.get("/terms/{player_id}")

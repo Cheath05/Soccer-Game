@@ -217,7 +217,7 @@ export function SimWindows({ career }: { career: Career }) {
                 <Results results={summary.results} />
               </ScrollArea.Autosize>
             )}
-            <Button onClick={closeSummary}>
+            <Button data-autofocus onClick={closeSummary}>
               {summary.stop === 'season_end' ? 'Season summary' : summary.messages.length > 0 ? 'News' : 'OK'}
             </Button>
           </Stack>
@@ -247,7 +247,7 @@ export function SimWindows({ career }: { career: Career }) {
                 <NewsSections sections={news.sections} messages={news.messages} />
               )
             )}
-            <Button onClick={() => setNews(null)}>OK</Button>
+            <Button data-autofocus onClick={() => setNews(null)}>OK</Button>
           </Stack>
         )}
       </Modal>

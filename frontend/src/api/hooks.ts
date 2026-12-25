@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { type Currency, setCurrency, shownCurrency } from '../lib/format'
+import { forgetTactics, lastTactics, rememberTactics, takeBackTactics, tacticsNow } from '../lib/tacticsUndo'
 import { ApiError, api } from './client'
 import type {
   AdvanceResult,
@@ -334,13 +335,50 @@ export function usePlayInstant() {
   })
 }
 
-export function useSaveTactics(team: TacticsTeam = 'club') {
+/** Shows a tactic the server has just saved, and asks again for what depends on it. */
+function useShowTactics(team: TacticsTeam) {
   const client = useQueryClient()
+  return (data: Tactics) => {
+    client.setQueryData(['tactics', team], data)
+    void client.invalidateQueries({ queryKey: ['lineup-checks', team] })
+    void client.invalidateQueries({ queryKey: ['style-training', 'all'] }) // which style your coaches train for
+  }
+}
+
+/** For the changes to a tactic that Undo takes back (lib/tacticsUndo.ts): the tactic as it is before one. */
+function useUndoable(team: TacticsTeam) {
+  const client = useQueryClient()
+  return {
+    onMutate: () => rememberTactics(team, tacticsNow(client.getQueryData<Tactics>(['tactics', team]))) ?? null,
+    onError: (_error: Error, _body: unknown, before: TacticsUpdate | null | undefined) => before && forgetTactics(team, before),
+  }
+}
+
+export function useSaveTactics(team: TacticsTeam = 'club') {
+  const show = useShowTactics(team)
   return useMutation({
     mutationFn: (body: TacticsUpdate) => api.put<Tactics>(team === 'nation' ? '/tactics?team=nation' : '/tactics', body),
+    ...useUndoable(team),
+    onSuccess: show,
+  })
+}
+
+/** Puts the tactic back as it was before the last change to it. */
+export function useUndoTactics(team: TacticsTeam = 'club') {
+  const show = useShowTactics(team)
+  return useMutation({
+    mutationFn: async () => {
+      const before = lastTactics(team)
+      if (!before) throw new Error('There is nothing to undo.')
+      return api.put<Tactics>(team === 'nation' ? '/tactics?team=nation' : '/tactics', before)
+    },
     onSuccess: (data) => {
-      client.setQueryData(['tactics', team], data)
-      void client.invalidateQueries({ queryKey: ['style-training', 'all'] }) // which style your coaches train for
+      takeBackTactics(team)
+      show(data)
+    },
+    // Refused (he had a player who has since left, say): say so, and let the next press go one further back.
+    onError: (error) => {
+      if (error instanceof ApiError) takeBackTactics(team)
     },
   })
 }
@@ -376,13 +414,11 @@ export function useSaveNationSquad() {
 
 /** "Pick best XI and bench": the automatic line-up, each player in the role he rates highest in. */
 export function usePickBestXi(team: TacticsTeam = 'club') {
-  const client = useQueryClient()
+  const show = useShowTactics(team)
   return useMutation({
     mutationFn: () => api.post<Tactics>(team === 'nation' ? '/tactics/best?team=nation' : '/tactics/best', {}),
-    onSuccess: (data) => {
-      client.setQueryData(['tactics', team], data)
-      void client.invalidateQueries({ queryKey: ['style-training', 'all'] }) // which style your coaches train for
-    },
+    ...useUndoable(team),
+    onSuccess: show,
   })
 }
 
@@ -403,7 +439,10 @@ export function useNewCareer() {
         currency: shownCurrency(),
         fast_leagues: args.fastLeagues ?? [],
       }),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      forgetTactics() // another career, with nothing of this one's to undo
+      return invalidate()
+    },
   })
 }
 
@@ -427,7 +466,10 @@ export function useLoadCareer() {
   return useMutation({
     mutationFn: (args: { slot: number; autosave?: boolean }) =>
       api.post<Career>(`/saves/${args.slot}/load${args.autosave ? '?autosave=true' : ''}`),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      forgetTactics()
+      return invalidate()
+    },
   })
 }
 
@@ -478,10 +520,11 @@ export function useSaveTacticPreset() {
 }
 
 export function useLoadTacticPreset() {
-  const client = useQueryClient()
+  const show = useShowTactics('club')
   return useMutation({
     mutationFn: (id: number) => api.post<Tactics>(`/tactics/presets/${id}/load`, {}),
-    onSuccess: (data) => client.setQueryData(['tactics', 'club'], data),
+    ...useUndoable('club'),
+    onSuccess: show,
   })
 }
 

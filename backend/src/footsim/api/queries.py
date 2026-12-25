@@ -40,11 +40,14 @@ from footsim.api.schemas import (
     InternationalCareerOut,
     LeagueOption,
     LeaguePlayoffOut,
+    LineupCheckOut,
+    LineupSwapOut,
     MatchEventOut,
     MatchOut,
     NationalTeamOut,
     PlayerDetailOut,
     PlayerLineOut,
+    PlayerSearchOut,
     PlayerSeasonLineOut,
     PlayerSeasonOut,
     PositionRatingOut,
@@ -137,7 +140,7 @@ from footsim.world.international.common import TYPE as INTERNATIONAL
 from footsim.world.international.common import is_national, nation_ids
 from footsim.world.international.titles import world_titles
 from footsim.world.managing.profile import managed_seasons, sharper
-from footsim.world.meta import CareerMeta, read_meta
+from footsim.world.meta import CareerMeta, read_key, read_meta
 from footsim.world.money import money_text, quote
 from footsim.world.season import (
     active_leagues,
@@ -276,9 +279,17 @@ def _club_competition(conn: Connection, club_id: int, season_id: int) -> Row[Any
             club_league_membership.c.season_id == season_id)).first()
 
 
+# Letters that aren't a plain letter with an accent, as people type them.
+_PLAIN = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ð": "d", "ı": "i", "æ": "ae", "œ": "oe",
+                        "þ": "th"})
+
+
 def _fold(text_: str) -> str:
-    """Lower case without accents, so "Sporting Gijon" finds "Sporting Gijón"."""
-    decomposed = unicodedata.normalize("NFKD", text_.casefold())
+    """Lower case without accents, so "Sporting Gijon" finds "Sporting Gijón", and "Odegaard"
+    finds "Ødegaard"."""
+    if text_.isascii():
+        return text_.casefold()
+    decomposed = unicodedata.normalize("NFKD", text_.casefold().translate(_PLAIN))
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
@@ -311,6 +322,57 @@ def search_clubs(conn: Connection, q: str, limit: int = 12) -> list[ClubSearchOu
                                  competition=league.name if league else None,
                                  competition_key=league.key if league else None))
     return out
+
+
+PLAYERS_WEIGHED = 60  # the best-known matches, whose overalls are worked out to rank them
+
+
+def players_named(conn: Connection, q: str) -> list[tuple[int, int]]:
+    """Everyone still playing whose name contains ``q`` (accents and case ignored): his id and
+    how well it fits (0: ``q`` is a name of his; 1: one starts with it; 2: it's inside one), the
+    best fits first and then the best known."""
+    needle = _fold(q).strip()
+    if not needle:
+        return []
+    ranked: list[tuple[int, float, int]] = []
+    for r in conn.execute(text(
+            "SELECT p.id, p.first_name, p.last_name, p.known_as, pl.reputation FROM person p "
+            "JOIN player pl ON pl.person_id = p.id WHERE pl.retired_on IS NULL")):
+        name = _fold(f" {r[1]} {r[2]} {r[3] or ''} ")
+        if needle in name:
+            fit = 0 if f" {needle} " in name else 1 if f" {needle}" in name else 2
+            ranked.append((fit, -(r[4] or 0), int(r[0])))
+    return [(pid, fit) for fit, _, pid in sorted(ranked)]
+
+
+def search_players(conn: Connection, world: World, q: str, limit: int = 8
+                   ) -> list[PlayerSearchOut]:
+    """Players whose name contains ``q`` (accents and case ignored), best matches first: a name
+    that is ``q``, then one that starts with it, then anywhere in it; ties by overall. Everyone
+    still playing is found: the user's own, other clubs', free agents and college players."""
+    rank_of = dict(players_named(conn, q)[:PLAYERS_WEIGHED]) if len(q.strip()) >= 2 else {}
+    if not rank_of:
+        return []
+    ids = list(rank_of)
+    rows = {int(r.id): r for r in _player_rows(
+        conn, f"p.id IN ({', '.join(str(i) for i in ids)})", {})}
+    attrs, fams = _attributes(conn, ids), _positions(conn, ids)
+    meta = read_meta(conn)
+    names = _club_names(conn)
+    found = []
+    for pid in ids:
+        r = rows[pid]
+        known = fams.get(pid, {})
+        primary = max(known, key=lambda pos: known[pos]) if known else "CM"
+        overall = round(float(world.model.group_overalls(attrs[pid])[
+            world.defs.positions[primary].group]))
+        found.append(PlayerSearchOut(
+            id=pid, name=display_name(r.first_name, r.last_name, r.known_as),
+            age=age_on(date.fromisoformat(r.birth_date), meta.current_date), position=primary,
+            overall=overall, club=ClubRef(id=r.club_id, name=names[r.club_id])
+            if r.club_id else None, own_player=bool(r.club_id and r.club_id == meta.user_club_id)))
+    found.sort(key=lambda p: (rank_of[p.id], -p.overall, p.name, p.id))
+    return found[:limit]
 
 
 def _season_label(conn: Connection, season_id: int) -> str:
@@ -1308,6 +1370,7 @@ def player_detail(conn: Connection, world: World, player_id: int) -> PlayerDetai
         traits=traits, own_player=own, retired=r.retired_on is not None,
         international=_international_career(conn, world, player_id),
         trains_with_you=r.retired_on is None and trains(conn, meta, player_id),
+        shortlisted=player_id in read_key(conn, "shortlist", []),
     )
 
 
@@ -1644,6 +1707,59 @@ def tactics(conn: Connection, world: World, meta: CareerMeta | None = None,
                 for fit in style_fits(defs, sheet)],
         style=playing_style(defs, sheet.instructions),
     )
+
+
+TIRED = 80  # condition under this is worth a change (as Needs you on Home has it)
+RESTED = 90  # ...for somebody at least this fit
+
+
+def lineup_checks(conn: Connection, world: World, club_id: int | None = None
+                  ) -> list[LineupCheckOut]:
+    """What the user might want to put right in the eleven before kick-off: a player he picked
+    who can't play (and who has his place), and starters who are tired or out of position, each
+    with the best man to come in: fit, at home in the position, and nobody named twice."""
+    meta = read_meta(conn)
+    team = club_id or meta.user_club_id
+    if team is None:
+        return []
+    sheet = team_sheet(conn, world, team, meta.current_date)
+    squad_players = {p.player_id: p for p in load_squad(conn, team, meta.current_date)}
+    row = conn.execute(select(tactic.c.lineup).where(tactic.c.club_id == team)).first()
+    lineup = json.loads(row.lineup) if row and row.lineup else {}
+    starting = {sp.player_id for sp in sheet.starters}
+    checks = []
+    for sp in sheet.starters:
+        missing = squad_players.get(int(lineup.get(sp.slot, 0)))
+        if missing is not None and not missing.available:
+            checks.append(LineupCheckOut(
+                kind="out", slot=sp.slot or "", position=sp.position,
+                player_id=missing.player_id, name=missing.name, rating=None,
+                condition=round(missing.condition), swap=LineupSwapOut(
+                    player_id=sp.player_id, name=sp.player.name, rating=round(sp.rating),
+                    condition=round(sp.player.condition))))
+    spare = [p for p in squad_players.values()
+             if p.available and p.player_id not in starting and p.condition >= RESTED]
+    for sp in sheet.starters:
+        p = sp.player
+        tired = p.condition < TIRED
+        away = _fit(p.positions.get(sp.position, 0)) == "out"
+        if not p.available or not (tired or away):
+            continue
+        rated = [(world.picker.slot_rating(s, sp.position, sp.role), -s.player_id, s)
+                 for s in spare if _fit(s.positions.get(sp.position, 0)) != "out"]
+        # Out of position: only somebody who'd do better. Tired: whoever is best; it's a rest.
+        best = max(rated, default=None, key=lambda c: c[:2])
+        if best is not None and not tired and best[0] <= sp.rating:
+            best = None
+        if best is not None:
+            spare.remove(best[2])
+        checks.append(LineupCheckOut(
+            kind="tired" if tired else "position", slot=sp.slot or "", position=sp.position,
+            player_id=p.player_id, name=p.name, rating=round(sp.rating),
+            condition=round(p.condition), swap=LineupSwapOut(
+                player_id=best[2].player_id, name=best[2].name, rating=min(round(best[0]), 99),
+                condition=round(best[2].condition)) if best is not None else None))
+    return checks
 
 
 def _style(style: StyleDef, fit: StyleFit, known: float) -> StyleOut:

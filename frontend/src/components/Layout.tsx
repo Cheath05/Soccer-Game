@@ -11,6 +11,7 @@ import { careerKind } from '../lib/career'
 import { useDevice } from '../lib/device'
 import { CURRENCIES, type Currency, competitionNation, longDate, setCurrency, shownCurrency, useCurrency } from '../lib/format'
 import { MENUS, type ShownPage, UTILITIES, resolveMenu } from '../lib/nav'
+import { useShortcut } from '../lib/shortcuts'
 import { AccountFooter } from './AuthGate'
 import ClubSearch from './ClubSearch'
 import { Crest } from './Crest'
@@ -41,6 +42,10 @@ export default function Layout() {
   // How the season went, when Continue ran on to its end.
   const [seasonFinal, setSeasonFinal] = useState<SeasonFinal | null>(null)
   const [saved, setSaved] = useState(false)
+  // Keys: C for the button in the header, / for the search. (A live match has the screen to itself.)
+  const watching = path.startsWith('/live/')
+  useShortcut('c', () => document.querySelector<HTMLElement>('[data-continue]')?.click(), { when: !watching })
+  useShortcut('/', () => [...document.querySelectorAll<HTMLElement>('[data-find]')].find((box) => box.getClientRects().length > 0)?.focus(), { when: !watching })
   // The career keeps its currency (its prices are quoted in it): show money in it once loaded.
   const careerCurrency = career.data?.currency
   useEffect(() => {
@@ -135,6 +140,7 @@ export default function Layout() {
               color={matchToday ? 'orange' : 'teal'}
               loading={advance.isPending}
               onClick={onContinue}
+              data-continue
               style={{ flexShrink: 0 }}
             >
               {matchToday ? 'Match day' : 'Continue'}
@@ -174,7 +180,7 @@ export default function Layout() {
               {saved ? 'Saved' : 'Save'}
             </Button>
             <SimToDate career={data} matchToday={matchToday} />
-            <Button size="sm" color={matchToday ? 'orange' : 'teal'} loading={advance.isPending} onClick={onContinue}>
+            <Button size="sm" color={matchToday ? 'orange' : 'teal'} loading={advance.isPending} onClick={onContinue} data-continue title="Or press C">
               {matchToday ? 'Match day' : 'Continue'}
             </Button>
           </Group>
@@ -256,14 +262,14 @@ export default function Layout() {
               userNation={data.competition ? competitionNation(data.competition) : undefined}
               onNavigate={() => setSeasonFinal(null)}
             />
-            <Button onClick={() => setSeasonFinal(null)}>OK</Button>
+            <Button data-autofocus onClick={() => setSeasonFinal(null)}>OK</Button>
           </Stack>
         )}
       </Modal>
       <Modal opened={messages.length > 0} onClose={() => setMessages([])} title="News" centered size="lg" scrollAreaComponent={ScrollArea.Autosize}>
         <Stack>
           <NewsSections sections={sections} messages={messages} />
-          <Button onClick={() => setMessages([])}>OK</Button>
+          <Button data-autofocus onClick={() => setMessages([])}>OK</Button>
         </Stack>
       </Modal>
     </AppShell>

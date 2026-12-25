@@ -1,7 +1,7 @@
 import { Alert, Badge, Button, Card, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Text, Title } from '@mantine/core'
 import { useEffect, useState } from 'react'
 
-import { useCareer, usePickBestXi, useSaveTactics, useSquad, useTactics } from '../api/hooks'
+import { useCareer, usePickBestXi, useSaveTactics, useSquad, useTactics, useUndoTactics } from '../api/hooks'
 import type { SheetEntry, TacticsTeam, TacticsUpdate } from '../api/types'
 import PitchBoard from '../components/PitchBoard'
 import StylePicker from '../components/StylePicker'
@@ -11,7 +11,9 @@ import { useDevice } from '../lib/device'
 import { positionColor, ratingColor } from '../lib/format'
 import { fullLineup, freeBenchPlace, placeOf, swapInto } from '../lib/lineup'
 import type { Lineup } from '../lib/lineup'
+import { useShortcut } from '../lib/shortcuts'
 import { breakdownText, fitColor } from '../lib/slotRating'
+import { useUndoCount } from '../lib/tacticsUndo'
 
 const GROUP_OF: Record<string, string> = {
   GK: 'GK', CB: 'CB', LB: 'FB', RB: 'FB', LWB: 'FB', RWB: 'FB', DM: 'DM', CM: 'CM', AM: 'AM',
@@ -29,6 +31,13 @@ export default function TacticsPage() {
   const squad = useSquad(country ? undefined : career?.club.id)
   const save = useSaveTactics(country ? 'nation' : 'club')
   const best = usePickBestXi(country ? 'nation' : 'club')
+  const undo = useUndoTactics(country ? 'nation' : 'club')
+  const changes = useUndoCount(country ? 'nation' : 'club')
+  const goBack = () => {
+    setPicked(null)
+    setRefusal(null)
+    undo.mutate()
+  }
   const [selected, setSelected] = useState<string | null>(null)
   const [dragging, setDragging] = useState<number | null>(null)
   const [over, setOver] = useState<string | null>(null) // a list row or list a drag is over
@@ -42,6 +51,8 @@ export default function TacticsPage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  useShortcut('z', goBack, { command: true, when: changes > 0 && !undo.isPending && !save.isPending })
 
   if (tactics.isPending) return <Loader />
   if (!tactics.data) return <Text c="red">{tactics.error?.message}</Text>
@@ -289,7 +300,7 @@ export default function TacticsPage() {
             />
           )}
         </Group>
-        <Group w={phone ? '100%' : undefined}>
+        <Group w={phone ? '100%' : undefined} gap={phone ? 'xs' : undefined}>
           <Select
             data={t.formations.map((f) => ({ value: f.key, label: f.name }))}
             value={t.formation}
@@ -297,14 +308,18 @@ export default function TacticsPage() {
             allowDeselect={false}
             w={phone ? '100%' : 220}
           />
+          <Button variant="default" disabled={changes === 0 || save.isPending} loading={undo.isPending} onClick={goBack} title="Take back your last change (⌘Z or Ctrl+Z)">
+            Undo
+          </Button>
           <Button variant="default" loading={best.isPending} onClick={() => best.mutate()} title="The best players for the formation, each in the role he rates highest in">
-            Pick best XI and bench
+            {phone ? 'Pick best XI' : 'Pick best XI and bench'}
           </Button>
           {!country && <SavedTactics />}
         </Group>
       </Group>
       {save.error && <Alert color="red">{save.error.message}</Alert>}
       {best.error && <Alert color="red">{best.error.message}</Alert>}
+      {undo.error && <Alert color="red">{undo.error.message}</Alert>}
       {refusal && (
         <Alert color="orange" withCloseButton onClose={() => setRefusal(null)}>
           {refusal}

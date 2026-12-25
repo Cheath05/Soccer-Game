@@ -10,6 +10,7 @@ import { CLASS_NAMES, scholarshipLabel } from '../lib/college'
 import { money, positionColor, ratingColor, wage } from '../lib/format'
 import { rememberPlayerList } from '../lib/playerList'
 import { useDevice } from '../lib/device'
+import { useRememberedState } from '../lib/remembered'
 import { useUrlState } from '../lib/urlState'
 
 type SortKey = 'position' | 'selection' | 'name' | 'age' | 'overall' | 'condition' | 'form' | 'appearances' | 'goals' | 'value_eur' | 'wage_weekly_eur' | 'class_year' | 'scholarship'
@@ -80,9 +81,11 @@ export default function SquadPage() {
     tactics?.starters.forEach((s) => map.set(s.player_id, 0))
     return map
   }, [tactics])
-  const [group, setGroup] = useUrlState('group', 'All')
-  const [sort, setSort] = useUrlState<{ key: SortKey; desc: boolean }>('sort', { key: 'position', desc: false })
   const isCollege = !!career?.college
+  // As he last had it, whichever way he comes back (a college roster has columns of its own).
+  const kept = isCollege ? 'roster' : 'squad'
+  const [group, setGroup] = useRememberedState('group', 'All', `${kept}.group`, 'visit')
+  const [sort, setSort] = useRememberedState<{ key: SortKey; desc: boolean }>('sort', { key: 'position', desc: false }, `${kept}.sort`, 'device')
   const title = isCollege ? 'Roster' : 'Squad'
   // A college coach also sees next season: who stays, leaves and joins.
   const [view, setView] = useUrlState('view', 'now')

@@ -27,6 +27,17 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.269"
+  date: "2026-12-25"
+  title: Fewer taps to get things done
+  changes:
+    - "A player's page does business: make an offer, borrow him, shortlist him or renew his contract from there, and go to the next or previous player. Names open it wherever they appear in transfers and match reports."
+    - "Search finds players as well as clubs, ignores accents, and shows who you last looked at."
+    - "A shortlist: tap the star on a player, and find them all in a new tab under Transfers."
+    - "Match day checks your line-up before kick-off: anyone hurt, suspended, worn out or out of position, with a swap one tap away."
+    - "Tactics has Undo, and Squad, Transfers and Recruiting come back as you left them."
+    - "On a keyboard: C continues, / searches, Enter closes the news, Ctrl+Z (or ⌘Z) undoes on Tactics, and the space bar pauses a match."
+
 - version: "1.268"
   date: "2026-12-25"
   title: Matches as real as their league

@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from './client'
-import type { ClubRef } from './types'
+import type { ClubRef, PlayerDetail } from './types'
 
 export interface MarketPlayer {
   id: number
@@ -16,6 +16,7 @@ export interface MarketPlayer {
   value_eur: number
   contract_end: string | null
   listed: boolean
+  shortlisted?: boolean
 }
 
 export interface Terms {
@@ -133,6 +134,22 @@ export const useMarketSearch = (filters: SearchFilters | null) =>
     queryFn: () => api.get<MarketPlayer[]>(`/transfers/search?${query(filters ?? {})}`),
     enabled: filters !== null,
   })
+
+/** The players you keep an eye on, the last added first. */
+export const useShortlist = (enabled = true) => useQuery({ queryKey: ['shortlist'], queryFn: () => api.get<MarketPlayer[]>('/transfers/shortlist'), enabled })
+
+/** Puts a player on the shortlist or takes him off. */
+export function useSetShortlisted() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { playerId: number; shortlisted: boolean }) => api.put<{ shortlisted: boolean }>(`/transfers/shortlist/${args.playerId}`, { shortlisted: args.shortlisted }),
+    onSuccess: ({ shortlisted }, { playerId }) => {
+      client.setQueryData<PlayerDetail>(['player', playerId], (p) => p && { ...p, shortlisted })
+      client.setQueriesData<MarketPlayer[]>({ queryKey: ['market-search'] }, (list) => list?.map((p) => (p.id === playerId ? { ...p, shortlisted } : p)))
+      void client.invalidateQueries({ queryKey: ['shortlist'] })
+    },
+  })
+}
 
 export const useTerms = (playerId: number | null) =>
   useQuery({

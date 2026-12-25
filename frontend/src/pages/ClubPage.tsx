@@ -1,8 +1,8 @@
 import { Badge, Card, Grid, Group, Loader, SegmentedControl, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
 import { useNavigate, useParams } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 
-import { useClub, useClubPlayers } from '../api/hooks'
+import { useCareer, useClub, useClubPlayers } from '../api/hooks'
 import BackButton from '../components/BackButton'
 import type { ClubOverview, ClubPlayer, CollegeSeasonRecord, Fixture } from '../api/types'
 import ClubHistoryCard from '../components/ClubHistoryCard'
@@ -11,6 +11,7 @@ import Overall from '../components/Overall'
 import ResultBadge from '../components/ResultBadge'
 import { money, ordinal, positionColor, score, shortDate, wage } from '../lib/format'
 import { rememberPlayerList } from '../lib/playerList'
+import { addRecent, careerKey } from '../lib/recent'
 import { useDevice } from '../lib/device'
 import { useUrlState } from '../lib/urlState'
 
@@ -50,6 +51,12 @@ export default function ClubPage() {
   const club = useClub(id)
   // Asked for along with the club, so its table isn't late.
   const players = useClubPlayers(id)
+  // For the search, which offers the last ones looked at.
+  const career = useCareer().data
+  const seen = club.data
+  useEffect(() => {
+    if (career && seen && !seen.own_club) addRecent(careerKey(career), { kind: 'club', id: seen.club.id, name: seen.club.name, detail: [seen.competition?.name, seen.nation].filter(Boolean).join(' · ') })
+  }, [career, seen])
   if (club.isPending) return <Loader />
   if (!club.data) return <Text c="red">{club.error?.message}</Text>
   const c = club.data

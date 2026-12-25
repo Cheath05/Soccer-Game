@@ -54,6 +54,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'On a phone, Sim to… and Save are in the ⋯ menu in the header.',
         'You can’t sim while a match you are watching is still going: finish it first.',
       ],
+      'With a keyboard: C presses Continue (or Match day), / goes to the search, Enter closes the news, ⌘Z or Ctrl+Z takes back a change on Tactics, and the space bar pauses and plays a match.',
     ],
   },
   {
@@ -76,13 +77,14 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'Your squad and players',
     summary: 'The squad table, player pages, ratings, potential and condition.',
     blocks: [
-      'Squad lists your players. Click a column heading to sort by it, and use the buttons to show goalkeepers, defenders, midfielders or attackers. The columns are position, team (XI, Bench or Reserve, as set on Tactics), name, age, Ovr, condition, form, appearances, goals and assists, value, wage and the year his contract ends. INJ and SUS mark injured and suspended players.',
+      'Squad lists your players. Click a column heading to sort by it, and use the buttons to show goalkeepers, defenders, midfielders or attackers. The columns are position, team (XI, Bench or Reserve, as set on Tactics), name, age, Ovr, condition, form, appearances, goals and assists, value, wage and the year his contract ends. INJ and SUS mark injured and suspended players. The game remembers how you sorted it.',
       [
         'Ovr is a player’s overall rating, his rating in his best position. The arrow beside it shows how it has changed since the season began.',
         'Condition is how fit he is going into a match. Close to a match, Needs you on Home names the starters below 80%.',
         'Click a player to open his page. On a computer, the left and right arrow keys (or Previous and Next) move through the list you came from.',
       ],
       'A player’s page shows his overall and whether he is rising or falling lately, with the rest in tabs. Ability has six headline ratings (the outlined ones count most for his position), every attribute, his best roles and his details (value, wage, contract, record this season). Positions & training has where he can play and what he is learning. For sale or loan, on your own player, lists him and sets his asking price. Record has his seasons and his international record. Previous and Next keep the tab you are on.',
+      'The buttons at the top of his page do the business: Make an offer, Borrow (if he’s 23 or under) and Shortlist for another club’s player, and Renew contract for one of yours whose contract is running out.',
       'Potential is an estimate shown as a range, never exact. It is narrower for your own players and for older players, and wider for players at other clubs.',
       'Release, on your own player’s page, ends his contract at once and he becomes a free agent.',
     ],
@@ -121,6 +123,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Moving players: on a computer, click a player (on the pitch, in the Starting XI list, or among the bench and reserves), then click where he should go: a position on the pitch, another player to swap with, or an empty bench place. You can also drag and drop. Esc cancels. On a phone or tablet, tap a player, then tap where he should go.',
         'Roles: click a position on the pitch to see who plays there and choose his role. The roles on offer depend on the position, and each says what it does.',
         'Ratings: the number on each position is the player’s rating there. Hover a starter in the list (or look under his name) for the steps: his overall, then role, familiarity and fitness.',
+        'Undo takes back your last change, and the ones before it: a swap, a formation, a role, an instruction, the best XI or a loaded tactic.',
         'Bench: you choose the substitutes; everyone else is a reserve. Bench (auto) means the game picks them. Injured and suspended players can’t be picked.',
       ],
       'Playing style sets all six team instructions at once: Balanced, Tiki-taka, Gegenpress, Counter-attack, Low block, Direct or Wing play. A style is only as good as the players you have for it. Each card says what it asks for (Tiki-taka wants passers with a good first touch, Gegenpress wants stamina and work rate, Counter-attack wants pace up front) and how well your starting XI fits, next to other sides as good as yours. Played by the wrong men, a style costs you more than it gives. A specialist coach (under My career) teaches your side a style, so it plays it better. You can change any instruction afterwards, and computer-run league clubs pick a style that suits their players too, each summer.',
@@ -134,8 +137,9 @@ export const HELP_TOPICS: HelpTopic[] = [
     summary: 'Watching, speeds, highlights, substitutions, red cards, the assistant and instant results.',
     blocks: [
       'When Continue stops at a match, the Match day page shows the fixture and your starting XI with their ratings and condition. Watch match plays it live. Instant result plays the same match at once and shows the match report. Tactics lets you change your set-up first.',
+      'Before kick-off, on the Match day page, lists what you might want to put right: a starter who is tired (below 80%) or out of position, with the best rested player to come in, and anyone you picked who can’t play. Swap makes one change, Make all makes them all, and Undo takes them back. It isn’t there when all is well.',
       [
-        'Pause and Play; speeds 0.5×, 1×, 2×, 4× and 8×. At 1× a half takes about five minutes: the match slows down for attacks, shots and set pieces near goal, and moves on quickly in between. A “Fast-forward” label shows while it’s hurrying along. If you’d rather it didn’t, turn off Speed through quiet play under Picture and sound: a half then takes about ten minutes. Speed only changes how fast you see the match; the match itself is the same at any speed.',
+        'Pause and Play (or the space bar); speeds 0.5×, 1×, 2×, 4× and 8×. At 1× a half takes about five minutes: the match slows down for attacks, shots and set pieces near goal, and moves on quickly in between. A “Fast-forward” label shows while it’s hurrying along. If you’d rather it didn’t, turn off Speed through quiet play under Picture and sound: a half then takes about ten minutes. Speed only changes how fast you see the match; the match itself is the same at any speed.',
         'Full match or Highlights. Highlights jumps from chance to chance (shots, goals, penalties and red cards) and shows only those.',
         'Broadcast shows the match from the stand: from further back while play is quick, closer in for attacks and shots. The small pitch in the corner is a radar of all 22 players. Tactical is the view from above, with everyone on it. The game remembers which one you used.',
         'Full screen (the button with four corners, on a tablet or computer) gives the match the whole window; Match opens the commentary, stats, tactics and subs over it. Press the button again, or Escape, to go back. The game remembers it. A phone goes full screen when you turn it on its side.',
@@ -164,7 +168,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     blocks: [
       'You can sign players only while your country’s transfer window is open. The Calendar (under Schedule) marks the windows, and the offer screen tells you when yours is closed.',
       [
-        'Find players: search by name, position, overall, age, value, league, free agents, or listed players only. The results show his club, his value and when his contract ends. Offer makes a bid (Sign for a free agent).',
+        'Find players: search by name, position, overall, age, value, league, free agents, or listed players only. The results show his club, his value and when his contract ends. Offer makes a bid (Sign for a free agent). Click a name for his page: Previous and Next there go through the results. Your search is still there when you come back, until you close the game.',
+        'Shortlist: the star (☆) beside a player, or Shortlist on his page, keeps him on the Shortlist tab, with his value, club and contract as they are now. It holds up to 60 players and is saved with your career.',
         'The offer screen: set your bid (buttons set it around his value or at their price), the weekly wage and the number of years you offer. It shows what the deal costs against your budget: the fee, this season’s wages, the total, and the whole contract.',
         'The club answers first: it accepts, counters with the price it wants, or refuses. Then the player answers: he has to like the wage and the club. A free agent costs no fee, only the wage he wants. Free agents don’t wait for ever: each month some give up and retire, the older sooner (most over-33s within a few months of their release), so the best time to sign a veteran is the summer he’s released.',
         'Haggling: a club will only come down so far. A fair offer brings its price down towards your bid, a lower offer is countered at the same price, and an insulting one costs two rounds. After four rounds its price is final and talks end for the window.',
@@ -190,6 +195,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'If you sell a player, other clubs’ bids for him are withdrawn.',
       ],
       'Contracts end on 30 June. Open Contracts on the Transfers page to see the players in their last season, each with the length he wants and his wage for it. Choose the length (1 year up to the longest he’ll sign: five years for the young, one for the oldest); the further it is from the one he wants, the higher the wage he asks, and the wage box follows. Type the wage you offer (he wants his asking wage or more) and press Renew. The raise comes out of your budget for the weeks left. Some players won’t sign. Any you haven’t renewed by 30 June leave as free agents, and news reminds you on 1 April, 1 May and 1 June.',
+      'You can renew from his own page too: press Renew contract.',
       'History lists the moves your club has made, or everyone’s.',
     ],
   },
@@ -429,10 +435,10 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'clubs',
     title: 'Other clubs and club history',
-    summary: 'Club search, club pages and your club’s history.',
+    summary: 'Searching for clubs and players, club pages and your club’s history.',
     blocks: [
       [
-        'Search for any club by name with the box in the header (on a phone, at the top of More). Accents don’t matter.',
+        'Search for any club or player by name with the box in the header (on a phone, at the top of More). Accents don’t matter. Before you type, it offers the players and clubs you looked at last.',
         'A club page shows its league position, squad, average age and rating, manager, reputation, wage bill, budget and balance (estimates for other clubs), and its squad table. Click a player there for his page. Hall of fame (a tab of Club & history, or of Program for a college coach) lists everyone who has played for you in the career, with his record for your club (years, appearances, goals, assists, average rating), the titles won while he was there and where he is now; the greats (40 appearances, and a 7.0 average rating, 20 goals, 20 assists or a national title, the All-Division Tournament included) get a card. Star (☆) anyone on the list to make him a favourite: your favourites get their own cards at the top, and the ★ filter shows only them. Club & history in the menu (Program → Team history for a college coach) is your own club’s page, with its history: how each past season ended; your players are under Squad. The history lists the trophies won, European ones in their competition’s colour (Champions League blue, Europa League orange, Conference League green), and each season’s European run; winning the league, the main domestic cup and the Champions League in one season is a Treble, shown with a gold banner.',
       ],
     ],
@@ -508,7 +514,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     summary: 'The phone layout, tapping instead of dragging, and Add to Home Screen.',
     blocks: [
       [
-        'On a phone, a bar at the bottom has the four pages you use most: Home, Squad, Tactics and Transfers for a club manager; Home, Recruiting, Roster and Tactics for a college coach; Home, Squad, Tactics and Schedule for a national team. More opens the rest of the menu in its groups, with the club search, Settings, Save / Load, Help and the version. The header has your club’s name and the date, one main button (Continue, or Match day), and a ⋯ menu with Save and Sim to…. The bar steps aside while you watch a match.',
+        'On a phone, a bar at the bottom has the four pages you use most: Home, Squad, Tactics and Transfers for a club manager; Home, Recruiting, Roster and Tactics for a college coach; Home, Squad, Tactics and Schedule for a national team. More opens the rest of the menu in its groups, with the search, Settings, Save / Load, Help and the version. The header has your club’s name and the date, one main button (Continue, or Match day), and a ⋯ menu with Save and Sim to…. The bar steps aside while you watch a match.',
         'Tables keep their key columns and put the rest in a small line under the name. The Transfers filters are behind a Filters button.',
         'There is no dragging on a touch screen. On Tactics and in the live match, tap a player and then tap where he should go.',
         'The live match: held upright, Tactical draws the pitch upright, and half-time is a full-screen sheet; Tactics and substitutions puts it aside so you can make changes, with a bar at the bottom to bring it back or start the second half.',

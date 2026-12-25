@@ -1,11 +1,12 @@
-import { Badge, Button, Card, Grid, Group, Loader, Modal, NumberInput, Progress, SegmentedControl, Select, SimpleGrid, Stack, Table, Tabs, Text, Title } from '@mantine/core'
+import { Badge, Box, Button, Card, Grid, Group, Loader, Modal, NumberInput, Progress, SegmentedControl, Select, SimpleGrid, Stack, Table, Tabs, Text, Title } from '@mantine/core'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
-import { useClubPlayers, useOfferRules, usePlayer, usePlayerSeasons, useReleasePlayer, useSetAskingPrice } from '../api/hooks'
+import { useCareer, useClubPlayers, useOfferRules, usePlayer, usePlayerSeasons, useReleasePlayer, useSetAskingPrice } from '../api/hooks'
 import { type Training, useSetTraining, useTraining } from '../api/training'
 import { type AvailabilityStatus, useAvailability, useSetAvailability } from '../api/transfers'
 import BackButton from '../components/BackButton'
+import PlayerActions from '../components/PlayerActions'
 import { useAskToStay } from '../api/americas'
 import type { CollegePlayerInfo, FamiliarityBand, PlayerSeasonLine, PositionRating } from '../api/types'
 import AutoTrainingSwitch from '../components/AutoTrainingSwitch'
@@ -14,6 +15,7 @@ import ClubLink from '../components/ClubLink'
 import { SeasonChange } from '../components/SeasonChange'
 import { useDevice } from '../lib/device'
 import { recallPlayerList } from '../lib/playerList'
+import { addRecent, careerKey } from '../lib/recent'
 import { useUrlState } from '../lib/urlState'
 import { CLASS_NAMES, scholarshipLabel } from '../lib/college'
 import { CURRENCIES, attributeLabel, matchRatingColor, money, positionColor, ratingColor, toEuros, useCurrency, wage } from '../lib/format'
@@ -58,6 +60,13 @@ export default function PlayerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previous, next])
 
+  // For the search, which offers the last ones looked at (his own players are on Squad).
+  const career = useCareer().data
+  const seen = player.data
+  useEffect(() => {
+    if (career && seen && !seen.own_player) addRecent(careerKey(career), { kind: 'player', id: seen.id, name: seen.name, detail: `${seen.position} ${seen.overall} · ${seen.age}y · ${seen.club?.name ?? 'Free agent'}` })
+  }, [career, seen])
+
   if (player.isPending) return <Loader />
   if (!player.data) return <Text c="red">{player.error?.message}</Text>
   const p = player.data
@@ -75,6 +84,12 @@ export default function PlayerPage() {
   const groups = keeper
     ? ['goalkeeping', 'physical', 'mental', 'technical']
     : ['technical', 'mental', 'physical', 'defensive']
+
+  const actions = (
+    <PlayerActions key={p.id} player={p}>
+      {p.own_player && <ReleaseButton playerId={p.id} name={p.name} college={!!p.college} />}
+    </PlayerActions>
+  )
 
   return (
     <Stack>
@@ -110,9 +125,9 @@ export default function PlayerPage() {
                 </Badge>
               ))}
           </Group>
+          {!phone && <Box mt="md">{actions}</Box>}
         </div>
         <Group>
-          {p.own_player && !phone && <ReleaseButton playerId={p.id} name={p.name} college={!!p.college} />}
           <Group align="stretch" wrap="nowrap" gap="sm">
           <Card withBorder padding="sm" ta="center" miw={90}>
             <Text size="xs" c="dimmed">
@@ -148,7 +163,7 @@ export default function PlayerPage() {
             <Text size="xs">{p.potential.label}</Text>
           </Card>
           </Group>
-          {p.own_player && phone && <ReleaseButton playerId={p.id} name={p.name} college={!!p.college} />}
+          {phone && actions}
         </Group>
       </Group>
 

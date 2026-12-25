@@ -26,6 +26,7 @@ import RecruitingAssistantSwitch from '../components/RecruitingAssistantSwitch'
 import { scholarshipLabel, stars } from '../lib/college'
 import { useDevice } from '../lib/device'
 import { longDate, positionColor, shortDate } from '../lib/format'
+import { useRememberedState } from '../lib/remembered'
 import { useUrlState } from '../lib/urlState'
 
 // High-school recruiting for a college coach (W9c; api/recruiting.ts, world/college/coach.py):
@@ -210,12 +211,12 @@ function Summary({ s }: { s: Recruiting }) {
 
 function RecruitList({ view, onOpen }: { view: RecruitFilters['view']; onOpen: (id: number) => void }) {
   const { phone } = useDevice()
-  const [position, setPosition] = useUrlState<string | null>('pos', null)
-  const [state, setState] = useUrlState<string | null>('state', null)
-  const [starFilter, setStars] = useUrlState('stars', 'all')
+  const [position, setPosition] = useRememberedState<string | null>('pos', null, 'recruits.position', 'visit')
+  const [state, setState] = useRememberedState<string | null>('state', null, 'recruits.state', 'visit')
+  const [starFilter, setStars] = useRememberedState('stars', 'all', 'recruits.stars', 'visit')
   const [q, setQ] = useState('')
-  const [openOnly, setOpenOnly] = useUrlState('uncommitted', false)
-  const [realistic, setRealistic] = useUrlState('realistic', false)
+  const [openOnly, setOpenOnly] = useRememberedState('uncommitted', false, 'recruits.uncommitted', 'visit')
+  const [realistic, setRealistic] = useRememberedState('realistic', false, 'recruits.realistic', 'visit')
   const [page, setPage] = useState(1)
   const filters: RecruitFilters = { view, position, state, stars: starFilter === 'all' ? null : Number(starFilter), q, openOnly, realistic, offset: (page - 1) * PAGE, limit: PAGE }
   const list = useRecruits(filters)

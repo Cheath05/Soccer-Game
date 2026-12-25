@@ -19,6 +19,16 @@ class ClubSearchOut(ClubRef):
     competition_key: str | None
 
 
+class PlayerSearchOut(ClubRef):
+    """A player found by name; ``club`` is None for a free agent."""
+
+    age: int
+    position: str
+    overall: int
+    club: ClubRef | None
+    own_player: bool
+
+
 class ClubOption(ClubRef):
     reputation: int
     average_overall: float
@@ -732,6 +742,7 @@ class PlayerDetailOut(SquadPlayerOut):
     international: InternationalCareerOut | None = None  # his national team (W8), if any
     # He trains positions with the user: his club's, or his national team's squad (22 Nov).
     trains_with_you: bool = False
+    shortlisted: bool = False  # on the user's shortlist (Transfers)
 
 
 class MatchEventOut(BaseModel):
@@ -835,6 +846,30 @@ class SheetEntryOut(BaseModel):
     role_name: str = ""
     adjustments: list[RatingAdjustmentOut] = []
     available: bool = True
+
+
+class LineupSwapOut(BaseModel):
+    """Who could come in for a starter: his rating in the starter's slot, and his condition."""
+
+    player_id: int
+    name: str
+    rating: int
+    condition: int
+
+
+class LineupCheckOut(BaseModel):
+    """Something about the eleven worth a look before kick-off. ``kind``: ``out`` (a player the
+    user picked can't play; ``swap`` is whoever has his place), ``tired`` or ``position`` (a
+    starter who is tired or out of position; ``swap`` is who could come in, if anybody)."""
+
+    kind: str
+    slot: str
+    position: str
+    player_id: int
+    name: str
+    rating: int | None  # his rating in the slot (None: he can't play)
+    condition: int
+    swap: LineupSwapOut | None
 
 
 class StyleNeedOut(BaseModel):

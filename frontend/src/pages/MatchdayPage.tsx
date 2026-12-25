@@ -1,18 +1,24 @@
 import { Alert, Badge, Button, Card, Group, Stack, Table, Text } from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 
 import { useCareer, usePlayInstant, useTactics } from '../api/hooks'
 import type { ClubRef } from '../api/types'
 import { Crest } from '../components/Crest'
+import LineupChecks from '../components/LineupChecks'
 import { longDate, positionColor, stageLabel } from '../lib/format'
 import RankTag from '../components/RankTag'
+import { useUndoCount } from '../lib/tacticsUndo'
 
 export default function MatchdayPage() {
   const career = useCareer().data
   // The national team the user also manages (W8 I5): its matches are his too.
   const nationId = career?.nation?.id
   const nationMatch = !!career?.next_fixture && nationId !== undefined && (career.next_fixture.home.id === nationId || career.next_fixture.away.id === nationId)
-  const tactics = useTactics(nationMatch ? 'nation' : 'club')
+  const team = nationMatch ? 'nation' : 'club'
+  const tactics = useTactics(team)
+  const undoCount = useUndoCount(team)
+  const [before] = useState(undoCount) // changes made on the Tactics page are undone there
   const play = usePlayInstant()
   const navigate = useNavigate()
   if (!career) return null
@@ -69,6 +75,7 @@ export default function MatchdayPage() {
         </Stack>
       </Card>
       {play.error && <Alert color="red">{play.error.message}</Alert>}
+      {tactics.data && <LineupChecks team={team} tactics={tactics.data} undoFrom={before} />}
       {tactics.data && (
         <Card withBorder>
           <Group justify="space-between" mb="xs" align="baseline">

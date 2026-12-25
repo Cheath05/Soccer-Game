@@ -6,6 +6,7 @@ import type { MatchEvent, PlayerLine } from '../api/types'
 import BackButton from '../components/BackButton'
 import ClubLink from '../components/ClubLink'
 import MatchStats from '../components/MatchStats'
+import PlayerLink from '../components/PlayerLink'
 import { useDevice } from '../lib/device'
 import { longDate, matchRatingColor, score, stageLabel } from '../lib/format'
 
@@ -108,6 +109,7 @@ function EventRow({ event, homeId }: { event: MatchEvent; homeId: number }) {
 }
 
 function Lineup({ title, lines }: { title: string; lines: PlayerLine[] }) {
+  const list = lines.map((l) => l.player_id)
   return (
     <Card withBorder>
       <Text fw={600} mb="xs">
@@ -132,7 +134,7 @@ function Lineup({ title, lines }: { title: string; lines: PlayerLine[] }) {
           {lines.map((l) => (
             <Table.Tr key={l.player_id} c={l.started ? undefined : 'dimmed'}>
               <Table.Td>
-                {l.name}
+                <PlayerLink player={{ id: l.player_id, name: l.name }} list={list} />
                 {l.yellow > 0 && ' 🟨'}
                 {l.red > 0 && ' 🟥'}
               </Table.Td>

@@ -4,7 +4,7 @@ learns, and what that does on the pitch and in training. Needs the built world."
 import shutil
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -23,7 +23,7 @@ from footsim.persistence.migrations import migrate
 from footsim.world import fast_sim
 from footsim.world.career import initialize_career
 from footsim.world.context import World, get_world
-from footsim.world.managing import coaches
+from footsim.world.managing import coaches, jobs
 from footsim.world.managing import profile as pf
 from footsim.world.managing.jobs import JobRefused
 from footsim.world.meta import CareerMeta, read_meta
@@ -95,7 +95,12 @@ def test_every_style_is_on_the_market_and_it_stays_the_same_all_month(
     found = coaches.market(conn, world, meta, 30.0)
     assert {c.style for c in found} == {s.key for s in world.defs.styles.values() if s.needs}
     assert all(c.second != c.style for c in found)
+    start = meta.current_date
+    meta.current_date = start.replace(day=28)
     assert found == coaches.market(conn, world, meta, 30.0)
+    meta.current_date = start + timedelta(days=40)
+    assert found != coaches.market(conn, world, meta, 30.0)
+    meta.current_date = start
     tiers = [c.tier for c in coaches.market(conn, world, meta, 90.0)]
     assert np.mean(tiers) > np.mean([c.tier for c in found])  # a big name attracts better ones
 
@@ -110,7 +115,20 @@ def test_hiring_costs_a_fee_and_then_monthly_pay(conn: Connection, world: World)
     first = (meta.current_date.replace(day=1) + timedelta(days=32)).replace(day=1)
     coaches.coaches_day(conn, world, meta, first)
     profile = pf.load(conn, world, meta)
-    assert profile is not None and profile.savings == after - round(coach.pay / 12)
+    days = (first - meta.current_date).days  # only for those he worked
+    owed = round(coach.pay / 12 * days / (first - timedelta(days=1)).day)
+    assert profile is not None and profile.savings == after - owed
+
+
+def test_a_coach_hired_on_the_first_isnt_paid_that_night(conn: Connection, world: World) -> None:
+    meta = read_meta(conn)
+    meta.current_date = date(2026, 9, 1)
+    coach = _hire(conn, world, meta, 60.0)
+    _rich(conn, world, meta, savings=0)
+    assert not coaches.coaches_day(conn, world, meta, meta.current_date)
+    assert [c.id for c in coaches.load(conn).hired] == [coach.id]
+    coaches.coaches_day(conn, world, meta, date(2026, 10, 1))  # a month's work, and no money
+    assert not coaches.load(conn).hired
 
 
 def test_who_wont_come(conn: Connection, world: World) -> None:
@@ -167,11 +185,15 @@ def test_a_new_club_starts_from_nothing_with_his_coaches(conn: Connection, world
     coach = _hire(conn, world, meta, 90.0)
     _weeks(conn, world, meta, 4)
     before = coaches.load(conn).known[coach.style]
-    meta.user_club_id = int(conn.execute(text("SELECT id FROM club WHERE name = 'Millwall'")
-                                         ).scalar_one())
+    old = meta.user_club_id
+    assert old is not None
+    millwall = int(conn.execute(text("SELECT id FROM club WHERE name = 'Millwall'")).scalar_one())
+    jobs.take_club(conn, world, meta, millwall, meta.current_date)
+    for club in (old, millwall):  # nobody keeps what he taught, from that moment
+        assert not team_sheet(conn, world, club, meta.current_date).drills
     _weeks(conn, world, meta, 1)
     staff = coaches.load(conn)
-    assert staff.hired == [coach] and staff.known[coach.style] < before
+    assert [c.id for c in staff.hired] == [coach.id] and staff.known[coach.style] < before
 
 
 def test_a_side_that_knows_its_style_thinks_quicker_while_it_plays_it(
@@ -184,16 +206,14 @@ def test_a_side_that_knows_its_style_thinks_quicker_while_it_plays_it(
     home.instructions.update(style.instructions)
     home.drills = {"tiki_taka": 1.0}
     engine = MatchEngine(world.defs, home, away, derive_rng(1, "drill"), record=False)
-    k = ATTR_INDEX["decisions"]
     plain = MatchEngine(world.defs, replace(home, drills={}), away, derive_rng(1, "drill"),
                         record=False)
 
     def more(i: int) -> float:
-        return float(engine.attr[i, k] - plain.attr[i, k])
+        assert (engine.attr[i] == plain.attr[i]).all()  # no better at anything
+        return engine.judges(i, "decisions") - plain.judges(i, "decisions")
 
     assert more(5) == pytest.approx(worth) and more(16) == 0
-    legs = ATTR_INDEX["sprint_speed"]
-    assert engine.attr[5, legs] == engine.players[5].player.attrs[legs]
     for side in (engine, plain):
         side.set_instruction(0, "width", "wide")
     assert more(5) == pytest.approx(worth * world.defs.tactics.sure.close[0])
@@ -214,8 +234,9 @@ def test_he_trains_the_men_his_style_leans_on(conn: Connection, world: World) ->
     done = coaches.training(conn, world, meta, ids, [need.who[0]] * len(ids))
     assert done is not None
     assert done.factor[0] == pytest.approx(1 + world.defs.coaches.tiers[coach.tier].growth)
-    assert done.focus[0, ATTR_INDEX[next(iter(need.ratings))]] == world.defs.coaches.focus
-    assert done.factor[-1] == 1 and (done.focus[-1] == 1).all()  # another club's
+    assert done.focus[0].sum() == pytest.approx(world.defs.coaches.focus)
+    assert done.focus[0, ATTR_INDEX[next(iter(need.ratings))]] > 0
+    assert done.factor[-1] == 1 and not done.focus[-1].any()  # another club's
 
 
 def test_the_page_hires_and_lets_go(tmp_path: Path) -> None:
@@ -240,3 +261,15 @@ def test_the_page_hires_and_lets_go(tmp_path: Path) -> None:
         assert all(s["known"] == 0 for s in styles)  # nothing learned yet
         page = client.delete(f"/api/manager/coaches/{coach['id']}").json()
         assert not page["hired"]
+
+
+def test_with_only_a_country_they_teach_it_and_train_nobody(conn: Connection, world: World) -> None:
+    meta = read_meta(conn)
+    nation = int(conn.execute(text("SELECT id FROM club WHERE id IN (SELECT club_id FROM tactic) "
+                                   "AND id != :c LIMIT 1"), {"c": meta.user_club_id}).scalar_one())
+    coach = _hire(conn, world, meta, 60.0)
+    meta.user_club_id, meta.user_nation_id = None, nation
+    _weeks(conn, world, meta, 2)
+    staff = coaches.load(conn)
+    assert staff.team == nation and staff.known[coach.style] > 0
+    assert coaches.training(conn, world, meta, [1], []) is None

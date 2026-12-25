@@ -263,6 +263,7 @@ def take_club(conn: Connection, world: World, meta: CareerMeta, club_id: int, da
     the computer: talks and bids in progress there end, and what he had set up for its players
     doesn't follow him."""
     from footsim.world.finance import set_budgets  # these import this module, or its package
+    from footsim.world.managing.coaches import new_side
     from footsim.world.re_entry import forget_lists
     from footsim.world.season import set_ai_tactic
 
@@ -297,6 +298,7 @@ def take_club(conn: Connection, world: World, meta: CareerMeta, club_id: int, da
     meta.asking_prices, meta.gameday_visits, meta.assistant_offers = {}, {}, []
     write_meta(conn, meta)
     pf.save(conn, profile)
+    new_side(conn, meta)
     _fresh_start(conn, world, [club_id])
     if not to_college and not meta.board_enabled:
         unbudgeted.add(club_id)  # without a board, all its cash is his to spend

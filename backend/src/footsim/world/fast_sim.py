@@ -108,7 +108,8 @@ def split_day(conn: Connection, world: World, meta: CareerMeta, games: list[Row[
 
 # Each open database's kept sheets, by club: (what the sheet was built from, the sheet). The key
 # holds everything team_sheet reads that can change (the club's players and their condition
-# and availability, its tactic, and players_epoch for ratings and positions), so a kept sheet
+# and availability, its tactic, and players_epoch for ratings and positions; not what the user's
+# coaches have taught, as his own matches never come here), so a kept sheet
 # is exactly the one team_sheet would build now. Dropped with the database's market cache when a
 # write rolls back (api/session.py).
 _SHEETS: WeakKeyDictionary[Engine, dict[int, tuple[tuple[Any, ...], TeamSheet]]] = (

@@ -360,7 +360,7 @@ def _hurried(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> 
     closing = ((eng.pos[i] - eng.pos[who]) * (eng.vel[who] - eng.vel[i])).sum(axis=1) \
         / np.maximum(away, 1e-6)
     rash, calm = rules.contact
-    waits = rash + (calm - rash) * eng.a(i, "composure") / 100
+    waits = rash + (calm - rash) * eng.judges(i, "composure") / 100
     rel = eng.pos[who] - eng.pos[i]
     ahead = (rel[:, 0] * math.cos(eng.facing) + rel[:, 1] * math.sin(eng.facing)) / np.maximum(
         away, 1e-6)
@@ -491,9 +491,9 @@ def _unit(eng: "MatchEngine", i: int, team: int) -> float:
     decision-maker, who thinks more of what a ball could lead to."""
     rules = eng.defs.choosing
     poor, sharp = rules.worth
-    return float(poor + (sharp - poor) * eng.a(i, "decisions") / 100
+    return float(poor + (sharp - poor) * eng.judges(i, "decisions") / 100
                  + rules.tired * (1 - float(eng.stamina[i]))
-                 + eng.effect(team, "tempo").care * _rushed(eng, eng.a(i, "decisions")))
+                 + eng.effect(team, "tempo").care * _rushed(eng, eng.judges(i, "decisions")))
 
 
 def _guesswork(eng: "MatchEngine", i: int, team: int, pressure: float) -> float:
@@ -501,7 +501,7 @@ def _guesswork(eng: "MatchEngine", i: int, team: int, pressure: float) -> float:
     decision-maker, a tired one, and one with the crowd against him and a man on him."""
     rules, home = eng.defs.choosing.guesswork, eng.defs.home_advantage
     poor, sharp = rules.decisions
-    chance = (poor + (sharp - poor) * eng.a(i, "decisions") / 100
+    chance = (poor + (sharp - poor) * eng.judges(i, "decisions") / 100
               + rules.tired * (1 - float(eng.stamina[i])))
     crowd = home.crowd.decisions * eng.crowd * pressure + home.familiarity.decisions
     return float(chance * eng.venue_bias(team, crowd))
@@ -512,7 +512,7 @@ def _shot_pull(eng: "MatchEngine", i: int, team: int, bx: float, by: float, xg: 
     rules = eng.defs.choosing
     shots, leans = rules.shots, rules.leanings
     poor, sharp = shots.per_log
-    per_log = poor + (sharp - poor) * eng.a(i, "decisions") / 100
+    per_log = poor + (sharp - poor) * eng.judges(i, "decisions") / 100
     pull = shots.tenth + per_log * math.log(10 * xg) - shots.wide * abs(by - MID_Y)
     pull += leans.shoots * (eng.role[i].on_ball.shoot_bias
                             + eng.effect(team, "mentality").shoot_preference)
@@ -620,7 +620,7 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
         ahead, back = max(ahead, 0.0), 0.0
     near -= leans.longer * directness
     # A good judge looks up the pitch first, and a poor one plays it back to be safe.
-    judges = leans.ahead * (eng.a(i, "decisions") - leans.usual) if mode is None else 0.0
+    judges = leans.ahead * (eng.judges(i, "decisions") - leans.usual) if mode is None else 0.0
     # None are offside from a throw-in, a goal kick or a corner.
     offside = np.zeros(len(pts), dtype=bool) if mode in (
         "throw", "long_throw", "corner", "goal_kick") else sees_offside(eng, i, pts[:, 0], bx, line)
@@ -722,7 +722,7 @@ def sees_offside(eng: "MatchEngine", i: int, xs: np.ndarray, ball_x: float,
     at ``ball_x``. Offside (Law 11) is judged on where a man is when the ball is played. He notices
     anyone offside by more than his blind spot, which good decision-makers keep small: only
     marginal ones slip past him (and the assistant referee flags them)."""
-    blind = eng.defs.passing.offside_blind_spot * (1 - eng.a(i, "decisions") / 100)
+    blind = eng.defs.passing.offside_blind_spot * (1 - eng.judges(i, "decisions") / 100)
     result: np.ndarray = (xs > line + 0.3 + blind) & (xs > ball_x) & (xs > LENGTH / 2)
     return result
 
@@ -1119,7 +1119,7 @@ def _hits_it(eng: "MatchEngine", i: int, team: int, ball: tuple[float, float],
     ways = np.minimum(ways, math.sqrt(max(rules.hardest**2 - 2 * friction * distance, 1.0)))
     opps = eng.team_indices(1 - team)
     blind, sharp = rules.sees_danger
-    sees_it = eng.rng.random() < blind + (sharp - blind) * eng.a(i, "decisions") / 100
+    sees_it = eng.rng.random() < blind + (sharp - blind) * eng.judges(i, "decisions") / 100
     if not len(opps) or not sees_it:
         return float(ways[0])
     struck = np.sqrt(ways**2 + 2 * friction * distance)
@@ -1210,7 +1210,7 @@ def _read_delay(eng: "MatchEngine", j: int) -> float:
     """Seconds before receiver ``j`` has read where a pass is really going: quicker with better
     anticipation (passing.yaml ``control.read_delay``, best to worst)."""
     best, worst = eng.defs.passing.control.read_delay
-    return worst - (worst - best) * eng.a(j, "anticipation") / 100
+    return worst - (worst - best) * eng.judges(j, "anticipation") / 100
 
 
 def check_offside(eng: "MatchEngine", i: int, j: int, team: int, ball_x: float) -> None:

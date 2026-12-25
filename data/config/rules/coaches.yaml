@@ -23,7 +23,8 @@ market:                   # who's looking for work: a new list on the first of e
   tiers: [0.4, 0.35, 0.25]  # how many are of the best tier that would come, the one below, and the one
                           # above it (to aim for)
   second: 0.85            # how many have a second style
-focus: 3.0                # x how often a point a player gains is in one of the ratings the style asks for
+focus: 0.6                # of the points a player gains in particular ratings (development.yaml
+                          # specific_share), the share that goes to what the style asks of his position
 # On the pitch: a side playing a style it knows is surer of its job, because everybody knows where the
 # others will be. Knowing it perfectly is worth this many points on what they read and decide with
 # (match/tactics.yaml sure), for as long as it plays that way.

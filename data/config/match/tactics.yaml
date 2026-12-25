@@ -81,14 +81,15 @@ demands:
   least: 0.3              # ...and never less than this
   header: 2.0             # tens of points: a man counts as this much better than his marker at most
 
-# How sure of his job a man is, in the way his side plays: points on what he reads the game and decides
-# with, never on his legs or his feet. Somebody asked to do what he's good at does it without thinking;
+# How sure of his job a man is, in the way his side plays: points on these ratings where he reads the game
+# with them (what he sees and chooses, how soon he moves, how he times a run), never where they decide
+# how well he strikes, keeps or wins a ball (engine.py judges). Somebody asked to do what he's good at does it without thinking;
 # asked to do what he isn't, he hesitates. A side with no style (balanced) asks nothing special.
 sure:
   ratings: [decisions, anticipation, composure, concentration, off_ball, teamwork]
-  suits: 2.0              # points for each one he's better than usual, for a side this good, at what the
+  suits: 3.0              # points for each one he's better than usual, for a side this good, at what the
                           # style asks of men in his position (styles.yaml needs)
-  most: 12.0              # points that can be worth, up or down
+  most: 18.0              # points that can be worth, up or down
   close: [0.7, 0.35, 0.0] # with some of the style's six instructions changed it's less that style: the
                           # share left with one changed, two, and more
 

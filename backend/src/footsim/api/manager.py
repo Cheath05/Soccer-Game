@@ -115,7 +115,7 @@ class CoachOut(BaseModel):
     fee_eur: int  # to sign him, or to let him go once he's yours
     limit: float  # 0-1: how well a side can learn his style from him...
     second_limit: float  # ...and his second
-    growth: float  # how much faster the players his style leans on grow (0.02: 2%)
+    growth: float  # how much faster the players his style leans on grow (0.02: 2%; 0: no club)
     reputation: int  # what yours must be for him to come
     would_come: bool
 
@@ -336,15 +336,16 @@ def decline(club_id: int, session: Session) -> ManagerOut:
     return manager(session)
 
 
-def _coach(world: World, coach: staff.Coach, fee: int, reputation: float) -> CoachOut:
+def _coach(world: World, coach: staff.Coach, fee: int, reputation: float,
+           club: bool) -> CoachOut:
     tier, styles = world.defs.coaches.tiers[coach.tier], world.defs.styles
     return CoachOut(
         id=coach.id, name=coach.name, nation=coach.nation, tier=coach.tier + 1,
         tier_name=tier.name, style=coach.style, style_name=styles[coach.style].name,
         second=coach.second, second_name=styles[coach.second].name if coach.second else None,
         pay_eur=coach.pay, fee_eur=fee, limit=tier.known[0], second_limit=tier.known[1],
-        growth=tier.growth, reputation=round(tier.reputation),
-        would_come=reputation >= tier.reputation)
+        growth=tier.growth if club else 0.0, reputation=round(tier.reputation),
+        would_come=staff.comes(reputation, tier))
 
 
 @router.get("/coaches")
@@ -355,7 +356,7 @@ def coaches(session: Session) -> CoachesOut:
         p = pf.load(conn, world, meta)
         if p is None:
             raise HTTPException(404, "watching only: you have no team to coach")
-        has = staff.load(conn)
+        has, club = staff.load(conn), meta.user_club_id is not None
         known = has.known if has.team == staff.side_of(meta) else {}
         limits = staff.limits(world, has.hired)
         rows = []
@@ -367,9 +368,10 @@ def coaches(session: Session) -> CoachesOut:
                                  known=round(now, 3), limit=limits.get(style, 0.0),
                                  weeks=max(1, round(days / 7)) if days else None))
         return CoachesOut(
-            hired=[_coach(world, c, staff.leaving_fee(world, c), p.reputation) for c in has.hired],
+            hired=[_coach(world, c, staff.leaving_fee(world, c), p.reputation, club)
+                   for c in has.hired],
             places=world.defs.coaches.staff,
-            market=[_coach(world, c, staff.signing_fee(world, c), p.reputation)
+            market=[_coach(world, c, staff.signing_fee(world, c), p.reputation, club)
                     for c in staff.market(conn, world, meta, p.reputation)],
             known=rows, tiers=[t.name for t in world.defs.coaches.tiers],
             savings_eur=p.savings, pay_eur=sum(c.pay for c in has.hired),

@@ -189,7 +189,7 @@ def _finds_somebody(eng: "MatchEngine", k: int, fought: bool) -> bool:
     appeal = (rules.free * np.minimum(room[choice], rules.enough)
               + rules.forward * (pts[choice, 0] - ball[0]) / 10
               - rules.far * np.abs(away[choice] - rules.usual) / 10)
-    careless = rules.careless * (1.3 - eng.a(k, "decisions") / 100)
+    careless = rules.careless * (1.3 - eng.judges(k, "decisions") / 100)
     best = int(choice[int(np.argmax(appeal + careless * eng.rng.gumbel(size=len(choice))))])
     j = int(mates[best])
     seconds = float(away[best]) / rules.pace

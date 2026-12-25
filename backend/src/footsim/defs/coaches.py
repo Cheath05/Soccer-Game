@@ -28,7 +28,7 @@ class CoachesDef(DefModel):
     leaving: float = Field(ge=0)
     forgets: float = Field(ge=0)
     market: CoachMarketDef
-    focus: float = Field(ge=1)
+    focus: float = Field(ge=0, le=1)
     drilled: float = Field(ge=0)  # points, on the pitch (match/tactics.yaml sure)
 
     @model_validator(mode="after")

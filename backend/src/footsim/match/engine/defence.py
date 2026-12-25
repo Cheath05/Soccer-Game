@@ -272,7 +272,7 @@ def _mark(eng: "MatchEngine", team: int, players: list[int], layout: Layout, tar
 def _notices(eng: "MatchEngine", i: int) -> float:
     """Seconds before defender ``i`` sees that his man has gone."""
     rules = eng.defs.defending.tracking
-    alert = eng.skill(i, "notices") / 100
+    alert = eng.judging(i, "notices") / 100
     alert *= 1 - rules.tired * (1 - float(eng.stamina[i]))
     slow, quick = rules.notices
     return slow + (quick - slow) * alert
@@ -423,7 +423,7 @@ def _get_back(eng: "MatchEngine", players: list[int], layout: Layout, targets: A
     gaps = norms(way, axis=1)
     back = way[:, 0] < -rules.behind * gaps
     lazy, willing = rules.works
-    works = np.array([lazy + (willing - lazy) * eng.skill(i, "works") / 100 for i in players])
+    works = np.array([lazy + (willing - lazy) * eng.judging(i, "works") / 100 for i in players])
     pace = gaps / (np.where(back, 1.0, rules.easy) * seconds * works * eng.top[idx])
     gaits = eng.defs.movement.gaits
     easy = np.minimum(gaits.jog, gaits.walk + gaits.per_metre * gaps)

@@ -122,7 +122,7 @@ export interface Coach {
   fee_eur: number // to sign him, or to let him go once he's hired
   limit: number // 0-1: how well a side can learn his style from him
   second_limit: number
-  growth: number
+  growth: number // 0 without a club: he only has players to train there
   reputation: number // what the manager's must be
   would_come: boolean
 }

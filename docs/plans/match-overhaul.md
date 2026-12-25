@@ -75,8 +75,9 @@ doesn't. What makes one suit a side and not another is what the instructions ask
   `match/styles.py` sets a side's players against what men of their positions usually have in a side
   this good, and says whether it suits them (the Tactics page, and how a computer club chooses).
 - **Sureness** (`tactics.yaml sure`). A man asked to do what he's good at does it without thinking; asked
-  to do what he isn't, he hesitates. That is points on what he reads and decides with, up or down, never
-  on his legs or his feet. Balanced asks nothing special. Without it, 960 matches found no style that did
+  to do what he isn't, he hesitates. That is points, up or down, on the ratings he reads the game and
+  chooses with, only where he does that (`engine.judges`). How well he strikes, keeps or wins a ball is his
+  ratings as they are, so "tactics change behaviour, never ability" stands. Balanced asks nothing special. Without it, 960 matches found no style that did
   better with its own men than with the wrong ones (+0.06 xG, give or take 0.18).
 - **Costs.** Pressing takes legs; passing at speed goes astray for those who can't do it; a high line
   leaves room for quick men; a deep one gives up the ball and the pitch; long balls need somebody to
@@ -120,8 +121,11 @@ The user's request of 24 Dec: hire coaches who specialise in a style, by tier, w
 - **In a match.** A side that knows the style it plays is surer of it: more of the same points.
   Instructions changed from the style's take that away again. It travels on the team sheet, so a match
   replays exactly.
-- **In training.** Players his main style leans on grow a little more, mostly at what it asks for.
-- Computer clubs don't hire coaches.
+- **In training.** Players his main style leans on grow a little more, and 60% of the points they gain in
+  particular ratings are in what it asks for.
+- Computer clubs don't hire coaches. League clubs choose their style each summer, by what suits them; in the
+  quick engine it opens a match up or shuts it down, and favours neither side. College programs keep to
+  Balanced.
 
 ## The pictures
 

@@ -8,14 +8,15 @@ coaches come with him.
 """
 
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass, field
-from datetime import date
+from dataclasses import asdict, dataclass, field, replace
+from datetime import date, timedelta
 
 import numpy as np
 import numpy.typing as npt
 from sqlalchemy import Connection, text
 
 from footsim.core.rng import derive_rng
+from footsim.defs.coaches import CoachTierDef
 from footsim.defs.positions import PositionGroup
 from footsim.domain.attributes import ATTR_INDEX, ATTRIBUTES
 from footsim.world.context import World
@@ -34,6 +35,7 @@ class Coach:
     style: str
     second: str | None
     pay: int  # EUR a year
+    since: str | None = None  # the day he was hired
 
 
 @dataclass
@@ -71,10 +73,15 @@ def limits(world: World, hired: Sequence[Coach]) -> dict[str, float]:
     return found
 
 
+def comes(reputation: float, tier: CoachTierDef) -> bool:
+    """Whether a coach of ``tier`` would work for him: by his reputation as he sees it, rounded."""
+    return round(reputation) >= tier.reputation
+
+
 def best_tier(world: World, reputation: float) -> int:
     """The best tier of coach who would work for a manager of ``reputation``."""
     return max((k for k, tier in enumerate(world.defs.coaches.tiers)
-                if reputation >= tier.reputation), default=0)
+                if comes(reputation, tier)), default=0)
 
 
 def _nice(pay: float) -> int:
@@ -84,7 +91,8 @@ def _nice(pay: float) -> int:
 
 def market(conn: Connection, world: World, meta: CareerMeta, reputation: float) -> list[Coach]:
     """Who's looking for work this month: mostly coaches who would come to a manager of
-    ``reputation``, and a few to aim for. The same list all month, less whoever he has."""
+    ``reputation``, and a few to aim for. The same list all month
+    (reputations move only when a season ends), less whoever he has."""
     rules = world.defs.coaches
     month = meta.current_date.strftime("%Y-%m")
     rng = derive_rng(meta.seed, "coaches", month)
@@ -139,7 +147,7 @@ def hire(conn: Connection, world: World, meta: CareerMeta, coach_id: str, day: d
         raise JobRefused("He isn't looking for work any more.")
     if len(staff.hired) >= rules.staff:
         raise JobRefused(f"You can have {rules.staff} coaches: let one go first.")
-    if profile.reputation < rules.tiers[coach.tier].reputation:
+    if not comes(profile.reputation, rules.tiers[coach.tier]):
         raise JobRefused(f"{coach.name} won't work for a manager of your reputation yet.")
     fee = signing_fee(world, coach)
     if fee > profile.savings:
@@ -148,7 +156,7 @@ def hire(conn: Connection, world: World, meta: CareerMeta, coach_id: str, day: d
         profile.post(day, -fee, f"Signed {coach.name}")
         pf.save(conn, profile)
     _settle_in(staff, meta)
-    staff.hired.append(coach)
+    staff.hired.append(replace(coach, since=day.isoformat()))
     save(conn, staff)
 
 
@@ -163,6 +171,14 @@ def let_go(conn: Connection, world: World, meta: CareerMeta, coach_id: str, day:
         pf.save(conn, profile)
     staff.hired.remove(coach)
     save(conn, staff)
+
+
+def new_side(conn: Connection, meta: CareerMeta) -> None:
+    """He has changed clubs: what his old side learned stays behind, for nobody."""
+    staff = load(conn)
+    if staff.hired or staff.known:
+        _settle_in(staff, meta)
+        save(conn, staff)
 
 
 def _settle_in(staff: Staff, meta: CareerMeta) -> None:
@@ -183,12 +199,13 @@ def coaches_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> 
     if day.day == 1 and staff.hired:
         profile = _manager(conn, world, meta)
         for coach in list(staff.hired):
-            month = round(coach.pay / 12)
+            month = _month_pay(coach, day)
             if month > profile.savings:
                 staff.hired.remove(coach)
                 news.append(f"You couldn't pay {coach.name}, so he has left your staff.")
                 continue
-            profile.post(day, -month, f"Pay, {coach.name}")
+            if month:
+                profile.post(day, -month, f"Pay, {coach.name}")
         pf.save(conn, profile)
     rules, can = world.defs.coaches, limits(world, staff.hired)
     for style in sorted(set(staff.known) | set(can)):
@@ -203,6 +220,14 @@ def coaches_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> 
     return news
 
 
+def _month_pay(coach: Coach, day: date) -> int:
+    """What he's owed on ``day``, a first of the month, for the month before: his days of it."""
+    last = day - timedelta(days=1)
+    since = date.fromisoformat(coach.since) if coach.since is not None else last.replace(day=1)
+    worked = (day - max(since, last.replace(day=1))).days
+    return round(coach.pay / 12 * max(worked, 0) / last.day)
+
+
 def _pace(world: World, coach: Coach, style: str) -> float:
     """How much of ``style`` a side learns from him a week."""
     tier = world.defs.coaches.tiers[coach.tier]
@@ -215,7 +240,7 @@ class Training:
     """What his coaches do for his players' growth this month."""
 
     factor: npt.NDArray[np.float64]  # x each player's growth
-    focus: npt.NDArray[np.float64]  # (players, attributes): x how often a point goes there
+    focus: npt.NDArray[np.float64]  # (players, attributes): where points go besides (shares)
 
 
 def training(conn: Connection, world: World, meta: CareerMeta, ids: list[int],
@@ -225,7 +250,7 @@ def training(conn: Connection, world: World, meta: CareerMeta, ids: list[int],
     if not hired or meta.user_club_id is None:
         return None
     own = set(pf.own_players(conn, meta.user_club_id))
-    factor, focus = np.ones(len(ids)), np.ones((len(ids), len(ATTRIBUTES)))
+    factor, focus = np.ones(len(ids)), np.zeros((len(ids), len(ATTRIBUTES)))
     rules = world.defs.coaches
     for coach in hired:
         needs = world.defs.styles[coach.style].needs
@@ -234,8 +259,9 @@ def training(conn: Connection, world: World, meta: CareerMeta, ids: list[int],
                      for name in need.ratings} if pid in own else set()
             if asked:
                 factor[i] *= 1 + rules.tiers[coach.tier].growth
-                focus[i, sorted(asked)] = rules.focus
-    return Training(factor, focus)
+                focus[i, sorted(asked)] = 1.0
+    total = np.maximum(focus.sum(axis=1, keepdims=True), 1.0)
+    return Training(factor, rules.focus * focus / total)
 
 
 def days_to_learn(world: World, known: float, hired: Sequence[Coach], style: str) -> int:

@@ -106,7 +106,7 @@ def margin(eng: "MatchEngine", i: int) -> float:
     """m short of the offside line player ``i`` keeps himself: the better his off_ball, the finer
     he judges it."""
     raw, sharp = eng.defs.attack.behind.margin
-    return raw + (sharp - raw) * eng.a(i, "off_ball") / 100
+    return raw + (sharp - raw) * eng.judges(i, "off_ball") / 100
 
 
 # --- each update -------------------------------------------------------------------------
@@ -343,7 +343,7 @@ def _send_runners(eng: "MatchEngine", team: int, players: list[int], layout: Lay
             chances.append((taste[INVERT] * width.invert, INVERT))
         if not chances:
             continue
-        keen = keenness * (low + (high - low) * eng.a(i, "off_ball") / 100)
+        keen = keenness * (low + (high - low) * eng.judges(i, "off_ball") / 100)
         roll = rolls[k]
         for share, what in chances:
             roll -= keen * share * rules.runs[RUN_TYPES[what]].rate
@@ -362,7 +362,7 @@ def _set_off(eng: "MatchEngine", i: int, what: int, x: float, y: float, line: fl
     run = RUN_TYPES[what]
     low, high = rules.runs[run].lasts
     lasts = low + (high - low) * float(eng.rng.random())
-    raw = 1 - eng.a(i, "off_ball") / 100
+    raw = 1 - eng.judges(i, "off_ball") / 100
     eng.intent[i] = INTENT[run]
     eng.run_no[i] += 1
     eng.offset[i] = 0.0
@@ -497,7 +497,7 @@ def _find_space(eng: "MatchEngine", team: int, players: list[int], layout: Layou
     drift = np.where(helping, rules.support_drift, rules.drift)[:, None] \
         * norms(spots - here[:, None, :], axis=2)
     travel = rules.travel * norms(spots - own[ks][:, None, :], axis=2)
-    raw = np.array([1 - eng.a(players[k], "off_ball") / 100 for k in due])
+    raw = np.array([1 - eng.judges(players[k], "off_ball") / 100 for k in due])
     dull, sharp = rules.danger
     danger = (sharp - (sharp - dull) * raw)[:, None]
     score = (np.minimum(room, rules.gap) + rules.lane * np.minimum(lane, rules.clear)

@@ -80,7 +80,7 @@ def contest(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> b
             return False
 
     low, high = p.reaction
-    reaction = high - (high - low) * eng.a(k, "anticipation") / 100
+    reaction = high - (high - low) * eng.judges(k, "anticipation") / 100
     if eng.t - since < reaction:
         return False
     others = crowd(eng, gaps)

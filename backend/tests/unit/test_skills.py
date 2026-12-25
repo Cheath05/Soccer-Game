@@ -35,7 +35,7 @@ def engine(world: World) -> MatchEngine:
 
 def test_every_rating_counts_in_a_match(world: World) -> None:
     source = "".join(p.read_text() for p in Path(engine_package.__path__[0]).glob("*.py"))
-    read = {name for pair in re.findall(r'\.a\([^()]*(?:\([^()]*\))?[^()]*"(\w+)"\)|'
+    read = {name for pair in re.findall(r'\.(?:a|judges)\([^()]*(?:\([^()]*\))?[^()]*"(\w+)"\)|'
                                         r'ATTR_INDEX\["(\w+)"\]', source) for name in pair}
     blended = {name for skill in SKILLS for name in getattr(world.defs.skills, skill)}
     assert set(ATTRIBUTES) - read - blended == BETWEEN_MATCHES

@@ -143,6 +143,8 @@ class MatchEngine:
         # What each side's instructions do (effect), until an instruction changes.
         self._effects: dict[tuple[int, str], Any] = {}
         self.attr = np.zeros((n, len(ATTR_INDEX)))
+        self.sure = np.zeros(n)  # points on what he judges the game with (tactics.yaml sure)
+        self._surer = {ATTR_INDEX[name] for name in defs.tactics.sure.ratings}
         # The ratings behind each skill (skill), by their column in ``attr``.
         self._blends = {name: tuple((ATTR_INDEX[a], share)
                                     for a, share in getattr(defs.skills, name).items())
@@ -297,27 +299,23 @@ class MatchEngine:
         self.take_on_ready = {pair: t for pair, t in self.take_on_ready.items() if i not in pair}
 
     def _rate(self, i: int) -> None:
-        """Player ``i``'s ratings: his own, and what he reads the game with as sure as he is of his
-        job in the way his side plays (tactics.yaml sure)."""
+        """Player ``i``'s ratings, and how sure he is of his job in the way his side plays
+        (tactics.yaml sure): that counts only where he judges the game (``judges``)."""
         sp, team = self.players[i], int(self.team_of[i])
         self.attr[i] = sp.player.attrs
-        points = sure(self.defs, self.sheets[team], self.instructions[team], sp)
-        if points:
-            for name in self.defs.tactics.sure.ratings:
-                k = ATTR_INDEX[name]
-                self.attr[i, k] = min(99.0, max(1.0, float(self.attr[i, k]) + points))
+        self.sure[i] = sure(self.defs, self.sheets[team], self.instructions[team], sp)
 
     def _judge(self, i: int) -> None:
         """What player ``i``'s ratings make of him that is asked for all the time."""
         reading = self.defs.defending.reading
         self.reads_pass[i] = reading.passes[0] + (
-            reading.passes[1] - reading.passes[0]) * self.a(i, "anticipation") / 100
+            reading.passes[1] - reading.passes[0]) * self.judges(i, "anticipation") / 100
         self.reads_loose[i] = reading.loose[0] + (
             reading.loose[1] - reading.loose[0]) * self.a(i, "reactions") / 100
         self.margin[i] = attack.margin(self, i)
         lazy, willing = self.defs.tactics.demands.presses
         self.presses[i] = max(self.defs.tactics.demands.least,
-                              lazy + (willing - lazy) * self.skill(i, "presses") / 100)
+                              lazy + (willing - lazy) * self.judging(i, "presses") / 100)
         self.in_the_air[i] = aerial.strength(self, i)
 
     def _club(self, i: int) -> int:
@@ -331,6 +329,21 @@ class MatchEngine:
         behind it (skills.yaml)."""
         attr = self.attr[i]
         return float(sum(share * attr[k] for k, share in self._blends[name]))
+
+    def judges(self, i: int, name: str) -> float:
+        """His rating as he reads the game, chooses and gets going with it: what he sees, when he
+        moves, how hard he works. Never how well he does what he chose (``a``, ``skill``)."""
+        return self._judged(i, ATTR_INDEX[name])
+
+    def judging(self, i: int, name: str) -> float:
+        """``skill``, for what's a matter of reading the game."""
+        return float(sum(share * self._judged(i, k) for k, share in self._blends[name]))
+
+    def _judged(self, i: int, k: int) -> float:
+        rating = float(self.attr[i, k])
+        if k in self._surer and self.sure[i]:
+            return min(99.0, max(1.0, rating + float(self.sure[i])))
+        return rating
 
     # --- frames of reference ------------------------------------------------------------
 

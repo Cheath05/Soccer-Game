@@ -30,9 +30,11 @@ function About({ coach }: { coach: Coach }) {
       <Text size="sm" c={coach.second ? undefined : 'dimmed'}>
         {coach.second ? `${coach.second_name} up to ${percent(coach.second_limit)}` : 'No second style'}
       </Text>
-      <Text size="xs" c="dimmed" mt={4}>
-        Players his style leans on grow {percent(coach.growth)} faster
-      </Text>
+      {coach.growth > 0 && (
+        <Text size="xs" c="dimmed" mt={4}>
+          Players his style leans on grow {percent(coach.growth)} faster
+        </Text>
+      )}
     </>
   )
 }

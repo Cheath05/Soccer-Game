@@ -27,7 +27,7 @@ reference:
   long_shot: 75
   free_kick: 78
   header: 79
-  keeper: 82
+  keeper: 78
 long: 18.0            # m from goal: from further out it's a long shot
 
 # How the shooter's skill and the keeper's move a chance around its xG. Ten points more of the
@@ -35,7 +35,7 @@ long: 18.0            # m from goal: from further out it's a long shot
 # fifth to a quarter more than their chances were worth, year after year.
 finishing: 0.10
 keeping:
-  per_ten: 0.12       # ...and ten points more of the keeper's skill this much fewer
+  per_ten: 0.09       # ...and ten points more of the keeper's skill this much fewer
   close: 8.0          # m from goal: up to here it's his reflexes (skills.yaml save_close)...
   far: 25.0           # ...and from here his dive and where he stands (save_far)
   alone: 18.0         # a man this close with nobody but him in the way: one on one (save_alone)
@@ -51,11 +51,11 @@ free_kick:            # a direct one, over the wall
 # How often a shot that isn't blocked is on target, for a shooter at the reference rating (one that's
 # a goal always is). Fitted to the same shots: by foot it doesn't matter who's near him.
 on_target:
-  foot: [0.60, 0.0127]    # from `close` or nearer, and this much less for every metre further out
+  foot: [0.62, 0.0127]    # from `close` or nearer, and this much less for every metre further out
   header: [0.49, 0.0041]
   close: 8.0              # m from goal
   pressed: 0.16           # off a header with an opponent right on him
-  per_ten: 0.04           # more for every ten points of his skill above the reference
+  per_ten: 0.02           # more for every ten points of his skill above the reference
   least: 0.10
 
 # What becomes of one the keeper gets to. Real keepers held 45% of 895 (28% from 8-16 m, 46% from

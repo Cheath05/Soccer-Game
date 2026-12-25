@@ -104,17 +104,20 @@ def test_reads_a_high_line_from_the_pitch(world: World) -> None:
     usual = [_engine(world, seed, ai_manager=(True, False)) for seed in seeds]
     for engine in (*high, *usual):
         engine.run(max_ticks=6010)  # just past the ten-minute review: he needs enough looks first
+    for engine in (*high, *usual):  # he plays as he judged it at his review
+        judged = engine.managers[0].high_line or engine.managers[0].pressing
+        assert engine.instructions[0]["passing"] == ("direct" if judged else "mixed")
     p = world.defs.tactics.manager
-    read = [e.managers[0].opponent_high_line(e.t, p) for e in (*high, *usual)]
-    assert sum(read[:6]) >= 4 and sum(read[6:]) <= 2
-    for engine, is_high in zip((*high, *usual), read, strict=True):
-        assert engine.instructions[0]["passing"] == ("direct" if is_high else "mixed")
+    seen = [_read(e.managers[0].line_seen, e.t, p) for e in (*high, *usual)]
+    assert float(np.mean(seen[:6])) >= p.high_line > float(np.mean(seen[6:]))
+    assert sum(line >= p.high_line for line in seen[:6]) >= 4
 
 
 def test_reads_a_high_press_from_the_pitch(world: World) -> None:
     """Judged over a few matches: now and then one match misleads him (tactics.yaml gives his
-    hit and false-alarm rates), and which one differs between platforms."""
-    seeds = (7, 8, 9, 10)
+    hit and false-alarm rates), and which one differs between platforms. In one in three
+    against a normal press he never sees enough to say."""
+    seeds = (7, 8, 9, 10, 11, 12, 13)
     pressed = [_engine(world, seed, away={"pressing": "high"}, ai_manager=(True, False))
                for seed in seeds]
     usual = [_engine(world, seed, ai_manager=(True, False)) for seed in seeds]

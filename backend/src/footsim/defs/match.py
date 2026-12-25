@@ -1047,7 +1047,6 @@ class LineEffect(DefModel):
     most: float = Field(gt=0)  # m from our goal
     drop: float = Field(ge=0)  # m, from a man with time on the ball
     step: float = Field(ge=0)  # m, up on a man who's shut down
-    gaps: float = Field(gt=0)  # x how far apart the three lines are
 
 
 class WidthEffect(DefModel):

@@ -26,7 +26,7 @@ pressing:     # starts: m from our goal the ball must be within before anybody g
               # goal (defending.yaml press danger), where every side does it alike; all_mark: its forwards pick men
               # up in the other half too; hunt: s after losing it that this many (hunters) go
               # straight after it
-  low:    {starts: 55.0,  trigger: 13.0, closes: 1.0,  pressers: 1, commits: 0.8, all_mark: false,
+  low:    {starts: 55.0,  trigger: 13.0, closes: 1.0,  pressers: 1, commits: 1.0, all_mark: false,
            fatigue: 0.9, hunt: 2.5, hunters: 2}
   normal: {starts: 74.0,  trigger: 14.0, closes: 1.0,  pressers: 1, commits: 1.0, all_mark: false,
            fatigue: 1.0, hunt: 3.0, hunters: 2}
@@ -34,13 +34,13 @@ pressing:     # starts: m from our goal the ball must be within before anybody g
            fatigue: 1.9, hunt: 5.0, hunters: 3}
 line:         # share: how high the back line stands, as a share of the ball's distance from our
               # goal, up to this many m from it (most); drop: m it falls back from a man with time
-              # on the ball; step: m it steps up when he's shut down; gaps: how far apart our three
-              # lines are (x): a side that sits deep packs them together. It
-              # waits near its box from the start (most) rather than falling back onto its own goal: when
-              # its share was less instead, it let them shoot more often, and from nearer (24 Dec)
-  deep:   {share: 0.63, most: 30.0, drop: 1.0, step: 0.5, gaps: 0.8}
-  normal: {share: 0.63, most: 58.0, drop: 2.0, step: 1.5, gaps: 1.0}
-  high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5, gaps: 1.0}
+              # on the ball; step: m it steps up when he's shut down. A deep one waits there from
+              # the start (most) rather than falling back onto its own goal: when its share was less
+              # instead, it let them shoot more often, and from nearer. Lines packed closer together
+              # let them have more shots too (600 matches, 24 Dec)
+  deep:   {share: 0.63, most: 38.0, drop: 1.0, step: 0.5}
+  normal: {share: 0.63, most: 58.0, drop: 2.0, step: 1.5}
+  high:   {share: 0.72, most: 65.0, drop: 1.5, step: 2.5}
 width:        # width: m the shape is spread over; touch: m from the touchline the man holding the
               # width stands; overlap, underlap, invert: how often they go (x); crosses: pull of
               # putting one in; defends: how wide they stand without the ball (x)

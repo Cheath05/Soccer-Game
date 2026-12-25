@@ -145,7 +145,7 @@ function at(table: readonly number[], v: number): number {
 }
 
 /** How much shorter a stride is going backward or sideways than forward. */
-const shorter = (mf: number, ms: number) => (1 - 0.42 * Math.max(0, -mf)) * (1 - 0.62 * ms * ms)
+const shorter = (mf: number, ms: number) => (1 - 0.32 * Math.max(0, -mf)) * (1 - 0.5 * ms * ms)
 
 /** The ground one full stride (two steps) covers for a man of life size. A foot that's down stays
  * where it is on the grass as long as the phase moves on by distance / cycle. */
@@ -998,6 +998,17 @@ export function take(p: Pose, a: number, bf: number, bs: number, bh: number, hig
   p[P.grabS] = bs
   p[P.grabH] = bh
   p[P.nod] = lerp(p[P.nod], bh > 1.7 ? -0.5 : 0.1, w * (1 - hold))
+  return p
+}
+
+/** Bending to the ball at his feet with both hands, ``k`` of the way down: setting it for a kick. */
+export function setDown(p: Pose, m: Motion, k: number): Pose {
+  standing(p, m, 0)
+  play(p, GATHER, 0, k)
+  p[P.grab] = k
+  p[P.grabF] = 0.48
+  p[P.grabS] = 0
+  p[P.grabH] = 0.15
   return p
 }
 

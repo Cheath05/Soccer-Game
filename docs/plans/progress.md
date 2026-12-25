@@ -16,6 +16,9 @@
 ## Continuation checkpoint (update at every checkpoint)
 
 - **Branch:** `phase-1-match-believability`.
+- **25 Dec, v1.272: kicks from a dead ball, and how play looks** (the user's report of 25 Dec; branch `set-piece-animation`; `match-viewer/{setpiece,bodies,acts,officials}.ts`, `rig/pose.ts`; pictures only, but the engine's line-up now says which foot a man kicks with). A taker sets the ball, walks back to a mark on his standing foot's side, waits and runs up on a curve; the wall jumps at a shot; men don't stand in the ball's way or in each other.
+  - **Measured** on three recorded matches: players drawn inside each other 115 s a match to 43, sudden jumps of the ball's height 54 to 8, spins 751 to 473. Drawing takes as long as before.
+  - **Left:** one open-play kick in ten has the boot more than 0.4 m from the ball; slow steps still slide a little.
 - **25 Dec, v1.271: no kit clashes** (the user's report of 25 Dec; `match/live/kits.py`, `defs/kits.py`, `kits.yaml`). Colours are compared as the eye sees them (CIEDE2000, clash under 34), shorts and socks too, with one more change kit to fall back on.
   - **Measured:** 60,000 fixtures drawn at random from the real clubs: none under the limit. New tests in `test_viewer_protocol.py`.
   - **Left:** national teams' kits are coloured from their names, not their real colours.

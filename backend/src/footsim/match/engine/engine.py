@@ -833,6 +833,7 @@ class MatchEngine:
         return [{"index": i, "team": int(self.team_of[i]), "name": sp.player.short_name,
                  "number": sp.number, "position": self.position[i],
                  "player_id": sp.player_id, "active": bool(self.active[i]),
+                 "foot": sp.player.preferred_foot,
                  "stamina": round(float(self.stamina[i]) * 100)}
                 for i, sp in enumerate(self.players)]
 

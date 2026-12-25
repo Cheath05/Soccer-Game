@@ -18,6 +18,7 @@ import * as pose from './rig/pose'
 import { P, TWO_PI, clamp, smooth, type Motion, type Pose } from './rig/pose'
 import { J, Skeleton } from './rig/skeleton'
 import { Officials } from './officials'
+import { Stage, Taking, kickTempo } from './setpiece'
 import { Track, type Tape } from './track'
 
 export const PLAYERS = 22
@@ -30,6 +31,9 @@ const MIX = 0.16 // seconds from one thing to the next
 const TURN = 9 // the fastest a man turns, radians a second
 const FRONT = 1.15 // how far round to the side of him the ball gets at his feet (radians)
 const DIVE = 0.55 // how far round from straight up the pitch a keeper faces as he dives (radians)
+const ROOM = 0.74 // metres between two men, as large as they're drawn
+const BEHIND = 0.32 // metres outside the touchline that a throw-in is taken from
+const CLEAR = 2.4 // metres everybody keeps from a ball waiting to be kicked
 const CADENCE = 2.6 // the most strides his legs go through in a second
 
 /** What a man's body is doing when no act has hold of it. */
@@ -46,6 +50,7 @@ export const Do = {
   arms: 9,
   hug: 10,
   down: 11, // head down
+  set: 12, // putting the ball down for a kick
 } as const
 export type Doing = (typeof Do)[keyof typeof Do]
 
@@ -104,11 +109,19 @@ export class Man {
   my = 0
   mvx = 0
   mvy = 0
-  /** Where he stands off the ball before a free kick. */
+  /** Off the ball he's going to kick from a restart, and running up to it (setpiece.ts). */
   sx = 0
   sy = 0
-  /** How much of that is left as he runs up: 0 at the kick. */
-  back = 1
+  /** Moved over a little to have room of his own (metres), and where to. */
+  nx = 0
+  ny = 0
+  tx = 0
+  ty = 0
+  /** Keeping square to the ball as he moves, and not facing the way he goes. */
+  square = false
+  /** The free kick he's in the wall for: when it's taken (-1: he isn't), and how far up he's jumped (0-1). */
+  walled = -1
+  hop = 0
   /** Sent off: real seconds since, and the match time it was. -1: he's playing. */
   offFor = -1
   offAt = 0
@@ -230,6 +243,7 @@ const at = new Float64Array(2)
 const b3 = new Float64Array(3)
 const c3 = new Float64Array(3)
 const spot = new Float64Array(3)
+const fell = new Float64Array(2)
 const other = pose.newPose()
 const m: Motion = { phase: 0, speed: 0, mf: 1, ms: 0, leanF: 0, leanS: 0, beat: 0 }
 
@@ -245,6 +259,8 @@ export class Cast implements Roles {
   private readonly ahead: Track // a second place in the tape, a moment further on
   readonly script: Script
   dead: Dead | null = null
+  /** Everybody has been put somewhere else at once: a new half, or the kick-off after a goal. */
+  reset = false
   /** The side attacking the goal at x = 105. */
   right = 0
   private readonly keepers = [0, 11]
@@ -257,6 +273,7 @@ export class Cast implements Roles {
   readonly party = new Party()
   readonly officials = new Officials()
   private taker = -1
+  readonly taking = new Taking()
   private sent: Flight | null = null // the ball last sent on its way, as it is on screen
   private lastContact = -1
   private heard = -Infinity // the calls up to here have been acted on
@@ -295,6 +312,7 @@ export class Cast implements Roles {
       man.name = p.name
       man.number = p.number
       man.look = lookOf(p.player_id, p.position)
+      if (p.foot) man.look = { ...man.look, left: p.foot === 'left' }
       man.suit = suitFor(kit, keeper, p.number)
       man.paint = paintFor(kit, keeper, man.look)
       man.beat = chance(p.player_id, 20) * 40
@@ -353,7 +371,9 @@ export class Cast implements Roles {
     this.party.step(this, s)
     track.ball(s.pt, b3)
     this.findTaker(s.pt)
+    if (this.taker < 0) this.taking.step(this, s, -1, k)
 
+    let moved = 0
     for (let i = 0; i < PLAYERS; i++) {
       const man = men[i]
       track.man(i, s.pt, at)
@@ -371,16 +391,21 @@ export class Cast implements Roles {
       man.ex = at[0]
       man.ey = at[1]
       if (jump) {
-        man.mx = man.my = man.mvx = man.mvy = man.sx = man.sy = 0
+        man.mx = man.my = man.mvx = man.mvy = man.sx = man.sy = man.nx = man.ny = 0
+        man.walled = -1
         man.gesture = 0
       }
       this.pickAct(man, s, k, jump)
+      if (i === this.taker) this.taking.step(this, s, i, k)
       const px = man.x
       const py = man.y
       this.place(man, s, k)
+      if (jump) moved++
       if (jump) man.halt()
       else man.moved(px, py, s.dt, s.rate, s.size)
     }
+    this.reset = moved > 11
+    this.spread(s)
     this.holdBall(s, owner)
     for (let i = 0; i < PLAYERS; i++) {
       const man = men[i]
@@ -528,22 +553,22 @@ export class Cast implements Roles {
   }
 
   /** Move his acts on, and pick the one that shows. */
-  private pickAct(man: Man, s: Scene, k: number, jump: boolean) {
+  private pickAct(man: Man, s: Scene, tempo: number, jump: boolean) {
     const list = this.script.acts[man.i]
     let best: Act | null = null
     let near = 1.0001
     for (let n = 0; n < list.length; n++) {
       const act = list[n]
+      const k = act.own && isKick(act) && act.kind !== 'throw' ? kickTempo(tempo, s.rate) : tempo
       const to = (s.pt - act.t) * k
       if (jump || act.a === -Infinity) act.a = to
       else if (s.held > 0 && act.t < s.pt + 0.4) act.a += s.held // stopped on a goal: what was under way goes on
       else if (act.a >= 0) act.a += Math.max(0, s.dm) * k
       else if (act.t > s.pt) act.a = Math.min(-1e-4, Math.max(act.a, to))
       else act.a = to
-      const lead = act.run ? act.run / 3.6 + 0.35 : 0
-      if (act.a < act.from - lead || act.a > act.to) continue
+      if (act.a < act.from || act.a > act.to) continue
       if (!act.set) this.workOut(act, man, s)
-      const far = act.a < 0 ? act.a / (act.from - lead) : act.a / act.to
+      const far = act.a < 0 ? act.a / act.from : act.a / act.to
       if (far < near) {
         near = far
         best = act
@@ -554,7 +579,7 @@ export class Cast implements Roles {
   }
 
   /** Which way he faces when he meets the ball, and how far the picture has to move him to do it. */
-  private workOut(act: Act, man: Man, s: Scene) {
+  workOut(act: Act, man: Man, s: Scene) {
     const { track } = this
     const { newest } = track
     act.set = newest >= act.t + 0.2
@@ -585,7 +610,7 @@ export class Cast implements Roles {
     switch (act.kind) {
       case 'pass':
         // the inside of the foot: he opens up to it rather than turning all the way
-        act.face = goes + clamp(wrap(man.face - goes), -0.45, 0.45)
+        act.face = goes + clamp(wrap(man.face - goes), -0.65, 0.65)
         break
       case 'drive':
       case 'cross':
@@ -656,11 +681,16 @@ export class Cast implements Roles {
     for (let n = 0; n < list.length; n++) {
       const act = list[n]
       if (!act.known || (act.ox === 0 && act.oy === 0)) continue
+      if (act.own && act.a < 0 && this.taking.who === man.i) continue // he runs up to it
       const far = Math.hypot(act.ox, act.oy)
       let w: number
       if (act.a < 0) {
-        const lead = act.own ? 0.4 : clamp(far / 4.4, 0.34, 1.1)
+        const lead = act.own ? 0.5 : clamp(far / 4.4, 0.34, 1.1)
         w = smooth((act.a + lead) / lead)
+      } else if (act.own && act.kind !== 'throw') {
+        // on through the ball at the speed he came in at, and to a stop
+        const x = clamp(1 - act.a / clamp(far / 1.3, 0.45, 1.2), 0, 1)
+        w = x * x
       } else {
         const stay = act.kind === 'dive' ? 1.1 : act.kind === 'slide' ? 0.6 : 0.12
         w = 1 - smooth((act.a - stay) / clamp(far / 2.4, 0.5, 1.4))
@@ -668,51 +698,114 @@ export class Cast implements Roles {
       ox += act.ox * w
       oy += act.oy * w
     }
-    // standing off the ball to take a kick, and running up to it
-    let sx = 0
-    let sy = 0
-    const d = this.dead
-    if (d && man.i === this.taker && d.kind !== 'throw_in' && d.kind !== 'kickoff') {
-      let way: number
-      const act = this.kickOf(man.i, s.pt)
-      if (act?.face != null) way = act.face
-      else way = Math.atan2(34 - d.y, (this.right === d.team ? 105 : 0) - d.x)
-      const run = act ? act.run : d.kind === 'penalty' ? 3.4 : 2.2
-      const bend = man.look.left ? 0.35 : -0.35 // round to his kicking foot's side
-      sx = -Math.cos(way + bend) * run
-      sy = -Math.sin(way + bend) * run
-      const lead = run / 3.6 + 0.35
-      const q = act ? clamp(-act.a / lead, 0, 1) : 1
-      if (q < 1) {
-        man.back = 1 - (1 - q) * (1 - q)
-        ox += man.sx * man.back
-        oy += man.sy * man.back
-        sx = sy = NaN
-      } else {
-        man.back = 1
+    // off the ball to take a kick, and running up to it
+    if (this.taking.who === man.i) {
+      ox += man.sx
+      oy += man.sy
+    } else if (this.dead?.kind === 'throw_in' && this.taker === man.i) {
+      // both feet behind the line: the engine has him on it
+      man.sy += ((this.dead.y > 34 ? BEHIND : -BEHIND) - man.sy) * (1 - Math.exp(-s.dt * 6))
+      oy += man.sy
+    } else if (man.sx || man.sy) {
+      if (this.kicked(man.i, s.pt)) man.sx = man.sy = 0
+      else {
+        // somebody else takes it after all
+        const e = Math.exp(-s.dt * Math.max(3, 1.2 * s.rate * k + 2))
+        man.sx *= e
+        man.sy *= e
+        if (Math.abs(man.sx) + Math.abs(man.sy) < 0.02) man.sx = man.sy = 0
         ox += man.sx
         oy += man.sy
       }
-    } else if (man.sx || man.sy) {
-      // he has run up to it: he doesn't go back to where he started from
-      man.sx *= man.back
-      man.sy *= man.back
-      man.back = 1
-      ox += man.sx
-      oy += man.sy
     }
-    if (!Number.isNaN(sx)) {
-      const e = 1 - Math.exp(-s.dt * Math.max(3, 1.2 * s.rate * k + 2))
-      man.sx += (sx - man.sx) * e
-      man.sy += (sy - man.sy) * e
-      if (!sx && !sy && Math.abs(man.sx) + Math.abs(man.sy) < 0.02) man.sx = man.sy = 0
+    // over to where he has room, no quicker than he'd walk there
+    const nx = man.tx - man.nx
+    const ny = man.ty - man.ny
+    const e = Math.min(1 - Math.exp(-s.dt * 7), ((1.4 + 0.9 * s.rate) * s.dt) / Math.max(1e-3, Math.hypot(nx, ny)))
+    man.nx += nx * e
+    man.ny += ny * e
+    man.x = man.ex + ox + man.mx + man.nx
+    man.y = man.ey + oy + man.my + man.ny
+  }
+
+  /** Room for everybody: to the engine a man is a point and two of them can stand in one place. Where
+   * they'd be drawn through each other they move over, and a man who has something to do with the ball
+   * least of all. Nobody stands in the way of a ball waiting to be kicked, either. */
+  private spread(s: Scene) {
+    const { men, taking } = this
+    for (let i = 0; i < PLAYERS; i++) men[i].tx = men[i].ty = 0
+    if (this.party.on) return
+    for (let i = 0; i < PLAYERS; i++) {
+      const a = men[i]
+      if (!a.on || a.offFor >= 0) continue
+      const ax = a.x - a.nx
+      const ay = a.y - a.ny
+      for (let j = i + 1; j < PLAYERS; j++) {
+        const b = men[j]
+        let dx = b.x - b.nx - ax
+        if (dx > ROOM || dx < -ROOM || !b.on || b.offFor >= 0) continue
+        let dy = b.y - b.ny - ay
+        const far = Math.hypot(dx, dy)
+        if (far >= ROOM) continue
+        const wa = this.gives(a)
+        const wb = this.gives(b)
+        const w = wa + wb
+        if (w < 0.02) continue
+        if (far < 0.05) {
+          dx = 0
+          dy = 1
+        } else {
+          dx /= far
+          dy /= far
+        }
+        const by = (ROOM - far) * Math.min(1, w)
+        a.tx -= (dx * by * wa) / w
+        a.ty -= (dy * by * wa) / w
+        b.tx += (dx * by * wb) / w
+        b.ty += (dy * by * wb) / w
+      }
     }
-    man.x = man.ex + ox + man.mx
-    man.y = man.ey + oy + man.my
+    const d = this.dead
+    if (!d || taking.who < 0 || d.kind === 'kickoff' || s.rate > 12) return
+    for (let i = 0; i < PLAYERS; i++) {
+      const man = men[i]
+      if (!man.on || i === taking.who || this.gives(man) === 0) continue
+      const dx = man.x - man.nx - d.x
+      const dy = man.y - man.ny - d.y
+      const far = Math.hypot(dx, dy)
+      if (far > 5) continue
+      // out of the way of the kick and of the run-up to it, whichever side of that he's nearer
+      let a = far > 0.05 ? Math.atan2(dy, dx) : taking.way + Math.PI / 2
+      const off = wrap(a - taking.way)
+      const side = off < 0 ? -1 : 1
+      const most = Math.abs(off)
+      if (most < 0.7) a = taking.way + side * 0.7
+      else if (most > 2.2) a = taking.way + side * 2.2
+      const to = Math.max(far, CLEAR)
+      man.tx += Math.cos(a) * to - dx
+      man.ty += Math.sin(a) * to - dy
+    }
+  }
+
+  /** How readily he moves over for somebody (0-1). */
+  private gives(man: Man): number {
+    if (this.taking.who === man.i) return 0
+    const { act } = man
+    if (act && (act.own || act.kind === 'fall')) return 0
+    let w = this.ball.man === man.i ? 0.3 : man.keeper ? 0.5 : 1
+    if (act && touches(act)) w *= smooth(Math.abs(man.a) / 0.5)
+    return w
+  }
+
+  /** Whether he has just kicked it from a restart: he's on through the ball, and not going back. */
+  private kicked(i: number, t: number): boolean {
+    const list = this.script.acts[i]
+    for (let n = list.length - 1; n >= 0; n--) if (list[n].own && isKick(list[n]) && list[n].t <= t) return list[n].kind !== 'throw' && t - list[n].t < 1
+    return false
   }
 
   /** The kick he has coming, if it's from a restart. */
-  private kickOf(i: number, t: number): Act | null {
+  kickOf(i: number, t: number): Act | null {
     const list = this.script.acts[i]
     for (let n = 0; n < list.length; n++) if (list[n].own && list[n].t >= t - 1e-3 && isKick(list[n])) return list[n]
     return null
@@ -772,7 +865,7 @@ export class Cast implements Roles {
 
   /** What he's about when nothing has hold of him: sets ``doing`` and says which way he'd face. */
   private job(man: Man, s: Scene, waiting: boolean): number {
-    const { ball } = this
+    const { ball, taking } = this
     const bx = ball.x - man.x
     const by = ball.y - man.y
     const far = Math.hypot(bx, by)
@@ -782,6 +875,11 @@ export class Cast implements Roles {
     let doing: Doing = Do.free
     let want = toBall
     const play = this.dead === null
+    if (taking.busy(man)) {
+      this.doing(man, taking.stage === Stage.set ? Do.set : Do.free)
+      man.alert += ((taking.act ? 0.7 : 0.1) - man.alert) * Math.min(1, s.dt * 4)
+      return taking.face
+    }
     man.alert += ((play ? clamp((34 - far) / 14, 0, 1) : man.team !== this.dead!.team && far < 30 ? 0.35 : 0) - man.alert) * Math.min(1, s.dt * 3)
     if (ball.man === man.i) {
       if (ball.hands) {
@@ -791,6 +889,9 @@ export class Cast implements Roles {
         doing = Do.dribble
         want = fast > 0.6 ? going : this.right === man.team ? 0 : Math.PI
         if (fast <= 0.6 && Math.abs(wrap(man.face - want)) < 1.3) want = man.face
+        // about to kick it: he's turning to where it's going already
+        const next = this.nextKick(man, s)
+        if (next !== null) want = next
       }
     } else if (man.keeper) {
       doing = Do.keeper
@@ -802,17 +903,33 @@ export class Cast implements Roles {
     } else if (fast > 0.5) {
       const off = wrap(toBall - going)
       const his = this.defending(man)
-      if (Math.abs(off) < 1.15) want = going + off * (waiting ? 0.9 : 0.55)
-      else if (his && far < 26) want = toBall // giving ground: he keeps it in front of him
-      else if (fast < 1.9) want = toBall
-      else want = going + clamp(off, -0.5, 0.5)
+      // Square to the ball only giving ground to it or shuffling across: anybody going further than
+      // that turns and runs, and watches it over his shoulder.
+      const most = (his && far < 24 ? 2.7 : 1.1) * (man.square ? 1.15 : 0.9)
+      man.square = Math.abs(off) > 0.9 && fast < most
+      if (man.square) want = toBall
+      else want = going + clamp(off * (waiting ? 0.9 : 0.5), waiting ? -1.1 : -0.55, waiting ? 1.1 : 0.55)
       if (his && play && far < 7 && ball.man >= 0) doing = Do.jockey
     } else {
-      want = toBall + 0.35 * Math.sin(man.beat * 0.23 + man.i)
-      if (this.inWall(man)) doing = Do.wall
+      man.square = true
+      if (this.inWall(man, s)) doing = Do.wall
+      else want = toBall + 0.35 * Math.sin(man.beat * 0.23 + man.i)
     }
     this.doing(man, doing)
     return want
+  }
+
+  /** The way he'll face to kick the ball he has at his feet, if he's about to. */
+  private nextKick(man: Man, s: Scene): number | null {
+    const list = this.script.acts[man.i]
+    for (let n = 0; n < list.length; n++) {
+      const act = list[n]
+      if (act.t <= s.pt || !isKick(act)) continue
+      if (act.t - s.pt > 0.55 * s.rate) return null
+      if (!act.set) this.workOut(act, man, s)
+      return act.face
+    }
+    return null
   }
 
   doing(man: Man, what: Doing) {
@@ -829,14 +946,27 @@ export class Cast implements Roles {
     return this.sent !== null && this.sent.from >= 0 && sideOf(this.sent.from) !== man.team
   }
 
-  /** Lined up between a dangerous free kick and his own goal. */
-  private inWall(man: Man): boolean {
+  /** Lined up between a dangerous free kick and his own goal: he stands there until it's taken, and
+   * jumps if it's a shot. */
+  private inWall(man: Man, s: Scene): boolean {
     const d = this.dead
-    if (!d || d.variant !== 'dangerous_free_kick' || man.team === d.team) return false
+    man.hop = 0
+    if (!d) {
+      if (man.walled < 0) return false
+      const f = this.script.sent(s.pt)
+      const a = (s.pt - man.walled) * tempo(s.rate)
+      if (a > 0.62 || !f?.shot || Math.abs(f.t - man.walled) > 0.1) man.walled = -1
+      else man.hop = Math.max(0, 1 - ((a - 0.3) / 0.26) ** 2)
+      return man.walled >= 0
+    }
+    man.walled = -1
+    if (d.variant !== 'dangerous_free_kick' || man.team === d.team) return false
     const far = Math.hypot(man.x - d.x, man.y - d.y)
     if (far < 7.8 || far > 10.6) return false
     const line = this.right === d.team ? 105 : 0
-    return Math.abs(wrap(Math.atan2(man.y - d.y, man.x - d.x) - Math.atan2(34 - d.y, line - d.x))) < 0.42
+    if (Math.abs(wrap(Math.atan2(man.y - d.y, man.x - d.x) - Math.atan2(34 - d.y, line - d.x))) > 0.42) return false
+    man.walled = d.until
+    return true
   }
 
   /** Turn him toward ``want``, or the way his act has him: turning takes time. */
@@ -845,13 +975,12 @@ export class Cast implements Roles {
     let most = TURN * (man.pace > 5 ? 0.7 : 1)
     let to = want
     if (act && act.face !== null && man.a < (act.kind === 'dive' ? 1.1 : 0.3)) {
-      const lead = act.run && man.a < act.from ? 0 : 1
-      if (lead) {
-        to = act.face
-        // round in time for the ball
-        const left = man.a < 0 ? -man.a / Math.max(0.2, k * Math.max(1, s.rate)) : 0.05
-        most = Math.max(TURN, Math.abs(wrap(to - man.face)) / Math.max(0.03, left * 0.8))
-      } else to = act.face
+      to = act.face
+      // round in time for the ball
+      const left = man.a < 0 ? -man.a / Math.max(0.2, k * Math.max(1, s.rate)) : 0.05
+      most = Math.max(TURN, Math.abs(wrap(to - man.face)) / Math.max(0.03, left * 0.8))
+      // but a ball that hits a man, hits him however he's standing
+      if (!isKick(act)) most = Math.min(most, act.kind === 'block' ? 11 : 18)
     } else if (act && (act.kind === 'fall' || act.kind === 'slide') && man.a < act.to - 0.4) to = man.face
     const gap = wrap(to - man.face)
     const by = s.fresh ? gap : clamp(gap * Math.min(1, s.dt * 13), -most * s.dt, most * s.dt)
@@ -889,7 +1018,8 @@ export class Cast implements Roles {
     }
     this.base(man, p)
     if (act) {
-      const vf = Math.min(4, man.speed / Math.max(0.15, k) / s.size)
+      const tempo = act.own && isKick(act) ? kickTempo(k, s.rate) : k
+      const vf = Math.min(4, man.speed / Math.max(0.15, tempo) / s.size)
       const height = act.z
       if (act.kind === 'control' || act.kind === 'gather') act.z = Math.max(0.11, (height * TALL) / s.size)
       perform(p, act, man.a, vf, man.beat)
@@ -929,6 +1059,15 @@ export class Cast implements Roles {
     p[P.lift] = man.up
   }
 
+  /** How set a keeper is for a dead ball (0-1): down and ready as the taker comes up to a kick at goal. */
+  private threat(man: Man): number {
+    const d = this.dead!
+    if (d.team === man.team || (d.kind !== 'penalty' && d.kind !== 'corner' && d.variant !== 'dangerous_free_kick')) return 0.15
+    const { taking } = this
+    if (taking.stage !== Stage.run) return 0.4
+    return 0.4 + 0.6 * smooth(taking.going * 2)
+  }
+
   /** What his body does with nothing in particular on. */
   base(man: Man, p: Pose) {
     const v = m.speed
@@ -941,7 +1080,7 @@ export class Cast implements Roles {
         pose.jockey(p, m, man.look.left ? -1 : 1)
         break
       case Do.keeper: {
-        const near = this.dead ? 0.15 : clamp((46 - Math.hypot(this.ball.x - man.x, this.ball.y - man.y)) / 26, 0, 1)
+        const near = this.dead ? this.threat(man) : clamp((46 - Math.hypot(this.ball.x - man.x, this.ball.y - man.y)) / 26, 0, 1)
         if (v > 3.2) pose.moving(p, m)
         else {
           pose.keeperSet(p, m, near)
@@ -952,11 +1091,14 @@ export class Cast implements Roles {
         }
         break
       }
+      case Do.set:
+        pose.setDown(p, m, smooth(this.taking.done * 5) * smooth((1 - this.taking.done) * 4))
+        break
       case Do.hold:
         pose.holding(p, m)
         break
       case Do.wall:
-        pose.wall(p, m, 0)
+        pose.wall(p, m, man.hop)
         break
       case Do.wings:
         pose.wings(p, m)
@@ -978,7 +1120,7 @@ export class Cast implements Roles {
         break
       default: {
         // standing, on his toes, or on the move, and everything in between
-        const go = smooth((v - 0.15) / 0.7)
+        const go = smooth((v - 0.12) / 0.4)
         if (go < 1) {
           pose.standing(p, m, man.look.habit)
           if (man.alert > 0.02) {
@@ -1089,15 +1231,16 @@ export class Cast implements Roles {
         let f = man.pace > 0.5 ? 0.42 + clamp(man.pace * 0.085, 0.06, 0.5) * Math.pow(4 * u * (1 - u), 0.8) : 0.42 + 0.03 * Math.sin(man.beat * 1.7)
         let side = 0.1 * (man.look.left ? -1 : 1)
         let way = man.pace > 0.8 ? Math.atan2(man.vy, man.vx) : man.face
+        let q = 0
         if (act && isKick(act) && man.a < 0) {
-          const q = smooth((man.a + 0.34) / 0.24)
+          q = smooth((man.a + 0.34) / 0.24)
           f += (KICK_F - f) * q
           side += (KICK_S * act.side - side) * q
           way += wrap(man.face - way) * q
         }
         // however sharply he turns, it's never behind him
         const round = clamp(wrap(way - man.face), -FRONT, FRONT)
-        ball.round = s.fresh || this.lastContact !== 1e6 + has ? round : ball.round + (round - ball.round) * (1 - Math.exp(-s.dt * 14))
+        ball.round = s.fresh || this.lastContact !== 1e6 + has ? round : ball.round + (round - ball.round) * Math.max(q * q, 1 - Math.exp(-s.dt * 14))
         way = man.face + ball.round
         tx = man.x + (Math.cos(way) * f - Math.sin(way) * side) * s.size
         ty = man.y + (Math.sin(way) * f + Math.cos(way) * side) * s.size
@@ -1162,6 +1305,9 @@ export class Cast implements Roles {
         const q = lead > 0 ? smooth((s.pt - next.t + lead) / lead) : 1
         if (q > 0) {
           this.offPath(next, s, spot)
+          const drop = this.snatched(next, s.pt)
+          tz += drop[0]
+          spot[2] -= drop[1]
           tx += spot[0] * q
           ty += spot[1] * q
           tz += spot[2] * q
@@ -1201,6 +1347,27 @@ export class Cast implements Roles {
     out[1] = clamp(y, -2, 2)
     // off the ground: a ball at his feet lies on it
     out[2] = isKick(act) && act.kind !== 'throw' && act.kind !== 'bowl' && act.kind !== 'roll' ? act.z : (out[2] * s.size) / TALL - c3[2]
+  }
+
+  /** A ball in the air is on the ground in the engine's next step once somebody has it, from however
+   * high: it's seen to come on down as it was falling instead. How much higher than the engine has it
+   * that is now, and as he meets it. */
+  private snatched(act: Act, t: number): Float64Array {
+    const { track } = this
+    fell[0] = fell[1] = 0
+    track.ball(act.t - 0.1, c3)
+    const z = c3[2]
+    if (z < 0.8) return fell
+    track.ball(act.t, c3)
+    const end = c3[2]
+    if (z - end < 0.8) return fell
+    track.ball(act.t - 0.2, c3)
+    const falls = clamp(c3[2] - z, -0.6, 1.4) // in a step
+    if (z - end < falls + 0.4) return fell
+    const on = Math.max(end, z - falls) // where it would be
+    fell[1] = on - end
+    fell[0] = fell[1] * clamp((t - act.t + 0.1) / 0.1, 0, 1)
+    return fell
   }
 
   /** Put the ball straight at (``x``, ``y``, ``z``). */

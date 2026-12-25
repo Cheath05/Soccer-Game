@@ -423,6 +423,41 @@ describe('the men on the pitch', () => {
     expect(cast.right).toBe(1)
   })
 
+  it('a ball taken out of the air comes down as it falls: it does not drop to the grass', () => {
+    const players = new Float32Array(44)
+    for (let i = 0; i < 22; i++) players.set(i === 11 ? [100, 34] : BASE(i), i * 2)
+    // to the engine it's on the ground, and his, in the step after it's caught at 1.9 metres
+    const frames = Array.from({ length: 80 }, (_, k): Snapshot => {
+      const u = k / 10 - 4
+      return { t: k / 10, ball: u < 0.05 ? [100 + u * 9, 34 + u, 1.9 - u * 4] : [100, 34, 0], owner: u < 0.05 ? -1 : 11, players }
+    })
+    const tape = new Tape()
+    tape.add(frames, [{ t: 4, k: 'receive', p: 11, x: 100, y: 34, won: 'recovered' } as Action])
+    const cast = new Cast(tape)
+    cast.dress(LINEUP, [KIT('#111188'), KIT('#c01020')])
+    let last = NaN
+    let most = 0
+    watch(cast, 6, (t) => {
+      if (t > 3.6) most = Math.max(most, Math.abs(cast.ball.z - last))
+      last = cast.ball.z
+    })
+    expect(most).toBeLessThan(0.5)
+  })
+
+  it('the referee does not stand where a man is standing', () => {
+    // right where he'd watch this ball from
+    const players = new Float32Array(44)
+    for (let i = 0; i < 22; i++) players.set(i === 5 ? [45, 38.5] : BASE(i), i * 2)
+    const tape = new Tape()
+    tape.add(Array.from({ length: 160 }, (_, k): Snapshot => ({ t: k / 10, ball: [k < 40 ? 80 : 52, 30, 0], owner: -1, players })), [])
+    const cast = new Cast(tape)
+    cast.dress(LINEUP, [KIT('#111188'), KIT('#c01020')])
+    let near = Infinity
+    watch(cast, 15, () => (near = Math.min(near, gap([cast.men[22].x, cast.men[22].y], [cast.men[5].x, cast.men[5].y]))), 1)
+    expect(near).toBeGreaterThan(0.6)
+    expect(near).toBeLessThan(6) // he does come over
+  })
+
   it('has a referee on the pitch and an assistant on each touchline', () => {
     play(3, (cast, t) => {
       if (t < 4) return

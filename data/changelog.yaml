@@ -27,6 +27,15 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.272"
+  date: "2026-12-25"
+  title: Set pieces struck properly
+  changes:
+    - "Corners, free kicks, goal kicks and penalties are taken properly: the taker places the ball, steps back, waits and runs up to strike it with his own best foot."
+    - "Corner takers raise an arm before they kick. The wall jumps at a direct free kick, and the keeper gets set for it."
+    - "Players no longer stand inside each other so often, and they turn to run where they're going."
+    - "High balls drop naturally when somebody brings them down, and the referee stays out of the way of play."
+
 - version: "1.271"
   date: "2026-12-25"
   title: No more kit clashes

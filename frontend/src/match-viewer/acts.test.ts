@@ -47,6 +47,15 @@ describe('what everybody does, from what the engine wrote down', () => {
     }
   })
 
+  it('has a man brought down get up in time to take the free kick himself', () => {
+    const foul = did(3, 'foul', 14, { o: 7, card: null, penalty: false })
+    const { script: s } = script([foul, pass(7, 7, 9, { restart: 'free_kick' })])
+    const [fall, kick] = s.acts[7]
+    expect([fall.kind, kick.own]).toEqual(['fall', true])
+    expect(fall.to).toBeLessThan((kick.t - fall.t) * 0.75)
+    expect(fall.to - fall.lie).toBeCloseTo(2.05) // all of going down and getting up
+  })
+
   it('shows a ball headed clear as one header too', () => {
     const { script: s } = script([pass(5, 3, 9, { lofted: true }), did(6, 'header', 14, { o: 9, won: 'defence' }), did(6, 'clear', 14, { headed: true })])
     expect(s.acts[14].map((a) => a.kind)).toEqual(['header'])

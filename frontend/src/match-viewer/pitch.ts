@@ -16,6 +16,8 @@ export interface PlayerInfo {
   player_id: number
   active: boolean
   stamina: number
+  /** The foot he kicks with, if the server says. */
+  foot?: 'left' | 'right'
 }
 
 export interface Snapshot {

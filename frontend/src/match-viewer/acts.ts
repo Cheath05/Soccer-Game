@@ -40,7 +40,6 @@ export class Act {
   side = 1 // the foot he uses, or the side he goes to: 1 right, -1 left
   high = 0 // how far he jumps (metres)
   far = 1 // how stretched a dive is
-  run = 0 // a run-up of so many metres
   lie = 0 // how long he stays down (seconds)
   reach = 0 // the farthest the picture may move him to meet the ball (metres)
   /** How far it has to move him, once worked out. */
@@ -71,6 +70,8 @@ export class Act {
 const KICKS: ReadonlySet<ActKind> = new Set<ActKind>(['pass', 'drive', 'shot', 'cross', 'throw', 'bowl', 'roll'])
 export const isKick = (act: Act) => KICKS.has(act.kind)
 
+/** A man brought down is up again no sooner than this, however short a time he lies there (seconds). */
+const LEAST_DOWN = 1.2 + 0.85
 // How each kind of act starts and ends around its moment (seconds): the lengths of the rig's clips.
 const SPANS: Record<ActKind, [number, number]> = {
   pass: [-0.36, 0.52],
@@ -132,8 +133,6 @@ export interface Call {
 
 /** What takes a man to do it. */
 const BY_A_MAN = new Set<Action['k']>(['pass', 'receive', 'touch', 'header', 'claim', 'clear', 'duel', 'foul', 'shot', 'save', 'block', 'taken'])
-
-const RUNS: Record<string, number> = { goal_kick: 2.6, corner: 2.2, free_kick: 2.2, penalty: 3.4, kickoff: 0 }
 
 /** The script of a match so far, read from the tape as it comes in. */
 export class Script {
@@ -255,9 +254,10 @@ export class Script {
     const act = this.add(kind, a.p, a.t, a.x, a.y)
     this.foot(act)
     act.own = a.restart !== null
-    if (a.restart && kind !== 'throw') {
-      act.run = RUNS[a.restart] ?? 0
-      if (a.restart === 'free_kick' && kind === 'pass') act.run = 1
+    // brought down and up to take it himself: he doesn't lie there until he does
+    if (act.own && before?.kind === 'fall') {
+      before.lie = Math.min(before.lie, Math.max(0, (a.t - before.t) * 0.72 - 0.4 - LEAST_DOWN))
+      before.to = LEAST_DOWN + before.lie
     }
   }
 
@@ -364,7 +364,6 @@ export class Script {
           // straight from a restart, whatever sort of shot it's counted as
           const d = this.deads[this.deads.length - 1]
           act.own = a.penalty || a.free_kick || (d !== undefined && Math.abs(d.until - a.t) < 0.05)
-          act.run = a.penalty ? RUNS.penalty : act.own ? 3 : 0
         }
         // the keeper sees it late, and goes the way it's going
         const line = a.x > 52.5 ? 105 : 0
@@ -442,7 +441,7 @@ export class Script {
     const before = this.last(p, t + 0.05)
     const act = before && before.kind === 'fall' && Math.abs(before.t - t) < 0.3 ? before : this.add('fall', p, t, 0, 0)
     act.lie = Math.max(act.lie, lie)
-    act.to = 1.2 + act.lie + 0.85
+    act.to = LEAST_DOWN + act.lie
   }
 
   /** How keeper ``p`` goes for a ball at (``x``, ``y``, ``z``) that gets there at ``t``: into his hands

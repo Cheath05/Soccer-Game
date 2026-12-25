@@ -3,11 +3,13 @@
 // front of goal; he blows, points and shows cards. Each assistant stays level with the last defender
 // but one in his half, and flags.
 
-import { REFEREE, type Cast, type Man, type Scene } from './bodies'
+import { PLAYERS, REFEREE, type Cast, type Man, type Scene } from './bodies'
 import { sideOf, type Call } from './acts'
 import { PITCH_LENGTH } from './pitch'
 import { clamp } from './rig/pose'
 
+const ROUND = 5 // metres the referee keeps from the ball on his way past it
+const ASIDE = 2 // metres from a player at which he starts to give way
 const at = new Float64Array(2)
 
 export class Officials {
@@ -88,9 +90,36 @@ export class Officials {
         ty = 45
       }
     }
-    this.wantX += (clamp(tx, 6, 99) - this.wantX) * Math.min(1, Math.max(s.dm * 0.7, s.dt))
-    this.wantY += (clamp(ty, 5, 63) - this.wantY) * Math.min(1, Math.max(s.dm * 0.7, s.dt))
-    this.glide(ref, this.wantX, this.wantY, 6.4, s)
+    const e = cast.reset ? 1 : Math.min(1, Math.max(s.dm * 0.7, s.dt))
+    this.wantX += (clamp(tx, 6, 99) - this.wantX) * e
+    this.wantY += (clamp(ty, 5, 63) - this.wantY) * e
+    tx = this.wantX
+    ty = this.wantY
+    if (this.busy <= 0) {
+      // round the ball and the man with it, not over them
+      const it = dead ?? ball
+      const dx = tx - ref.x
+      const dy = ty - ref.y
+      const far = Math.hypot(dx, dy)
+      const past = ((it.x - ref.x) * dx + (it.y - ref.y) * dy) / Math.max(1e-3, far)
+      const off = ((it.x - ref.x) * dy - (it.y - ref.y) * dx) / Math.max(1e-3, far)
+      if (past > 0 && past < far + ROUND && Math.abs(off) < ROUND) {
+        const side = off < 0 ? 1 : -1
+        tx = it.x + (side * dy * ROUND * 1.2) / far
+        ty = it.y - (side * dx * ROUND * 1.2) / far
+      }
+    }
+    // and out of the way of anybody he'd run into
+    for (let i = 0; i < PLAYERS; i++) {
+      const man = men[i]
+      const dx = ref.x - man.x
+      const dy = ref.y - man.y
+      const far = Math.hypot(dx, dy)
+      if (!man.on || far > ASIDE || far < 1e-3) continue
+      tx += (dx / far) * (ASIDE - far) * 5
+      ty += (dy / far) * (ASIDE - far) * 5
+    }
+    this.glide(ref, tx, ty, 6.4, s, cast.reset)
     ref.on = true
     let want = Math.atan2(ball.y - ref.y, ball.x - ref.x)
     if (this.busy > 0) want = Math.atan2(this.by - ref.y, this.bx - ref.x)
@@ -105,7 +134,7 @@ export class Officials {
       const deep = right ? Math.max(52.5, line, Math.min(105, ball.x)) : Math.min(52.5, line, Math.max(0, ball.x))
       // at a corner by his flag he steps back behind the line, out of the taker's way
       const corner = dead?.kind === 'corner' && dead.x > 52.5 === right && dead.y > 34 !== right
-      this.glide(man, corner ? (right ? PITCH_LENGTH + 2.8 : -2.8) : clamp(deep, 0.5, PITCH_LENGTH - 0.5), right ? -1.5 : 69.5, 7.4, s)
+      this.glide(man, corner ? (right ? PITCH_LENGTH + 2.8 : -2.8) : clamp(deep, 0.5, PITCH_LENGTH - 0.5), right ? -1.5 : 69.5, 7.4, s, cast.reset)
       man.on = true
       const inward = right ? Math.PI / 2 : -Math.PI / 2
       cast.stand(man, man.speed > 3 ? Math.atan2(man.vy, man.vx) : inward, s)
@@ -131,14 +160,15 @@ export class Officials {
     return Number.isFinite(second) ? second : 52.5
   }
 
-  /** Move him toward a place at up to ``top`` metres a match second. */
-  private glide(man: Man, tx: number, ty: number, top: number, s: Scene) {
+  /** Move him toward a place at up to ``top`` metres a match second, or straight there with everybody
+   * else (``atOnce``). */
+  private glide(man: Man, tx: number, ty: number, top: number, s: Scene, atOnce: boolean) {
     const px = man.x
     const py = man.y
     const dx = tx - man.x
     const dy = ty - man.y
     const far = Math.hypot(dx, dy)
-    if (s.fresh || far > 45) {
+    if (s.fresh || atOnce || far > 45) {
       man.x = tx
       man.y = ty
       man.halt()

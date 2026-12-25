@@ -27,6 +27,10 @@ PENALTY_SPOT = LENGTH - 11.0
 
 Array = npt.NDArray[np.float64]
 
+# A point seen from the other end is the far corner less it. This is a row for each point, because
+# NumPy takes three times as long to take a table of points from a single row.
+_CORNERS = np.tile([LENGTH, WIDTH], (64, 1))
+
 
 def goal_bearings(bx: float, by: float, edge: float = 0.0) -> tuple[float, float]:
     """The posts as bearings from (bx, by) (attacking frame), ``edge`` m inside them."""
@@ -63,6 +67,12 @@ def goal_angle(x: float, y: float) -> float:
     return abs(math.atan2(MID_Y + GOAL_HALF - y, dx) - math.atan2(MID_Y - GOAL_HALF - y, dx))
 
 
+def turned(pts: Array) -> Array:
+    """``pts`` (up to 64 of them) as seen from the other end of the pitch."""
+    result: Array = _CORNERS[:len(pts)] - pts
+    return result
+
+
 def threat(worth: WorthDef, x: Array | float, y: Array | float,
            theirs: Array | None = None) -> Array:
     """The goals a side can expect to make from having the ball at (x, y): how close to their
@@ -91,8 +101,9 @@ def offside_line(opp_pts: Array, ball_x: float) -> float:
     """x of the second-last opponent in the attacking frame (never inside our own half)."""
     if len(opp_pts) < 2:
         return LENGTH
-    second_last = float(np.partition(opp_pts[:, 0], -2)[-2])
-    return max(second_last, ball_x, MID_X)
+    xs = opp_pts[:, 0].copy()
+    xs.partition(-2)
+    return max(float(xs[-2]), ball_x, MID_X)
 
 
 def lane_clearance(ball: Array, points: Array, opp_pts: Array) -> Array:
@@ -138,6 +149,11 @@ def norm(v: Array) -> float:
 
 
 def norms(m: Array, axis: int) -> Array:
-    """Lengths along ``axis``, computed exactly as np.linalg.norm(m, axis=axis) computes them."""
-    result: Array = np.sqrt(np.add.reduce(m * m, axis=axis))
+    """Lengths of the (x, y) pairs along ``axis``, always the last one, computed exactly as
+    np.linalg.norm(m, axis=axis) computes them. Adding two columns takes NumPy half as long as
+    adding along an axis of two."""
+    if m.shape[-1] != 2 or axis not in (-1, m.ndim - 1):
+        raise ValueError("norms takes (x, y) pairs along the last axis")
+    square = m * m
+    result: Array = np.sqrt(square[..., 0] + square[..., 1])
     return result

@@ -31,8 +31,9 @@ class Layout:
 
     places: dict[Phase, Array]  # formation coordinates (0-1) in each phase, role included...
     leans: dict[Phase, Array]  # ...and the role's own part of it: up the pitch, and out to his wing
-    furthest: Array  # formation x no further forward than this with the ball near our goal
-    keeper: int  # his row, or -1
+    furthest: list[float]  # formation x no further forward than this with the ball near our goal
+    keeper: int  # his row, or -1...
+    keeper_leans: dict[Phase, float]  # ...and how far his role has him up the pitch, from ``leans``
     outlets: list[int]  # rows of those who stay up when the side's pinned back, the first first
     outfield: list[int]  # everyone else's rows
     flank: list[int]  # -1 out on the left wing, 1 on the right, 0 neither
@@ -85,11 +86,14 @@ def build(eng: "MatchEngine", team: int) -> Layout:
                            for run in RUN_TYPES))
     low, per = rules.space.reach
     highest = max((base[k][0] for k in outfield), default=0.0)
+    keeper = next((k for k, g in enumerate(groups) if g is PositionGroup.GK), -1)
     return Layout(
         places=places,
         leans=leans,
-        furthest=np.array([defending.drop.get(g, 2.0) for g in groups]),
-        keeper=next((k for k, g in enumerate(groups) if g is PositionGroup.GK), -1),
+        furthest=[defending.drop.get(g, 2.0) for g in groups],
+        keeper=keeper,
+        keeper_leans={phase: float(own[keeper, 0]) if keeper >= 0 else 0.0
+                      for phase, own in leans.items()},
         outlets=_outlets(eng, idx, base, groups, highest - defending.up_front),
         outfield=outfield,
         flank=flank,

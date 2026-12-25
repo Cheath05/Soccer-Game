@@ -16,6 +16,8 @@
 ## Continuation checkpoint (update at every checkpoint)
 
 - **Branch:** `phase-1-match-believability`.
+- **25 Dec, v1.274: faster matches and seasons** (the user's request of 25 Dec for optimizations; branch `faster-engine`; `performance.md` section 8; `match/engine/{movement,defence,chase,behaviours,engine}.py`, `match/quick.py`, `people/development.py`, `world/{results,squads,season,market}.py`). About 28% less work a match, 21 to 31% less a simulated month. No number changed.
+  - **Checked** to be the same: 32 whole matches hashed tick by tick (with the set pieces in, against the slower engine), and every table of the save in five simulated stretches up to 11 months (on the engine before the set pieces). Golden values recorded on the slower engine pass on this one.
 - **25 Dec, v1.273: free kicks as real ones are, and the last rough edges** (the user's requests of 25 Dec; branch `set-pieces`; `match/engine/{set_pieces,restarts,actions,behaviours,chase,defence,layout}.py`, `restarts.yaml` `free_kick`, and the values in the write-up `docs/calibration/20261225-smoothing-the-edges.md`). **Done:** nobody waits offside at a free kick; free kicks into the box; poor passers, throw-ins, big scores, own goals, the counter-attack, the home side's passing edge.
   - **Measured,** 1,000 matches each on seed 73: Premier League 2.84 goals, 25.9 shots, 43/23/35%; League Two 2.59, 22.7, 44/26/30%.
   - **Reviewed** twice (engine-reviewer's rules). The free kicks had seven findings: six fixed (the worst: both sides ran into the box after a short one), the seventh is older and in the write-up.

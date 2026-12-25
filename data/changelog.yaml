@@ -27,6 +27,12 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.274"
+  date: "2026-12-25"
+  title: Matches and seasons go by faster
+  changes:
+    - "Playing a match takes about a quarter less work, and so does simulating a month of the season: less waiting, and easier on a phone's battery. Results are exactly the same."
+
 - version: "1.273"
   date: "2026-12-25"
   title: Free kicks nobody is offside for

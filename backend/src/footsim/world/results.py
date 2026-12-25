@@ -5,7 +5,7 @@ import json
 from dataclasses import asdict
 from datetime import date, timedelta
 
-from sqlalchemy import Connection, select, text, update
+from sqlalchemy import Connection, bindparam, select, text, update
 
 from footsim.match.report import RED_DOGSO, RED_SECOND_YELLOW, MatchReport
 from footsim.persistence.schema import fixture, match_event, player_match, player_state
@@ -16,6 +16,16 @@ SECOND_YELLOW_BAN = 1
 DOGSO_BAN = 1  # a red card for denying an obvious goal-scoring chance (the FA's one match)
 STRAIGHT_RED_BAN = 3
 FORM_WEIGHT = 0.3  # weight of the latest match in the rolling form rating
+# Built once: SQLAlchemy takes longer to build each of these than SQLite to run it.
+_STATES = select(player_state.c.player_id, player_state.c.condition, player_state.c.form,
+                 player_state.c.season_yellows, player_state.c.suspended_matches).where(
+    player_state.c.player_id.in_(bindparam("ids", expanding=True)))
+_BENCH_CREDIT = update(player_state).where(
+    player_state.c.player_id.in_(bindparam("ids", expanding=True))).values(
+    bench_minutes=player_state.c.bench_minutes + bindparam("credit"))
+_AFTER_MATCH = update(player_state).where(player_state.c.player_id == bindparam("who")).values(
+    {name: bindparam(name) for name in ("condition", "form", "season_yellows",
+                                        "suspended_matches")})
 
 
 def record_result(conn: Connection, fixture_id: int, report: MatchReport, day: date,
@@ -66,9 +76,9 @@ def record_result(conn: Connection, fixture_id: int, report: MatchReport, day: d
         """), {"club": club_id})
 
     states = {r.player_id: r for r in conn.execute(
-        select(player_state).where(player_state.c.player_id.in_([ln.player_id for ln in lines]))
-    )}
+        _STATES, {"ids": [ln.player_id for ln in lines]})}
     reds = {e.player_id: e.detail for e in report.events if e.type == "red"}
+    after = []
     for ln in lines:
         state = states.get(ln.player_id)
         if state is None:
@@ -83,12 +93,15 @@ def record_result(conn: Connection, fixture_id: int, report: MatchReport, day: d
                     DOGSO_BAN if reason == RED_DOGSO else STRAIGHT_RED_BAN)
         elif ln.yellow and season_yellows % YELLOWS_FOR_BAN == 0:
             ban += 1
-        conn.execute(update(player_state).where(player_state.c.player_id == ln.player_id).values(
-            condition=min(state.condition, report.fitness.get(ln.player_id, state.condition)),
-            form=round((1 - FORM_WEIGHT) * state.form + FORM_WEIGHT * ln.rating, 2),
-            season_yellows=season_yellows,
-            suspended_matches=ban,
-        ))
+        after.append({
+            "who": ln.player_id,
+            "condition": min(state.condition, report.fitness.get(ln.player_id, state.condition)),
+            "form": round((1 - FORM_WEIGHT) * state.form + FORM_WEIGHT * ln.rating, 2),
+            "season_yellows": season_yellows,
+            "suspended_matches": ban,
+        })
+    if after:  # all in one statement: one each was most of the time a match took to save
+        conn.execute(_AFTER_MATCH, after)
     for injury in report.injuries:
         conn.execute(update(player_state).where(player_state.c.player_id == injury.player_id)
                      .values(injured_until=(day + timedelta(days=injury.days)).isoformat(),
@@ -103,8 +116,7 @@ def credit_bench(conn: Connection, report: MatchReport) -> None:
     unused = [pid for pid in report.bench if pid not in report.players]
     if unused:
         credit = get_world().defs.development.bench_credit_minutes
-        conn.execute(update(player_state).where(player_state.c.player_id.in_(unused))
-                     .values(bench_minutes=player_state.c.bench_minutes + credit))
+        conn.execute(_BENCH_CREDIT, {"ids": unused, "credit": credit})
 
 
 def daily_recovery(conn: Connection, day: date) -> None:

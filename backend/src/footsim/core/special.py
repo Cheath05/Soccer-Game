@@ -71,6 +71,11 @@ _S = (  # leading 1.0 implied
 )
 
 
+# One by one, for erf_scalar: a loop over them takes it three times as long.
+_T0, _T1, _T2, _T3, _T4 = _T
+_U0, _U1, _U2, _U3, _U4 = _U
+
+
 def _polevl(x: float, coef: tuple[float, ...]) -> float:
     ans = coef[0]
     for c in coef[1:]:
@@ -113,6 +118,10 @@ def erfc_scalar(a: float) -> float:
 
 def erf_scalar(x: float) -> float:
     """Cephes error function of one float."""
+    if 0.0 <= x <= 1.0:  # most of them
+        fma, z = math.fma, x * x
+        return x * fma(fma(fma(fma(_T0, z, _T1), z, _T2), z, _T3), z, _T4) \
+            / fma(fma(fma(fma(z + _U0, z, _U1), z, _U2), z, _U3), z, _U4)
     if math.isnan(x):
         return math.nan
     if x < 0.0:

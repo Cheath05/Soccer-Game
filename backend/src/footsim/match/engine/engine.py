@@ -43,6 +43,7 @@ from footsim.match.engine.pitch import (
     WIDTH,
     in_box,
     norm,
+    turned,
 )
 from footsim.match.engine.state import (
     MAX_SUBS,
@@ -127,6 +128,7 @@ class MatchEngine:
         self.reads_pass = np.zeros(n)
         self.reads_loose = np.zeros(n)
         self.presses = np.ones(n)  # x how far he goes to press
+        self.works = np.ones(n)  # x how hard he works to get back to his place
         self.in_the_air = np.zeros(n)  # how good he is there (aerial.strength)
         self.meet_at = np.zeros(n)
         self.meet_spot = np.zeros((n, 2))
@@ -143,6 +145,7 @@ class MatchEngine:
         self._keepers: dict[int, int | None] = {}  # ...and the one who is
         # What each side's instructions do (effect), until an instruction changes.
         self._effects: dict[tuple[int, str], Any] = {}
+        self._pressing_costs: Array | None = None
         self.attr = np.zeros((n, len(ATTR_INDEX)))
         self.sure = np.zeros(n)  # points on what he judges the game with (tactics.yaml sure)
         self._surer = {ATTR_INDEX[name] for name in defs.tactics.sure.ratings}
@@ -150,11 +153,13 @@ class MatchEngine:
         self._blends = {name: tuple((ATTR_INDEX[a], share)
                                     for a, share in getattr(defs.skills, name).items())
                         for name in SKILLS}
+        self.rates = movement.Rates.of(defs.movement)
         # Each player's running limits, from his ratings (movement.load), and what running has
         # taken out of him: wind comes and goes within a minute, stamina goes over the match.
         self.max_speed = np.zeros(n)
         self.accel = np.zeros(n)
-        self.brake = np.zeros(n)
+        self.stops = np.zeros(n)  # the most his pace can drop in a tick (below 0: it's a drop)
+        self.eases = np.zeros(n)  # as he slows to stop on a spot: pace squared, per m to go
         self.turn = np.zeros(n)
         self.top = np.zeros(n)  # his top speed as he is now (movement.freshen)...
         self.push = np.zeros(n)  # ...and his acceleration
@@ -317,6 +322,8 @@ class MatchEngine:
         lazy, willing = self.defs.tactics.demands.presses
         self.presses[i] = max(self.defs.tactics.demands.least,
                               lazy + (willing - lazy) * self.judging(i, "presses") / 100)
+        lazy, willing = self.defs.defending.catch_up.works
+        self.works[i] = lazy + (willing - lazy) * self.judging(i, "works") / 100
         self.in_the_air[i] = aerial.strength(self, i)
 
     def _club(self, i: int) -> int:
@@ -359,10 +366,12 @@ class MatchEngine:
     def att_points(self, team: int, pts: Array) -> Array:
         if self.attack_dir[team] > 0:
             return pts.copy()
-        result: Array = np.empty_like(pts, dtype=float)
-        result[:, 0] = LENGTH - pts[:, 0]
-        result[:, 1] = WIDTH - pts[:, 1]
-        return result
+        return turned(pts)
+
+    def att_pos(self, team: int, players: npt.NDArray[np.int64] | list[int]) -> Array:
+        """Where ``players`` are, in ``team``'s attacking frame."""
+        pts: Array = self.pos.take(players, axis=0)  # (a good deal quicker than self.pos[players])
+        return pts if self.attack_dir[team] > 0 else turned(pts)
 
     def effect(self, team: int, key: str) -> Any:
         """What ``team``'s current level of instruction ``key`` does (tactics.yaml)."""
@@ -373,6 +382,13 @@ class MatchEngine:
             found = levels.get(level) or levels[self.defs.instructions[key].default]
             self._effects[(team, key)] = found
         return found
+
+    def pressing_costs(self) -> Array:
+        """x how fast running takes it out of each player, by how his side presses."""
+        if self._pressing_costs is None:
+            home, away = (self.effect(team, "pressing").fatigue for team in (0, 1))
+            self._pressing_costs = np.where(self.team_of == 0, home, away)
+        return self._pressing_costs
 
     def venue_bias(self, team: int, gap: float) -> float:
         """Home advantage as a multiplier on one of ``team``'s rates that hurt it (fouls given,
@@ -479,7 +495,7 @@ class MatchEngine:
         self._move_players()
         if self.tick_count % movement.UPKEEP_EVERY == 0:
             movement.upkeep(self)
-        self.distance += self.pace * DT
+        self.distance += self.pace * movement.TICK
         if live:
             self.live_ticks += 1
             if not self.ball_dead:  # (put down for a goal kick, it's in their box)
@@ -613,25 +629,22 @@ class MatchEngine:
     def _ball_tick(self) -> None:
         if self.state == "owned":
             i = self.owner
-            v = self.vel[i]
-            speed = float(norm(v))
+            (x, y), (vx, vy) = self.pos[i].tolist(), self.vel[i].tolist()
+            speed = math.sqrt(vx * vx + vy * vy)
             if speed > 0.3:
-                ahead = v / speed * 0.7
+                x, y = x + vx / speed * 0.7, y + vy / speed * 0.7
             else:
-                dx = 1.0 if self.attack_dir[int(self.team_of[i])] > 0 else -1.0
-                ahead = np.array([0.5 * dx, 0.0])
-            self.ball = self.pos[i] + ahead
-            self.ball_v = v.copy()
-            self.ball_z = 0.0
+                x += 0.5 if self.attack_dir[int(self.team_of[i])] > 0 else -0.5
             if self.in_hands:  # he doesn't carry it over his own line
-                self.ball = np.array([min(max(self.ball[0], 0.3), LENGTH - 0.3),
-                                      min(max(self.ball[1], 0.3), WIDTH - 0.3)])
-            x, y = self.ball
+                x, y = min(max(x, 0.3), LENGTH - 0.3), min(max(y, 0.3), WIDTH - 0.3)
+            self.ball = np.array([x, y])
+            self.ball_v = self.vel[i].copy()
+            self.ball_z = 0.0
             if not (0 <= x <= LENGTH and 0 <= y <= WIDTH):
                 self.owner = -1
                 self.state = "loose"
                 self.last_touch = i
-                self._out_of_play(float(x), float(y))
+                self._out_of_play(x, y)
             return
         if self.state == "dead":
             return
@@ -663,21 +676,21 @@ class MatchEngine:
             actions.resolve_loose_or_pass(self)
 
     def _check_out_of_play(self) -> bool:
-        x, y = self.ball
+        x, y = self.ball.tolist()
         if 0 <= x <= LENGTH and 0 <= y <= WIDTH:
             return False
         if x < 0 or x > LENGTH:
             # Where it crossed the line, not where it has got to since: a shot goes 3 m in a tick.
-            gone = float(x - self.prev_ball[0])
+            gone = x - float(self.prev_ball[0])
             since = min(1.0, (x - (0.0 if x < 0 else LENGTH)) / gone) if abs(gone) > 1e-6 else 0.0
-            across = float(y - since * (y - self.prev_ball[1]))
+            across = y - since * (y - float(self.prev_ball[1]))
             high = self.ball_z - since * (self.ball_vz + GRAVITY * DT) * DT  # as it rose
             scoring = 0 if (x > LENGTH) == (self.attack_dir[0] > 0) else 1
             if (abs(across - MID_Y) <= GOAL_HALF and high <= GOAL_HEIGHT
                     and self._can_score(scoring)):
                 self._goal(scoring)
                 return True
-        self._out_of_play(float(x), float(y))
+        self._out_of_play(x, y)
         return True
 
     def _can_score(self, team: int) -> bool:
@@ -867,6 +880,7 @@ class MatchEngine:
             raise ValueError(f"invalid instruction {key}={value}")
         self.instructions[team][key] = value
         self._effects.clear()
+        self._pressing_costs = None
         for i in np.flatnonzero(self.team_of == team).tolist():  # it may suit them better, or worse
             self._rate(i)
             self._judge(i)

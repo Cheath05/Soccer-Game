@@ -17,6 +17,8 @@ Everything here is in the defending side's own frame (x from its own goal).
 """
 
 import math
+from collections.abc import Iterable
+from statistics import median
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -67,11 +69,11 @@ def lines(eng: "MatchEngine", bx: float, line: "LineEffect", tired: float = 0.0,
     return back, mid, mid + rules.front_gap.at(bx) * loosen
 
 
-def line_x(form: Array, back: float, mid: float, front: float) -> Array:
+def line_x(form: Iterable[float], back: float, mid: float, front: float) -> list[float]:
     """Formation x (0-1) on the pitch between the three lines: X_BACK on the back line,
     X_MID on the midfield, X_FRONT on the forwards, straight in between (and beyond)."""
-    return np.where(form <= X_MID, back + (form - X_BACK) * (mid - back) / (X_MID - X_BACK),
-                    mid + (form - X_MID) * (front - mid) / (X_FRONT - X_MID))
+    return [back + (x - X_BACK) * (mid - back) / (X_MID - X_BACK) if x <= X_MID
+            else mid + (x - X_MID) * (front - mid) / (X_FRONT - X_MID) for x in form]
 
 
 def _stays_up(eng: "MatchEngine", team: int, layout: Layout) -> list[int]:
@@ -91,18 +93,17 @@ def places(eng: "MatchEngine", team: int, layout: Layout, bx: float, by: float
     rules = eng.defs.shape.defending
     width = rules.width.at(bx) * eng.effect(team, "width").defends
     width *= 1 - eng.defs.defending.squeeze * min(abs(by - MID_Y) / MID_Y, 1.0)
-    form = phase_mix(layout.places, rules.phases, bx)
-    x = form[:, 0]
-    if bx < rules.drop_within:
-        x = np.minimum(x, layout.furthest)  # wide players into the midfield line
-    result = np.empty_like(form)
-    result[:, 0] = line_x(x, *three)
+    form, across = phase_mix(layout.places, rules.phases, bx).T.tolist()
+    if bx < rules.drop_within:  # wide players into the midfield line
+        form = list(map(min, form, layout.furthest))
+    xs = line_x(form, *three)
     for k in _stays_up(eng, team, layout):  # for when we win it
-        result[k, 0] = max(result[k, 0], rules.outlet.at(bx))
+        xs[k] = max(xs[k], rules.outlet.at(bx))
     low, high = rules.slides
-    slides = low + (high - low) * np.clip((x - X_BACK) / (X_MID - X_BACK), 0.0, 1.0)
-    result[:, 1] = MID_Y + (form[:, 1] - 0.5) * width + (by - MID_Y) * slides
-    return result, three, width
+    slides = [low + (high - low) * clamp((x - X_BACK) / (X_MID - X_BACK), 0.0, 1.0) for x in form]
+    ys = [MID_Y + (y - 0.5) * width + (by - MID_Y) * slide
+          for y, slide in zip(across, slides, strict=True)]
+    return np.array([xs, ys]).T, three, width
 
 
 # --- each update -------------------------------------------------------------------------
@@ -114,9 +115,9 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
     rules = eng.defs.defending
     shape = eng.shapes[team]
     players = idx.tolist()
-    own = eng.att_points(team, eng.pos[idx])
+    own = eng.att_pos(team, idx)
     opps = eng.team_indices(1 - team)
-    opp_pts = eng.att_points(team, eng.pos[opps])
+    opp_pts = eng.att_pos(team, opps)
     bx, by = ball
     _step(eng, team, layout, own, bx, by)
     targets = place.copy()
@@ -125,7 +126,8 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
     shape.looks += 1
     pressing = _press(eng, team, players, layout, targets, own, bx, by)
     shape.busy = tuple(players[k] for k in pressing)
-    back = float(np.median(place[layout.back_line, 0])) if layout.back_line else three[0]
+    stands = place[:, 0].tolist()
+    back = median(stands[k] for k in layout.back_line) if layout.back_line else three[0]
     _mark(eng, team, players, layout, targets, back, pressing, bx, by)
     _get_back(eng, players, layout, targets, own, bx)
     if layout.keeper >= 0:
@@ -222,55 +224,51 @@ def _mark(eng: "MatchEngine", team: int, players: list[int], layout: Layout, tar
     rules = eng.defs.defending
     marking, tracking = rules.marking, rules.tracking
     rows = [k for k in layout.outfield if eng.mark[players[k]] >= 0 and k not in pressing]
-    if rows:
-        ks = np.array(rows)
-        men = np.array([eng.mark[players[k]] for k in rows])
-        pts = eng.att_points(team, eng.pos[men])
-        going = eng.vel[men] * eng.attack_dir[team]
-        rating = np.array([eng.a(players[k], "marking") for k in rows])
-        slow, quick = marking.ahead
+    # One man at a time, in plain numbers: there are too few of them for NumPy to be quicker.
+    men = [eng.mark[players[k]] for k in rows]
+    where = eng.att_pos(team, men).tolist() if men else []
+    way = (eng.vel[men] * eng.attack_dir[team]).tolist()
+    slow, quick = marking.ahead
+    near, away = marking.within
+    for k, man, (mx, my), (vx, vy) in zip(rows, men, where, way, strict=True):
+        i = players[k]
+        rating = eng.a(i, "marking")
         ahead = slow + (quick - slow) * rating / 100
-        ax, ay = pts[:, 0] + going[:, 0] * ahead, pts[:, 1] + going[:, 1] * ahead
-        far = np.maximum(np.sqrt(ax * ax + (MID_Y - ay) ** 2), 1e-6)
-        gx, gy = -ax / far, (MID_Y - ay) / far  # towards our goal from him
-        off = np.maximum(np.sqrt((bx - ax) ** 2 + (by - ay) ** 2), 1e-6)
-        tx, ty = (bx - ax) / off, (by - ay) / off  # towards the ball
+        ax, ay = mx + vx * ahead, my + vy * ahead
+        dy = MID_Y - ay
+        far = max(math.sqrt(ax * ax + dy * dy), 1e-6)
+        gx, gy = -ax / far, dy / far  # towards our goal from him
+        tx, ty = bx - ax, by - ay
+        off = max(math.sqrt(tx * tx + ty * ty), 1e-6)
+        tx, ty = tx / off, ty / off  # towards the ball
         skill = rating - marking.reference
-        side = np.maximum(marking.goal_side_min,
-                          marking.goal_side - marking.goal_side_per_point * skill)
-        side = side * np.minimum(marking.loosest,
-                                 1 + marking.loosens
-                                 * np.maximum(0.0, off - marking.loosens_from) / 10.0)
+        side = max(marking.goal_side_min, marking.goal_side - marking.goal_side_per_point * skill)
+        side *= min(marking.loosest,
+                    1 + marking.loosens * max(0.0, off - marking.loosens_from) / 10.0)
         spot_x = ax + (gx + marking.ball_side * tx) * side
         spot_y = ay + (gy + marking.ball_side * ty) * side
-        track = np.array([eng.role[players[k]].defending.track_runners for k in rows])
-        near, away = marking.within
-        weight = np.clip(marking.commitment + marking.commitment_per_point * skill
-                         + marking.tracks * track + marking.near_goal
-                         * np.clip((away - far) / (away - near), 0.0, 1.0),
-                         0.0, marking.commitment_max)
-        x = targets[ks, 0] + weight * (spot_x - targets[ks, 0])
+        role = eng.role[i].defending
+        weight = clamp(marking.commitment + marking.commitment_per_point * skill
+                       + marking.tracks * role.track_runners + marking.near_goal
+                       * clamp((away - far) / (away - near), 0.0, 1.0),
+                       0.0, marking.commitment_max)
+        x, y = targets[k].tolist()
+        x += weight * (spot_x - x)
         # The back line stays a line: a defender doesn't sink behind it after a man standing
         # offside, and one told to hold it doesn't follow his man far out of it.
-        for n, k in enumerate(rows):
-            if k in layout.back_line:
-                holds, follows = marking.steps_out
-                out = holds if eng.role[players[k]].defending.hold_line else follows
-                x[n] = clamp(float(x[n]), back - marking.sinks, back + out)
-        targets[ks, 0] = x
-        targets[ks, 1] += weight * (spot_y - targets[ks, 1])
-        for n, k in enumerate(rows):
-            i, man = players[k], int(men[n])
-            if not Intent(eng.intent[man]).forward:
-                continue
-            if eng.tracked[i] != (man, eng.run_no[man]):  # his man has just gone
-                eng.tracked[i] = (man, eng.run_no[man])
-                eng.track_at[i] = eng.t + _notices(eng, i)
-            if eng.t >= eng.track_at[i] and going[n, 0] < -tracking.running:
-                mx, my = (pts[n] + going[n] * tracking.ahead).tolist()
-                targets[k] = (max(1.0, mx + gx[n] * tracking.goal_side),
-                              my + gy[n] * tracking.goal_side)
-                eng.urgent[i] = True
+        if k in layout.back_line:
+            holds, follows = marking.steps_out
+            x = clamp(x, back - marking.sinks, back + (holds if role.hold_line else follows))
+        targets[k] = (x, y + weight * (spot_y - y))
+        if not eng.intent[man].forward:
+            continue
+        if eng.tracked[i] != (man, eng.run_no[man]):  # his man has just gone
+            eng.tracked[i] = (man, eng.run_no[man])
+            eng.track_at[i] = eng.t + _notices(eng, i)
+        if eng.t >= eng.track_at[i] and vx < -tracking.running:
+            targets[k] = (max(1.0, mx + vx * tracking.ahead + gx * tracking.goal_side),
+                          my + vy * tracking.ahead + gy * tracking.goal_side)
+            eng.urgent[i] = True
     # A centre-back with nobody to mark covers behind the other one.
     spare = [k for k in layout.centre_backs if eng.mark[players[k]] < 0 and k not in pressing]
     if spare and len(spare) < len(layout.centre_backs):
@@ -410,8 +408,9 @@ def _cover(eng: "MatchEngine", players: list[int], outfield: list[int], targets:
     free = [k for k in outfield if k not in going]
     if not free:
         return False
-    k = min(free, key=lambda k: float(norm(own[k] - spot)))
-    gap = float(norm(own[k] - spot))
+    away = norms(own - spot, axis=1).tolist()
+    k = min(free, key=lambda k: away[k])
+    gap = away[k]
     if gap > rules.within:
         return False
     targets[k] = spot
@@ -432,12 +431,10 @@ def _get_back(eng: "MatchEngine", players: list[int], layout: Layout, targets: A
     way = targets - own
     gaps = norms(way, axis=1)
     back = way[:, 0] < -rules.behind * gaps
-    lazy, willing = rules.works
-    works = np.array([lazy + (willing - lazy) * eng.judging(i, "works") / 100 for i in players])
-    pace = gaps / (np.where(back, 1.0, rules.easy) * seconds * works * eng.top[idx])
-    gaits = eng.defs.movement.gaits
-    easy = np.minimum(gaits.jog, gaits.walk + gaits.per_metre * gaps)
-    for k in np.flatnonzero(pace > easy).tolist():
+    pace = gaps / (np.where(back, 1.0, rules.easy) * seconds * eng.works[idx] * eng.top[idx])
+    rates = eng.rates
+    easy = np.minimum(rates.jog, rates.walk + rates.per_metre * gaps)
+    for k in (pace > easy).nonzero()[0].tolist():
         i = players[k]
         if k == layout.keeper or eng.urgent[i]:
             continue
@@ -465,8 +462,8 @@ def _keeper(eng: "MatchEngine", team: int, players: list[int], layout: Layout, t
         targets[k] = fetches
         eng.urgent[i] = True
         return
-    lean = phase_mix(layout.leans, eng.defs.shape.defending.phases, bx)[k, 0]
-    targets[k] = keeper_spot(eng, bx, by, float(lean) * LENGTH)
+    lean = phase_mix(layout.keeper_leans, eng.defs.shape.defending.phases, bx)
+    targets[k] = keeper_spot(eng, bx, by, lean * LENGTH)
     # Quickly across his goal when the ball is, and walking about when it's a long way off.
     gap = float(norm(targets[k] - own[k]))
     gaits = eng.defs.movement.gaits
@@ -493,16 +490,19 @@ def goes_for_it(eng: "MatchEngine", team: int, i: int) -> tuple[float, float] | 
     for whatever happens. None if he'd better stay where he is."""
     if eng.owner >= 0 or eng.state not in ("pass", "loose") or eng.restart is not None:
         return None
+    ours = eng.state == "pass" and eng.pass_info is not None \
+        and int(eng.team_of[eng.pass_info.passer]) == team
+    if ours and float(eng.ball_v[0]) * eng.attack_dir[team] >= 0 \
+            and eng.to_att(team, float(eng.ball[0]), 0.0)[0] > 0:
+        return None  # it's for somebody else, and it isn't going towards our goal
     rules = eng.defs.defending.keeper
     speed = float(norm(eng.ball_v))
     along, high = chase.path(eng, _SOON)
     spots = eng.ball + eng.ball_v / max(speed, 1e-6) * along[:, None]
     at = eng.att_points(team, spots)
-    over = np.flatnonzero(at[:, 0] <= 0.0)
+    over = (at[:, 0] <= 0.0).nonzero()[0]
     going_in = bool(len(over)) and abs(float(at[over[0], 1]) - MID_Y) < GOAL_HALF + 0.5 \
         and float(high[over[0]]) < GOAL_HEIGHT + 0.3
-    ours = eng.state == "pass" and eng.pass_info is not None \
-        and int(eng.team_of[eng.pass_info.passer]) == team
     if ours and not going_in:
         return None  # it's for somebody else
     hands = (at[:, 0] < BOX_DEPTH) & (np.abs(at[:, 1] - MID_Y) < BOX_HALF)

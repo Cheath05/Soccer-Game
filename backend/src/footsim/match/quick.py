@@ -55,6 +55,8 @@ class _Side:
     yellows: dict[int, int] = field(default_factory=dict)
     subs_used: int = 0
     xg: float = 0.0
+    # What each man on the pitch loses a minute, or None when somebody has gone off or come on.
+    drains: dict[int, float] | None = None
 
 
 def minute_drain(sp: SheetPlayer, factor: float) -> float:
@@ -202,9 +204,11 @@ class QuickEngine:
 
     def _tire(self, sides: list[_Side], fatigue: list[float]) -> None:
         for side, factor in zip(sides, fatigue, strict=True):
-            for sp in side.on_pitch:
-                drain = minute_drain(sp, factor)
-                side.stamina[sp.player_id] = max(0.0, side.stamina[sp.player_id] - drain)
+            if side.drains is None:
+                side.drains = {sp.player_id: minute_drain(sp, factor) for sp in side.on_pitch}
+            stamina = side.stamina
+            for player_id, drain in side.drains.items():
+                stamina[player_id] = max(0.0, stamina[player_id] - drain)
 
     def _pick(self, players: list[SheetPlayer], weights: list[float],
               rng: np.random.Generator) -> SheetPlayer | None:
@@ -282,6 +286,7 @@ class QuickEngine:
         side.reds += 1
         report.events.append(MatchEvent(minute, "red", club, player.player_id, detail=detail))
         side.on_pitch.remove(player)
+        side.drains = None
         side.left[player.player_id] = minute
 
     def _injury(self, report: MatchReport, side: _Side, minute: int,
@@ -319,6 +324,7 @@ class QuickEngine:
         entering = SheetPlayer(incoming.player, incoming.number, out.slot, out.position,
                                out.group, out.role, incoming.rating)
         side.on_pitch[side.on_pitch.index(out)] = entering
+        side.drains = None
         side.left[out.player_id] = minute
         side.entered[incoming.player_id] = minute
         side.lines[incoming.player_id] = PlayerLine(incoming.player_id, side.sheet.club_id,
@@ -387,7 +393,7 @@ class QuickEngine:
                 rating -= 0.2 * line.yellow + 1.5 * line.red
                 if line.minutes < 20:
                     rating = 6.0 + (rating - 6.0) * 0.4
-                line.rating = round(float(np.clip(rating, 3.5, 10.0)), 1)
+                line.rating = round(min(max(rating, 3.5), 10.0), 1)
             report.players.update(side.lines)
             report.fitness.update({pid: round(side.stamina[pid], 1) for pid in side.lines})
 

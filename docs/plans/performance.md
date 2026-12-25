@@ -1,6 +1,6 @@
 # Phase P: simulation performance (a late phase: planned here, not implemented)
 
-**Status: planned only.** Written on 6 Oct, from a read-only study of the code. Nothing here gets built before its place in the roadmap ("Where it goes" below).
+**Status: planned, with the single-core part started** (what's done and measured: section 8). Written on 6 Oct, from a read-only study of the code. Nothing else here gets built before its place in the roadmap ("Where it goes" below).
 
 On the production VM (Proxmox, i5-9500T, 4 vCPUs), sim-to-date holds one core at 100% while the other three sit idle. The sims finish correctly, but more slowly than on the M3 MacBook Air. That speed is acceptable for now: the game systems come first.
 
@@ -182,6 +182,49 @@ Each change is measured before and after with `footsim bench`, and keeps the car
   - multi-process AI matches per day (overhead-bound at about 13.5 ms a match);
   - development's minutes total, which grows with a career's length.
 - **Likely small:** `write_meta`, `daily_recovery` and the per-day checks, unless bench shows otherwise.
+
+## 8. Done and measured
+
+### The agent engine, 25 Dec (branch `faster-engine`)
+
+The same results to the last bit, about a quarter less work a match. Measured on the M3 while another batch kept every core busy, before and after in turn, four matches twice each:
+
+| a match | before | after | |
+|---|---|---|---|
+| instructions | 105 G | 76 G | -27% |
+| processor cycles | 39 G | 29 G | -26% |
+| CPU time (busy Mac) | 17.9 s | 13.2 s | -27% |
+
+CPU time depends on how busy the Mac is, and roughly doubles on an efficiency core; instructions (`proc_pid_rusage`) hardly move between runs, so compare those.
+
+**What changed:**
+- **Running** (`movement.py`): the settings it needs are arrays of one, made once (`Rates`). NumPy takes as long to turn a plain number into an array as to work out 22 players from it. Lengths add two columns instead of adding along an axis of two.
+- **The ball** (`actions.py`, `engine.py`): each player's distance to its path is worked out in plain numbers, and nothing more when nobody could reach it (at least half of the ticks it's looked at). A keeper no longer looks for a race to his own side's pass that isn't going towards his goal. The error function's usual case is written out (`core/special.py`).
+- **Shape and marking** (`behaviours.py`, `defence.py`, `attack.py`, `set_pieces.py`): plain numbers for a handful of men, where arrays of 2 to 11 cost more than the sums; no `np.median` for a back line; the ratings a man gets back by are worked out once.
+
+**Proof:** 32 whole matches (every formation and style, random instructions, managers on and off, neutral grounds, deciders, a user's changes and a sending-off). Every tick's positions, speeds and ball, the log, stats and the random generator's last state all hash the same before and after.
+
+**Safe to swap** (checked on 200,000 random numbers each, on the M3): `v.dot(v)` and `x * x + y * y`; `np.sqrt`, `np.exp`, `np.sin` and `np.cos` for `math`'s. **Not the same in the last bit:** `np.hypot` and `math.hypot`; an array's `** 2` and a plain number's (write `x * x`).
+
+**Tried and dropped:** `move` in plain Python (48 µs against NumPy's 42 for 22 players).
+
+### Simulating a month, 25 Dec (branch `faster-engine`)
+
+The same save to the last value (every table compared row by row). Measured as above, from copies of one career:
+
+| from | instructions before | after | CPU time before | after |
+|---|---|---|---|---|
+| 1 September, 30 days, no user club (2,418 full matches) | 294 G | 201 G (-31%) | 48.1 s | 33.2 s |
+| 1 August, 31 days, no user club (transfer window all month) | 398 G | 314 G (-21%) | 67.5 s | 53.0 s |
+| 1 September, 30 days, a League Two manager (his matches on the agent engine) | 907 G | 650 G (-28%) | 155.5 s | 110.7 s |
+
+**What changed:**
+- **Saving a match** (`results.py`): the players' condition, form and bans go in as one statement, not one each. That was the biggest cost of a match nobody watches.
+- **Loading a squad** (`squads.py`): its two widest queries are built once. SQLAlchemy took longer to build them, with a column for each attribute, than SQLite to run them. During an international window only the squad's own players are looked up.
+- **The fast engine** (`quick.py`): what each man on the pitch loses a minute is worked out when somebody goes off or comes on, not every minute.
+- **Development** (`development.py`, `season.py`) and **the market** (`market.py`): what's the same for a whole position group is worked out once; attributes are read in order, not by name.
+
+**What's left:** SQLAlchemy's own handling of about 150,000 small statements in a market month, and the market's look at every squad every day. Both would need a bigger change than this one.
 
 ## Where it goes in the roadmap
 

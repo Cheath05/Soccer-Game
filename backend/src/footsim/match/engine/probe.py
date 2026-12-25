@@ -94,8 +94,8 @@ class ShapeSampler:
             way = "loose"
         else:
             way = "other"
-        defenders = eng.att_points(team, eng.pos[eng.outfield_indices(1 - team)])
-        attackers = eng.att_points(team, eng.pos[eng.outfield_indices(team)])
+        defenders = eng.att_pos(team, eng.outfield_indices(1 - team))
+        attackers = eng.att_pos(team, eng.outfield_indices(team))
         bx, by = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
         self.entries.append({
             "team": team, "possession": number, "way": way,
@@ -111,7 +111,7 @@ class ShapeSampler:
         out = eng.outfield_indices(1 - team)
         if len(out) < 2:
             return
-        pts = eng.att_points(team, eng.pos[out])
+        pts = eng.att_pos(team, out)
         bx, by = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
         ball = np.array([bx, by])
         gaps = norms(pts - ball, axis=1)
@@ -126,7 +126,7 @@ class ShapeSampler:
         mates = [int(j) for j in eng.outfield_indices(team) if int(j) != eng.owner]
         free = 0
         if mates:
-            mate_pts = eng.att_points(team, eng.pos[mates])
+            mate_pts = eng.att_pos(team, mates)
             near = norms(mate_pts - ball, axis=1) < 30
             marked = norms(mate_pts[:, None, :] - pts[None, :, :], axis=2).min(axis=1) < 5
             free = int(np.sum(near & ~marked))

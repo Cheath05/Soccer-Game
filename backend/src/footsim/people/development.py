@@ -25,6 +25,7 @@ A place in the first team is rewarded two ways, the same for every club:
 
 import math
 from dataclasses import dataclass
+from typing import NamedTuple, Self
 
 import numpy as np
 import numpy.typing as npt
@@ -168,6 +169,29 @@ def _group_weights(model: RatingModel, group: PositionGroup) -> FloatArray:
     return result
 
 
+class _Moving(NamedTuple):
+    """How a position group's players move, the same for all of them."""
+
+    weights: FloatArray  # how much their overall values each attribute
+    every: npt.NDArray[np.bool_]  # what a whole-point move lifts...
+    down: npt.NDArray[np.bool_]  # ...and what one down lowers
+    gains: FloatArray  # the chance each attribute is the one that gains a point...
+    declines: FloatArray  # ...or loses one
+    step: float  # the overall a whole-point move makes...
+    step_down: float  # ...or costs
+
+    @classmethod
+    def of(cls, weights: FloatArray, group: PositionGroup, decline_pick: FloatArray) -> Self:
+        every = np.ones(len(ATTRIBUTES), dtype=bool)
+        if group is not PositionGroup.GK:
+            every[_GOALKEEPING] = False
+        down = every.copy()
+        down[_MENTAL] = False  # experience doesn't fade with the legs
+        declines = decline_pick * every
+        return cls(weights, every, down, weights / weights.sum(), declines / declines.sum(),
+                   float(weights[every].sum()), float(weights[down].sum()))
+
+
 def apply_month(rules: DevelopmentDef, model: RatingModel, inp: DevelopmentInput,
                 traits: Traits, progress: FloatArray, rng: np.random.Generator
                 ) -> tuple[FloatArray, FloatArray, npt.NDArray[np.int64]]:
@@ -179,40 +203,31 @@ def apply_month(rules: DevelopmentDef, model: RatingModel, inp: DevelopmentInput
     new = inp.attrs.copy()
     progress = progress.copy()
     moves = np.zeros(len(change), dtype=np.int64)
-    weights = {g: _group_weights(model, g) for g in set(inp.groups)}
     decline_pick = np.full(len(ATTRIBUTES), 0.3)
     for attr, factor in _PHYSICAL_DECLINE.items():
         decline_pick[ATTR_INDEX[attr]] = factor
     decline_pick[_MENTAL] = 0.1
+    moving = {g: _Moving.of(_group_weights(model, g), g, decline_pick) for g in set(inp.groups)}
     for i, group in enumerate(inp.groups):
-        w = weights[group]
-        keeper = group is PositionGroup.GK
-        every = np.ones(len(ATTRIBUTES), dtype=bool)  # what a whole-point move lifts
-        if not keeper:
-            every[_GOALKEEPING] = False
+        w, every, down, gains, declines, step, step_down = moving[group]
         specific = rules.specific_share * change[i]
         if specific > 0:  # a few attributes his position values pick up a point
-            pick = w / w.sum()
+            pick = gains
             if inp.focus is not None:
                 pick = (1 - inp.focus[i].sum()) * pick + inp.focus[i]
             per_point = float((w * pick).sum())
         else:  # physical attributes go first
-            pick = decline_pick * every
-            pick = pick / pick.sum()
+            pick = declines
             per_point = float((w * pick).sum())
         if per_point > 0 and specific != 0:
             for _ in range(int(rng.poisson(abs(specific) / per_point))):
                 a = int(rng.choice(len(ATTRIBUTES), p=pick))
                 new[i, a] += 1 if specific > 0 else -1
         progress[i] += (1 - rules.specific_share) * change[i]
-        step = float(w[every].sum())  # the overall a whole-point move makes
         while step > 0 and progress[i] >= step:
             new[i, every] += 1
             progress[i] -= step
             moves[i] += 1
-        down = every.copy()
-        down[_MENTAL] = False  # experience doesn't fade with the legs
-        step_down = float(w[down].sum())
         while step_down > 0 and progress[i] <= -step_down:
             new[i, down] -= 1
             progress[i] += step_down

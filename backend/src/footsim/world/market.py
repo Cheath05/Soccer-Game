@@ -19,7 +19,6 @@ import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
-from operator import itemgetter
 from typing import Any
 from weakref import WeakKeyDictionary
 
@@ -136,9 +135,9 @@ def _matched(players: _Players, rows: Sequence[Sequence[Any]]
              ) -> tuple[npt.NDArray[np.int64], list[Sequence[Any]]]:
     """The market's players among ``rows`` (a player's id first): their rows in the market,
     and those rows, in order. Others (college and pool players, the retired) are left out."""
-    index = players.index
-    kept = [r for r in rows if int(r[0]) in index]
-    return np.array([index[int(r[0])] for r in kept], dtype=np.int64), kept
+    row_of = players.index.get
+    kept = [(k, r) for r in rows if (k := row_of(r[0])) is not None]
+    return np.array([k for k, _ in kept], dtype=np.int64), [r for _, r in kept]
 
 
 def _players(conn: Connection, world: World, meta: CareerMeta, day: date) -> _Players:
@@ -162,16 +161,16 @@ def read_players(conn: Connection, world: World, only: Iterable[int] | None = No
     # them out here keeps them out of every club's view, search and offer, and the cache smaller.
     result = conn.execute(text(
         "SELECT p.person_id AS id, pe.birth_date AS birth, p.reputation AS reputation, "
-        "COALESCE(p.value_premium, 0) AS premium, a.* FROM player p "
+        f"COALESCE(p.value_premium, 0) AS premium, {', '.join(f'a.{a}' for a in ATTRIBUTES)} "
+        "FROM player p "
         "JOIN person pe ON pe.id = p.person_id JOIN player_attr a ON a.player_id = p.person_id "
         f"WHERE p.retired_on IS NULL AND p.person_id NOT IN ({IN_COLLEGE_SQL}) "
         f"AND p.person_id NOT IN ({IN_POOL_SQL}) {which}"
         "ORDER BY p.person_id"))
-    ratings = itemgetter(*map(list(result.keys()).index, ATTRIBUTES))  # by place: far quicker
     rows = result.all()
     ids = np.array([r.id for r in rows], dtype=np.int64)
     index = {int(i): n for n, i in enumerate(ids)}
-    attrs = np.array([ratings(r) for r in rows], dtype=float).reshape(-1, len(ATTRIBUTES))
+    attrs = np.array([r[4:] for r in rows], dtype=float).reshape(-1, len(ATTRIBUTES))
     by_group = world.model.group_overalls(attrs)
     in_group = {g.value: np.asarray(by_group[g], dtype=float) for g in PositionGroup}
     can_play = {g: np.zeros(len(ids), dtype=bool) for g in GROUPS}

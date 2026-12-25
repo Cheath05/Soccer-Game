@@ -5,7 +5,7 @@ from collections import defaultdict
 from datetime import date
 
 import numpy as np
-from sqlalchemy import Connection, select, text
+from sqlalchemy import Connection, bindparam, select, text
 
 from footsim.domain.attributes import ATTRIBUTES
 from footsim.importers.generate import age_on
@@ -47,6 +47,14 @@ _NATIONAL_SQUAD_SQL = text("""
 _GUEST_SQUAD_SQL = text(str(_NATIONAL_SQUAD_SQL).replace("national_squad", "guest_player"))
 
 
+# Built once: with a column for each attribute, building them took longer than running them.
+_ATTRS = select(player_attr.c.player_id, *(player_attr.c[a] for a in ATTRIBUTES)).where(
+    player_attr.c.player_id.in_(bindparam("ids", expanding=True)))
+_POSITIONS = select(player_position.c.player_id, player_position.c.position,
+                    player_position.c.familiarity).where(
+    player_position.c.player_id.in_(bindparam("ids", expanding=True)))
+
+
 def display_name(first: str, last: str, known_as: str | None) -> str:
     return known_as or f"{first} {last}".strip()
 
@@ -71,21 +79,18 @@ def load_squad(conn: Connection, club_id: int, day: date) -> list[SquadPlayer]:
     from footsim.world.international.common import away_players
     from footsim.world.international.discipline import banned
 
-    away = set() if national else away_players(conn, day)
+    ids = [r.id for r in rows]
+    away = set() if national else away_players(conn, day, ids)
     # A national team's players: its own bans (none for a friendly), not their clubs'.
     bans = banned(conn, club_id, day) if national else set()
-    ids = [r.id for r in rows]
     if not ids:
         return []
-    attrs = {
-        r[0]: np.array(r[1:], dtype=np.float64)
-        for r in conn.execute(select(player_attr.c.player_id,
-                                     *(player_attr.c[a] for a in ATTRIBUTES))
-                              .where(player_attr.c.player_id.in_(ids)))
-    }
+    found = conn.execute(_ATTRS, {"ids": ids}).all()
+    attrs = dict(zip((r[0] for r in found),
+                     np.array([r[1:] for r in found], dtype=np.float64), strict=True))
     positions: dict[int, dict[str, int]] = defaultdict(dict)
-    for r in conn.execute(select(player_position).where(player_position.c.player_id.in_(ids))):
-        positions[r.player_id][r.position] = r.familiarity
+    for player_id, position, familiarity in conn.execute(_POSITIONS, {"ids": ids}).all():
+        positions[player_id][position] = familiarity
     squad = []
     for r in rows:
         fams = positions[r.id]

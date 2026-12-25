@@ -4,7 +4,7 @@ which players are made-up home-based ones (kept out of the market, loans and tra
 import json
 from datetime import date
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, bindparam, text
 
 from footsim.world.context import World
 
@@ -15,16 +15,21 @@ TYPE = "international"  # competition.type of every national-team competition
 # Competition types whose fixtures don't hold up a season's rollover (they run into July).
 SUMMER_TYPES = (TYPE, "club_world_cup")
 AWAY_KEY = "intl_away"  # game_meta: the window the called-up players are away for
+_AWAY_AMONG = text("SELECT player_id FROM national_squad WHERE player_id IN :ids").bindparams(
+    bindparam("ids", expanding=True))
 FRIENDLY = "INTL_FRIENDLY"  # the friendlies' competition key, and their fixtures' stage
 
 
-def away_players(conn: Connection, day: date) -> set[int]:
-    """The players away with their national teams on ``day`` (none outside a window)."""
+def away_players(conn: Connection, day: date, among: list[int] | None = None) -> set[int]:
+    """The players away with their national teams on ``day`` (none outside a window), or just
+    those ``among`` these ids."""
     value = conn.execute(text("SELECT value FROM game_meta WHERE key = :k"),
                          {"k": AWAY_KEY}).scalar()
     window = json.loads(value) if value is not None else None
     if not isinstance(window, dict) or not (window["start"] <= day.isoformat() <= window["end"]):
         return set()
+    if among is not None:
+        return set(conn.execute(_AWAY_AMONG, {"ids": among}).scalars())
     return {int(r[0]) for r in conn.execute(text("SELECT player_id FROM national_squad"))}
 
 

@@ -195,7 +195,7 @@ class ManagerAI:
                     if eng.group[i] is not PositionGroup.GK]
         if len(outfield) < 4:
             return
-        theirs = eng.att_points(rival, eng.pos[outfield])
+        theirs = eng.att_pos(rival, outfield)
         back = float(np.mean(np.sort(theirs[:, 0])[:4]))
         self.line_seen.append((eng.t, back / (LENGTH - bx)))
         if bx < p.press_zone and eng.owner >= 0 and int(eng.team_of[eng.owner]) == self.team:

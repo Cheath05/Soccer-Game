@@ -69,11 +69,11 @@ def reckon(eng: "MatchEngine") -> None:
     dx = spots[None, :, 0] - eng.pos[:, 0, None]
     dy = spots[None, :, 1] - eng.pos[:, 1, None]
     need = np.sqrt(dx * dx + dy * dy)
-    pace = (eng.vel[:, 0, None] * dx + eng.vel[:, 1, None] * dy) / np.maximum(need, 1e-6)
+    pace = (eng.vel[:, 0, None] * dx + eng.vel[:, 1, None] * dy) / np.maximum(need, movement.TINY)
     waits = np.maximum(0.0, reaction(eng) - (eng.t - eng.free_since))
     can = REACH + movement.run_distance(eng, _EVERYONE, TIMES[None, :] - waits[:, None], pace)
     there = playable[None, :] & (can >= need)
-    first = np.argmax(there, axis=1)
+    first = there.argmax(axis=1)
     rows = _EVERYONE[:, 0]
     late = ~there[rows, first]
     first[late] = len(TIMES) - 1  # not before it has stopped: he goes to where it will be

@@ -11,6 +11,7 @@ goes to meet it (``_meet_ball``).
 """
 
 import math
+from functools import cache
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -18,18 +19,23 @@ import numpy as np
 from footsim.defs.formations import Phase
 from footsim.defs.positions import PositionGroup
 from footsim.match.engine import attack, chase, defence, set_pieces
+from footsim.match.engine.movement import NONE
 from footsim.match.engine.pitch import LENGTH, MID_Y, WIDTH, clip, norm, norms
 from footsim.match.engine.state import TAKER_REACH, UPDATE, Restart
 
 if TYPE_CHECKING:
     from footsim.match.engine.engine import MatchEngine
 
+# Nobody's place in the shape is nearer the edge of the pitch than this.
+_LEAST = np.tile([1.0, 1.5], (11, 1))
+_MOST = np.tile([LENGTH - 1.0, WIDTH - 1.5], (11, 1))
+
 
 def update_targets(eng: "MatchEngine") -> None:
-    eng.urgent[:] = False
-    eng.effort[:] = 0.0
-    eng.running[:] = False
-    eng.settle[:] = False
+    eng.urgent.fill(False)
+    eng.effort.fill(0.0)
+    eng.running.fill(False)
+    eng.settle.fill(False)
     if eng.owner < 0 and eng.state in ("pass", "loose"):
         chase.reckon(eng)
     # The side with the ball first: the other one answers what it's doing now, whichever is home.
@@ -79,6 +85,13 @@ def _reference(eng: "MatchEngine", team: int) -> tuple[float, float]:
     return eng.to_att(team, min(max(x, 0.0), LENGTH), min(max(y, 0.0), WIDTH))
 
 
+@cache
+def _follows(up: float, across: float) -> np.ndarray:
+    """How much of the way to where it's going each of eleven men's places eases over in one
+    update, in so many seconds up the pitch and across it."""
+    return np.tile(1 - np.exp(-UPDATE / np.array([up, across])), (11, 1))
+
+
 def _team(eng: "MatchEngine", team: int, attacking: bool) -> None:
     idx = eng.team_indices(team)
     if len(idx) == 0:
@@ -112,8 +125,7 @@ def _team(eng: "MatchEngine", team: int, attacking: bool) -> None:
     else:
         places, three, width = defence.places(eng, team, layout, bx, by)
         back, front = three[0], three[2]
-    places[:, 0] = clip(places[:, 0], 1.0, LENGTH - 1.0)
-    places[:, 1] = clip(places[:, 1], 1.5, WIDTH - 1.5)
+    places = clip(places, _LEAST[:len(places)], _MOST[:len(places)])
     if eng.debug:
         eng.shape_debug[team] = {
             "phase": "set_piece" if restart is not None else _phase(eng, bx, attacking).value,
@@ -136,14 +148,15 @@ def _team(eng: "MatchEngine", team: int, attacking: bool) -> None:
         eng.target[idx] = eng.att_points(team, places)
         return
     # Everyone's place follows the ball with a little lag: least when he has to drop back with it.
-    settled = eng.att_points(team, eng.place[idx])
+    rules = eng.defs.shape.defending
+    settled = eng.att_points(team, eng.place.take(idx, axis=0))
+    way = places - settled
     if attacking:
-        settled += (places - settled) * (1 - math.exp(-UPDATE / eng.defs.attack.shape.ease))
+        ease = eng.defs.attack.shape.ease
+        settled += way * _follows(ease, ease)[:len(way)]
     else:
-        rules = eng.defs.shape.defending
-        ease = np.full_like(places, rules.ease_up)
-        ease[places[:, 0] < settled[:, 0], 0] = rules.ease
-        settled += (places - settled) * (1 - np.exp(-UPDATE / ease))
+        settled += way * np.where(way < NONE, _follows(rules.ease, rules.ease_up)[:len(way)],
+                                  _follows(rules.ease_up, rules.ease_up)[:len(way)])
     eng.place[idx] = eng.att_points(team, settled)
 
     if eng.t < eng.box_until and _box_is_live(eng):
@@ -169,9 +182,9 @@ def _team(eng: "MatchEngine", team: int, attacking: bool) -> None:
         eng.running[receiver] = False
     elif attacking and receiver < 0 and eng.state in ("loose", "pass"):
         # Our loose ball: whoever gets there first goes to get it.
-        chaser = min((int(i) for i in idx if eng.group[i] is not PositionGroup.GK),
-                     key=lambda i: float(eng.meet_at[i]), default=None)
-        if chaser is not None:
+        men = eng.outfield_indices(team)
+        if len(men):
+            chaser = int(men[eng.meet_at[men].argmin()])
             eng.target[chaser] = eng.meet_spot[chaser]
             eng.urgent[chaser] = True
             eng.running[chaser] = False
@@ -201,8 +214,8 @@ def _react(eng: "MatchEngine", idx: np.ndarray, targets: np.ndarray, team: int) 
     low, high = rules.reaction
     if since >= high:
         return
-    away = norms(eng.pos[idx] - eng.ball, axis=1)
-    nearest = np.argsort(away, kind="stable")[:rules.at_once].tolist()
+    away = norms(eng.pos.take(idx, axis=0) - eng.ball, axis=1)
+    nearest = away.argsort(kind="stable")[:rules.at_once].tolist()
     for k, i in enumerate(idx.tolist()):
         if k in nearest or eng.group[i] is PositionGroup.GK:
             continue
@@ -283,7 +296,7 @@ def _stay_in_the_box(eng: "MatchEngine", team: int, idx: np.ndarray,
             targets[k] = eng.to_att(team, *run)
             eng.urgent[i] = eng.settle[i] = True
     layout = eng.layout(team)
-    own = eng.att_points(team, eng.pos[idx])
+    own = eng.att_pos(team, idx)
     ball = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
     if not attacking:
         defence._press(eng, team, idx.tolist(), layout, targets, own, *ball)

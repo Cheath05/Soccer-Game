@@ -766,9 +766,10 @@ def develop_players(conn: Connection, world: World, meta: CareerMeta, day: date,
         WHERE pl.retired_on IS NULL
         ORDER BY p.id
     """), {"since": (day - timedelta(days=365)).isoformat(), "day": day.isoformat()}).all()
-    attrs_rows = {r.player_id: r for r in conn.execute(select(player_attr))}
+    attrs_rows = {pid: values for pid, *values in conn.execute(select(
+        player_attr.c.player_id, *(player_attr.c[a] for a in ATTRIBUTES)))}
     ids = [r.id for r in rows]
-    matrix = np.array([[getattr(attrs_rows[i], a) for a in ATTRIBUTES] for i in ids], dtype=float)
+    matrix = np.array([attrs_rows[i] for i in ids], dtype=float)
     groups = [world.defs.positions[r.position or "CM"].group for r in rows]
     potential = np.array([r.pa_hidden for r in rows], dtype=float)
     traits, progress, trend, boost = _development_state(conn, world, meta, day, ids, potential)

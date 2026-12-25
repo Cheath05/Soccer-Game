@@ -22,6 +22,7 @@ from footsim.match.engine.pitch import (
     WIDTH,
     clip,
     norm,
+    norms,
     offside_line,
 )
 
@@ -30,6 +31,9 @@ if TYPE_CHECKING:
 
 KICK_DISTANCE = 9.15  # opponents at corners, free kicks and kick-offs
 THROW_DISTANCE = 2.0
+# Nobody waits nearer the edge of the pitch than this.
+_LEAST = np.tile([0.5, 0.5], (11, 1))
+_MOST = np.tile([LENGTH - 0.5, WIDTH - 0.5], (11, 1))
 Array = np.ndarray
 
 
@@ -40,7 +44,7 @@ def arrange(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array,
     assert restart is not None
     spot = np.array(eng.to_att(team, *restart.spot))
     variant = restart.variant
-    outfield = [k for k, i in enumerate(idx)
+    outfield = [k for k, i in enumerate(idx.tolist())
                 if eng.group[i] is not PositionGroup.GK and i != restart.taker]
     if variant in ("kickoff", "kickoff_after_goal"):
         _kickoff(eng, team, targets, outfield, attacking)
@@ -67,8 +71,7 @@ def arrange(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array,
     # Everyone else keeps their shape; the opponents keep their distance.
     if not attacking:
         _keep_distance(targets, outfield, spot, variant)
-    targets[:, 0] = clip(targets[:, 0], 0.5, LENGTH - 0.5)
-    targets[:, 1] = clip(targets[:, 1], 0.5, WIDTH - 0.5)
+    targets[:] = clip(targets, _LEAST[:len(targets)], _MOST[:len(targets)])
 
 
 def _heading(eng: "MatchEngine", i: int) -> float:
@@ -197,7 +200,7 @@ def _box_defence(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array,
     opponents = eng.team_indices(1 - team)
     threats = [int(j) for j in opponents
                if eng.group[int(j)] is not PositionGroup.GK]
-    threat_pts = eng.att_points(team, eng.pos[threats]) if threats else np.zeros((0, 2))
+    threat_pts = eng.att_pos(team, threats) if threats else np.zeros((0, 2))
     in_box = [p for p in threat_pts if p[0] <= BOX_DEPTH + 2 and abs(p[1] - MID_Y) <= BOX_HALF]
     in_box.sort(key=lambda p: float(np.hypot(p[0], p[1] - MID_Y)))
     for k, target in zip(markers, in_box, strict=False):
@@ -215,17 +218,16 @@ def _throw_in(eng: "MatchEngine", team: int, idx: np.ndarray, targets: Array,
         options = [(spot[0] + 10.0, spot[1] - toward * 4.0),    # up the line
                    (spot[0] - 9.0, spot[1] - toward * 5.0),     # back down the line
                    (spot[0] + 1.0, spot[1] - toward * 13.0)]    # infield
-        nearest = sorted(outfield, key=lambda k: float(norm(
-            eng.att_points(team, eng.pos[[int(idx[k])]])[0] - spot)))
+        away = norms(eng.att_pos(team, idx) - spot, axis=1).tolist()
+        nearest = sorted(outfield, key=lambda k: away[k])
         for k, target in zip(nearest, options, strict=False):
             targets[k] = target
     else:
         # The nearest defenders pick up the options, goal-side.
-        rivals = [int(j) for j in eng.team_indices(1 - team)
-                  if eng.group[int(j)] is not PositionGroup.GK]
-        rival_pts = eng.att_points(team, eng.pos[rivals]) if rivals else np.zeros((0, 2))
-        close = sorted(rival_pts.tolist(), key=lambda p: float(np.hypot(*(np.array(p) - spot))))
-        nearest = sorted(outfield, key=lambda k: float(norm(targets[k] - spot)))
+        rivals = eng.att_pos(team, eng.outfield_indices(1 - team))
+        close = rivals[np.hypot(*(rivals - spot).T).argsort(kind="stable")].tolist()
+        away = norms(targets - spot, axis=1).tolist()
+        nearest = sorted(outfield, key=lambda k: away[k])
         for k, point in zip(nearest[:3], close[:3], strict=False):
             targets[k] = (point[0] - 1.5, point[1])
 
@@ -315,9 +317,10 @@ def _keep_distance(targets: Array, outfield: list[int], spot: Array, variant: st
               "penalty": KICK_DISTANCE}.get(variant)
     if radius is None:
         return
+    away = norms(targets - spot, axis=1).tolist()
     for k in outfield:
-        gap = targets[k] - spot
-        distance = float(norm(gap))
+        distance = away[k]
         if distance < radius:
+            gap = targets[k] - spot
             direction = gap / distance if distance > 1e-6 else np.array([-1.0, 0.0])
             targets[k] = spot + direction * radius

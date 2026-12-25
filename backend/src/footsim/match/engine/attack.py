@@ -71,23 +71,25 @@ def places(eng: "MatchEngine", team: int, layout: Layout, bx: float, by: float
     first, second = rules.between
     up = clamp((bx - first) / (second - first), 0.0, 1.0)
     back = bx - (far + (near - far) * up)
-    theirs = eng.att_points(team, eng.pos[eng.outfield_indices(1 - team)])[:, 0]
+    theirs = eng.att_pos(team, eng.outfield_indices(1 - team))[:, 0]
     if len(theirs) > 2:
-        back = max(back, float(np.partition(theirs, 1)[1]) - rules.meets)
+        theirs.partition(1)  # their second-last man in second place
+        back = max(back, float(theirs[1]) - rules.meets)
     back = clamp(back + push, low, high + push)
     long, short = rules.length
     front = back + long + (short - long) * up + push * 0.5
-    line = offside_line(eng.att_points(team, eng.pos[eng.team_indices(1 - team)]), bx)
+    line = offside_line(eng.att_pos(team, eng.team_indices(1 - team)), bx)
     front = min(front + rules.pins * clamp(line - 1.0 - front, 0.0, rules.reach), rules.front)
     width = float(eng.effect(team, "width").width)
-    form = phase_mix(layout.places, rules.phases, bx)
-    result = np.empty_like(form)
-    result[:, 0] = back + (form[:, 0] - X_BACK) * (front - back) / (X_FRONT - X_BACK)
-    result[:, 1] = MID_Y + (form[:, 1] - 0.5) * width + (by - MID_Y) * rules.shift
+    slid = (by - MID_Y) * rules.shift
+    result = np.array([(back + (x - X_BACK) * (front - back) / (X_FRONT - X_BACK),
+                        MID_Y + (y - 0.5) * width + slid)
+                       for x, y in phase_mix(layout.places, rules.phases, bx).tolist()])
     return result, (back, front), width
 
 
-def phase_mix(rows: dict[Phase, Array], centres: dict[Phase, float], bx: float) -> Array:
+def phase_mix[T: (Array, float)](rows: dict[Phase, T], centres: dict[Phase, float],
+                                 bx: float) -> T:
     """The formation (or whatever else of it goes by phase) with the ball at ``bx``: a mix of the
     two phases it lies between."""
     before, at = None, 0.0
@@ -119,9 +121,9 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
     shape = eng.shapes[team]
     bx, by = ball
     players = idx.tolist()
-    own = eng.att_points(team, eng.pos[idx])
+    own = eng.att_pos(team, idx)
     opps = eng.team_indices(1 - team)
-    opp_pts = eng.att_points(team, eng.pos[opps])
+    opp_pts = eng.att_pos(team, opps)
     line = offside_line(opp_pts, bx)
     carrier = eng.owner if eng.owner >= 0 and int(eng.team_of[eng.owner]) == team else -1
     if eng.debug:
@@ -136,7 +138,7 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
     shape.carrier = carrier
 
     leans = phase_mix(layout.leans, rules.shape.phases, bx)
-    targets: Array = place + eng.offset[idx]
+    targets: Array = place + eng.offset.take(idx, axis=0)
     _hold_width(eng, team, players, layout, leans, targets, bx, by)
     waiting = line - eng.margin[idx]  # nobody waits offside
     np.minimum(targets[:, 0], waiting, out=targets[:, 0])
@@ -180,14 +182,14 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
     if eng.state == "shot" or (eng.state == "loose" and eng.rebound):
         _follow_in(eng, players, layout, targets, own)
     # Anyone caught beyond their last line gets back onside.
-    for k in np.flatnonzero(own[:, 0] > max(line, bx) - 0.2).tolist():
+    for k in (own[:, 0] > max(line, bx) - 0.2).nonzero()[0].tolist():
         i = players[k]
         if i != carrier and not (eng.intent[i] is Intent.IN_BEHIND and not eng.running[i]):
             eng.effort[i] = max(float(eng.effort[i]), rules.shape.onside)
     # A man out of his place gets back to it at the pace that takes.
     gaps = norms(targets - own, axis=1)
     pace = gaps / (rules.shape.catch_up * eng.top[idx])
-    for k in np.flatnonzero(pace > eng.defs.movement.gaits.jog).tolist():
+    for k in (pace > eng.rates.jog).nonzero()[0].tolist():
         i = players[k]
         if not eng.intent[i]:
             eng.effort[i] = max(float(eng.effort[i]), min(rules.shape.hurries, float(pace[k])))
@@ -370,7 +372,7 @@ def _set_off(eng: "MatchEngine", i: int, what: int, x: float, y: float, line: fl
         r = rules.behind
         eng.margin[i] = margin(eng, i)
         theirs = eng.outfield_indices(1 - int(eng.team_of[i]))
-        gap = _channel(r, eng.att_points(int(eng.team_of[i]), eng.pos[theirs]), line, x, y,
+        gap = _channel(r, eng.att_pos(int(eng.team_of[i]), theirs), line, x, y,
                        float(eng.rng.normal(0, r.misread * raw)))
         eng.spot[i] = (min(line + r.beyond, LENGTH - r.short), gap + (MID_Y - gap) * r.bends)
         # When he'll be where he wants it: a little short of the line, at a run.

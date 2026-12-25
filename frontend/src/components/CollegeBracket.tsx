@@ -1,15 +1,15 @@
-import { Card, Group, NativeSelect, ScrollArea, Stack, Text } from '@mantine/core'
+import { Card, NativeSelect, SimpleGrid, Stack, Text } from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import type { Bracket, BracketMatch, BracketSide } from '../api/americas'
 import { shortDate } from '../lib/format'
-import { useDevice } from '../lib/device'
+import { collegeTree } from '../lib/bracket'
+import BracketTree from './BracketTree'
 import ClubLink from './ClubLink'
 
-// A college tournament's bracket (api/college.py /bracket): the NCAA's or a conference's. Matches
-// 2i and 2i+1 of a round feed match i of the next, so on a computer the rounds stand side by side
-// as a tree (each match centred on the two it comes from); on a phone, one round at a time.
+// A college tournament's bracket (api/college.py /bracket): the NCAA's or a conference's, whole
+// (BracketTree.tsx) or a round at a time.
 
 /** The first round with a match still to be decided (byes aside), or the last round. */
 function liveRound(bracket: Bracket): number {
@@ -18,25 +18,14 @@ function liveRound(bracket: Bracket): number {
 }
 
 export default function CollegeBracket({ bracket, empty }: { bracket: Bracket; empty: string }) {
-  const { phone } = useDevice()
-  const total = bracket.rounds.length
-  // On a computer the tree shows at most five rounds (16 rows); from the live round on, once it's
-  // under way.
-  const [start, setStart] = useState<number | null>(null)
-  const [phoneRound, setPhoneRound] = useState<number | null>(null)
-  if (total === 0) {
+  const tree = useMemo(() => collegeTree(bracket.rounds), [bracket.rounds])
+  if (bracket.rounds.length === 0) {
     return (
       <Text size="sm" c="dimmed">
         {empty}
       </Text>
     )
   }
-  const live = liveRound(bracket)
-  // Once it's over, the whole tree that fits; while it's on, from the round being played.
-  const from = start ?? (bracket.champion ? Math.max(0, total - 5) : Math.max(0, total - 5, Math.min(live, total - 2)))
-  const round = phoneRound ?? live
-  const rounds = bracket.rounds.map((r) => ({ value: String(r.round), label: `${r.name} · ${shortDate(r.date)}` }))
-
   return (
     <Stack gap="sm">
       {bracket.champion && (
@@ -47,67 +36,24 @@ export default function CollegeBracket({ bracket, empty }: { bracket: Bracket; e
           </Text>
         </Card>
       )}
-      {phone ? (
-        <>
-          <NativeSelect aria-label="Round" value={String(round)} onChange={(e) => setPhoneRound(Number(e.currentTarget.value))} data={rounds} />
-          <Stack gap={8}>
-            {bracket.rounds[round].matches.map((m) => (
-              <MatchCard key={m.index} match={m} />
-            ))}
-          </Stack>
-        </>
-      ) : (
-        <>
-          {total > 2 && (
-            <Group gap="xs">
-              <Text size="sm" c="dimmed">
-                From
-              </Text>
-              <NativeSelect
-                size="xs"
-                aria-label="From round"
-                value={String(from)}
-                onChange={(e) => setStart(Number(e.currentTarget.value))}
-                data={bracket.rounds.slice(0, total - 1).map((r) => ({ value: String(r.round), label: r.name }))}
-              />
-            </Group>
-          )}
-          <Tree bracket={bracket} from={from} />
-        </>
-      )}
+      <BracketTree tree={tree} byRound={<Rounds bracket={bracket} />} />
     </Stack>
   )
 }
 
-function Tree({ bracket, from }: { bracket: Bracket; from: number }) {
-  const shown = bracket.rounds.slice(from)
-  const rows = shown[0].matches.length
+/** One round at a time, from the one being played. */
+function Rounds({ bracket }: { bracket: Bracket }) {
+  const [picked, setPicked] = useState<number | null>(null)
+  const round = picked ?? liveRound(bracket)
   return (
-    <ScrollArea type="auto" offsetScrollbars>
-      <div
-        className="fs-bracket"
-        style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(190px, 1fr))`, gridTemplateRows: `auto repeat(${rows}, minmax(64px, auto))` }}
-      >
-        {shown.map((r, column) => (
-          <div key={`h${r.round}`} className="fs-bracket-head" style={{ gridColumn: column + 1, gridRow: 1 }}>
-            <span className="fs-label">{r.name}</span>
-            <Text size="xs" c="dimmed">
-              {shortDate(r.date)}
-            </Text>
-          </div>
+    <Stack gap="xs">
+      <NativeSelect aria-label="Round" value={String(round)} onChange={(e) => setPicked(Number(e.currentTarget.value))} data={bracket.rounds.map((r) => ({ value: String(r.round), label: `${r.name} · ${shortDate(r.date)}` }))} />
+      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing={8}>
+        {bracket.rounds[round].matches.map((m) => (
+          <MatchCard key={m.index} match={m} />
         ))}
-        {shown.map((r, column) =>
-          r.matches.map((m) => {
-            const span = 2 ** column
-            return (
-              <div key={`${r.round}-${m.index}`} className="fs-bracket-cell" style={{ gridColumn: column + 1, gridRow: `${m.index * span + 2} / span ${span}` }}>
-                <MatchCard match={m} />
-              </div>
-            )
-          }),
-        )}
-      </div>
-    </ScrollArea>
+      </SimpleGrid>
+    </Stack>
   )
 }
 

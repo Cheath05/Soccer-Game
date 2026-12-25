@@ -1,9 +1,10 @@
-import { Badge, Box, Group, SimpleGrid, Stack, Text } from '@mantine/core'
-import type { CSSProperties, ReactNode } from 'react'
+import { Box, Group, SimpleGrid, Stack, Text } from '@mantine/core'
+import { type ReactNode, useMemo } from 'react'
 
 import type { Career } from '../../api/types'
-import { aggregate, feedsText, r16Of, SHORT } from './bracketModel'
+import { aggregate, europeTree, feedsText, r16Of, SHORT } from './bracketModel'
 import type { BNode, BracketModel } from './bracketModel'
+import BracketTree from '../BracketTree'
 import { dateList, dayDate } from './shared'
 import TieCard from './TieCard'
 
@@ -107,42 +108,17 @@ function RoundHead({ model, round }: { model: BracketModel; round: number }) {
   )
 }
 
-const GAP = 18
-const LINE = 'var(--mantine-color-default-border)'
-
-/** The lines from a tie to the one it feeds: a stub, the bar joining it to its pair, and the
- * stub out to the next card. A semi-final just runs straight across to the final. */
-function Connector({ side, role }: { side: 'L' | 'R'; role: 'top' | 'bottom' | 'straight' }) {
-  const line: CSSProperties = { position: 'absolute', background: LINE }
-  const near = side === 'L' ? { left: 0 } : { right: 0 }
-  const far = side === 'L' ? { right: 0 } : { left: 0 }
-  const mid = side === 'L' ? { left: GAP / 2 - 1 } : { right: GAP / 2 - 1 }
-  return (
-    <div aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, width: GAP, [side === 'L' ? 'left' : 'right']: '100%', pointerEvents: 'none' }}>
-      {role === 'straight' ? (
-        <div style={{ ...line, top: 'calc(50% - 1px)', height: 2, left: 0, right: 0 }} />
-      ) : (
-        <>
-          <div style={{ ...line, ...near, top: 'calc(50% - 1px)', height: 2, width: GAP / 2 }} />
-          <div style={{ ...line, ...mid, width: 2, top: role === 'top' ? '50%' : 0, bottom: role === 'top' ? 0 : '50%' }} />
-          <div style={{ ...line, ...far, height: 2, width: GAP / 2, [role === 'top' ? 'bottom' : 'top']: -1 }} />
-        </>
-      )}
-    </div>
-  )
-}
-
 /** The play-off ties, in the order of the round-of-16 ties they feed. */
-function Playoff({ model, userId, cols, selected, onSelect, inline, career }: ViewProps & { cols: number; inline: boolean }) {
+function Playoff({ model, userId, selected, onSelect, career }: ViewProps) {
   const ties = [...(model.nodes[0] ?? [])].sort((x, y) => r16Of(model, x) - r16Of(model, y))
   return (
     <Stack gap="xs">
       <RoundHead model={model} round={0} />
-      <SimpleGrid cols={cols} spacing="xs">
+      <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="xs">
         {ties.map((n) => (
           <div key={n.id}>
             <Card node={n} userId={userId} open={selected === n.id} onToggle={onSelect} footer={feedsText(model, n)} />
-            {inline && selected === n.id && n.tie && <Legs node={n} model={model} userId={userId} career={career} />}
+            {selected === n.id && n.tie && <Legs node={n} model={model} userId={userId} career={career} />}
           </div>
         ))}
       </SimpleGrid>
@@ -167,73 +143,14 @@ export interface ViewProps {
   onSelect: (id: string) => void
 }
 
-/** On a computer: the play-off as a block of feeders over a bracket whose two halves meet in the
- * final in the middle. Clicking a tie shows its legs under the bracket. */
-export function BracketDesktop(props: ViewProps) {
-  const { model, userId, selected, onSelect, career } = props
-  const nr16 = model.nodes[1]?.length ?? 8
-  const rows = Math.max(1, nr16 / 2)
-  const cells: ReactNode[] = []
-  const heads: ReactNode[] = []
-  // columns 1..7: R16, QF, SF (top half), final, SF, QF, R16 (bottom half)
-  const layout: { round: number; col: number; side: 'L' | 'R' | null; half: 0 | 1 | null }[] = [
-    { round: 1, col: 1, side: 'L', half: 0 },
-    { round: 2, col: 2, side: 'L', half: 0 },
-    { round: 3, col: 3, side: 'L', half: 0 },
-    { round: 4, col: 4, side: null, half: null },
-    { round: 3, col: 5, side: 'R', half: 1 },
-    { round: 2, col: 6, side: 'R', half: 1 },
-    { round: 1, col: 7, side: 'R', half: 1 },
-  ]
-  for (const { round, col, side, half } of layout) {
-    heads.push(
-      <div key={`h${col}`} style={{ gridColumn: col, gridRow: 1, paddingBottom: 4 }}>
-        <RoundHead model={model} round={round} />
-        {round === 1 && half !== null && (
-          <Badge size="xs" variant="light" color="gray" mt={2}>
-            {half === 0 ? 'Top half' : 'Bottom half'}
-          </Badge>
-        )}
-      </div>,
-    )
-    const all = model.nodes[round] ?? []
-    const perHalf = half === null ? all.length : all.length / 2
-    const span = rows / perHalf
-    all.forEach((n, idx) => {
-      if (half !== null && Math.floor(idx / perHalf) !== half) return
-      const i = half === null ? 0 : idx % perHalf
-      const role = side === null ? null : perHalf === 1 ? 'straight' : i % 2 === 0 ? 'top' : 'bottom'
-      cells.push(
-        <div
-          key={n.id}
-          style={{ gridColumn: col, gridRow: `${2 + i * span} / span ${span}`, position: 'relative', display: 'flex', alignItems: 'center', padding: '4px 0' }}
-        >
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <Card node={n} userId={userId} open={selected === n.id} onToggle={onSelect} />
-          </div>
-          {side && role && <Connector side={side} role={role} />}
-        </div>,
-      )
-    })
-  }
+/** The whole bracket, from the play-off to the final. Choosing a tie shows its legs under it. */
+export function BracketWhole(props: ViewProps) {
+  const { model, userId, career, selected, onSelect } = props
+  const tree = useMemo(() => europeTree(model), [model])
   const chosen = selected ? model.nodes.flat().find((n) => n.id === selected) : undefined
   return (
     <Stack gap="md">
-      <Playoff {...props} cols={4} inline={false} />
-      <Box style={{ overflowX: 'auto' }} pb="xs">
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(7, minmax(140px, 1fr))',
-            gridTemplateRows: `auto repeat(${rows}, minmax(80px, auto))`,
-            columnGap: GAP,
-            minWidth: 7 * 140 + 6 * GAP,
-          }}
-        >
-          {heads}
-          {cells}
-        </div>
-      </Box>
+      <BracketTree tree={tree} byRound={<ByRound {...props} />} onOpen={onSelect} open={selected} />
       {chosen?.tie && (
         <Box maw={380}>
           <Text size="sm" fw={600} mb={4}>
@@ -246,13 +163,13 @@ export function BracketDesktop(props: ViewProps) {
   )
 }
 
-/** On a phone: the rounds one under another, each tie saying who its winner plays next. The two
+/** The rounds one under another, each tie saying who its winner plays next. The two
  * halves are labelled; a tie opens to show its legs. */
-export function BracketPhone(props: ViewProps) {
+function ByRound(props: ViewProps) {
   const { model, userId, selected, onSelect, career } = props
   return (
     <Stack gap="md">
-      <Playoff {...props} cols={1} inline />
+      <Playoff {...props} />
       {[1, 2, 3, 4].map((round) => {
         const all = model.nodes[round] ?? []
         const half = all.length / 2

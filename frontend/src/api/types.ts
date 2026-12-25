@@ -60,6 +60,17 @@ export interface StartProgress {
   total: number
 }
 
+/** A competition's matches on one day. */
+export interface Results {
+  competition: string
+  name: string
+  season: string
+  day: string | null // null: the season has no matches yet
+  previous: string | null // the match days either side of it
+  next: string | null
+  fixtures: Fixture[]
+}
+
 export interface Fixture {
   id: number
   date: string
@@ -408,6 +419,8 @@ export interface LeaguePlayoff {
   title: boolean
   rounds: CupRound[]
   winner: ClubRef | null
+  // Every place in the bracket, drawn or not: its sides in words, and the ties they come from.
+  bracket?: { round: number; tie: string; a: string; b: string; a_from: string[]; b_from: string[] }[]
 }
 
 export type Outcome = 'champion' | 'promoted' | 'playoff_winner' | 'playoffs' | 'relegated' | 'table_title'

@@ -73,6 +73,12 @@ const SCHEDULE: NavItem = {
     { to: '/fixtures', label: 'Fixtures' },
   ],
 }
+// The clubs' game, for a career outside it.
+const WORLD_FOOTBALL: NavPage[] = [
+  { to: '/league', label: 'Leagues' },
+  { to: '/cups', label: 'Cups' },
+  { to: '/europe', label: 'Europe', when: (c) => c.europe },
+]
 const HALL_OF_FAME: NavPage = { to: '/hall-of-fame', label: 'Hall of fame' }
 
 export const MENUS: Record<CareerKind, NavMenu> = {
@@ -158,7 +164,17 @@ export const MENUS: Record<CareerKind, NavMenu> = {
         label: 'NCAA season',
         items: [
           SCHEDULE,
-          { to: '/college', tab: 'tables', tabs: ['', 'tables'], label: 'Conference', icon: 'league' },
+          {
+            to: '/college',
+            tab: 'tables',
+            tabs: ['', 'tables', 'results'],
+            label: 'Conference',
+            icon: 'league',
+            pages: [
+              { to: '/college', tab: 'tables', tabs: ['', 'tables'], label: 'Tables' },
+              { to: '/college', tab: 'results', tabs: ['results'], label: 'Results' },
+            ],
+          },
           {
             to: '/college',
             tab: 'rpi',
@@ -174,7 +190,7 @@ export const MENUS: Record<CareerKind, NavMenu> = {
           },
         ],
       },
-      { label: 'Beyond college', items: [MY_COUNTRY, { to: '/international', label: 'International', icon: 'europe' }] },
+      { label: 'Beyond college', items: [MY_COUNTRY, { to: '/league', label: 'World football', icon: 'europe', pages: [...WORLD_FOOTBALL, { to: '/international', label: 'International' }] }] },
     ],
   },
   nation: {
@@ -204,6 +220,7 @@ export const MENUS: Record<CareerKind, NavMenu> = {
           { to: '/international', tab: 'ranking', tabs: ['ranking'], label: 'World rankings', icon: 'rankings' },
         ],
       },
+      { label: 'Clubs', items: [{ to: '/league', label: 'Club football', icon: 'league', pages: [...WORLD_FOOTBALL, { to: '/college', label: 'College', also: ['/draft'] }] }] },
     ],
   },
 }

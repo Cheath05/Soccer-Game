@@ -50,6 +50,7 @@ from footsim.api.schemas import (
     PlayerSearchOut,
     PlayerSeasonLineOut,
     PlayerSeasonOut,
+    PlayoffSlotOut,
     PositionRatingOut,
     PotentialOut,
     RatingAdjustmentOut,
@@ -71,7 +72,7 @@ from footsim.competitions.scheduling import playoff_dates
 from footsim.competitions.standings import TableRow
 from footsim.core.text import ordinal
 from footsim.defs.college import CLASS_NAMES
-from footsim.defs.competitions import LeagueDef, MovementKind
+from footsim.defs.competitions import EntrantRef, LeagueDef, MovementKind, PlayoffDef
 from footsim.defs.styles import StyleDef
 from footsim.domain.attributes import ATTRIBUTE_GROUP, ATTRIBUTES
 from footsim.importers.generate import age_on
@@ -711,8 +712,29 @@ def league_playoffs(conn: Connection, world: World, key: str, season_id: int | N
         final = [t for t in ties if t.round == len(playoff.rounds) - 1]
         out.append(LeaguePlayoffOut(key=playoff.key, name=playoff.name, phase=playoff.phase,
                                     title=playoff.title, rounds=rounds,
-                                    winner=ref(final[0].winner_club_id) if final else None))
+                                    winner=ref(final[0].winner_club_id) if final else None,
+                                    bracket=_playoff_slots(playoff)))
     return out
+
+
+def _playoff_slots(playoff: PlayoffDef) -> list[PlayoffSlotOut]:
+    """A play-off's bracket as its rules lay it out, whatever has been played."""
+    where = {t.id: (rnd.name, n + 1, len(rnd.ties))
+             for rnd in playoff.rounds for n, t in enumerate(rnd.ties)}
+
+    def words(side: EntrantRef) -> str:
+        if side.rank is not None:
+            return f"{side.group + ' ' if side.group else ''}{ordinal(side.rank)}"
+        name, n, of = where[side.winner_of[0]]
+        if len(side.winner_of) == 1:
+            return f"Winner of {name}{f' {n}' if of > 1 else ''}"
+        place = {"highest_ranked": "Best", "lowest_ranked": "Lowest", "second_highest":
+                 "Second best", "second_lowest": "Second lowest"}[side.pick]
+        return f"{place} seed left"
+
+    return [PlayoffSlotOut(round=index, tie=t.id, a=words(t.a), b=words(t.b),
+                           a_from=t.a.winner_of, b_from=t.b.winner_of)
+            for index, rnd in enumerate(playoff.rounds) for t in rnd.ties]
 
 
 def _europe_places(conn: Connection, world: World, league: LeagueDef, season_id: int

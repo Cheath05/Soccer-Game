@@ -1,17 +1,16 @@
-import { Badge, Card, Group, NativeSelect, ScrollArea, Stack, Table, Text } from '@mantine/core'
-import { useState } from 'react'
+import { Badge, Card, Group, NativeSelect, Stack, Table, Text } from '@mantine/core'
+import { useMemo, useState } from 'react'
 
 import type { AllDivision } from '../api/americas'
 import { shortDate } from '../lib/format'
-import { useDevice } from '../lib/device'
+import { collegeTree } from '../lib/bracket'
+import BracketTree from './BracketTree'
 import ClubLink from './ClubLink'
 import { MatchCard } from './CollegeBracket'
 
 // The All-Division Tournament (api/college.py /all-division): D-I, D-II and D-III's best after the
-// national finals, on a set bracket (data/config/college/lower.yaml). Teams enter in different
-// rounds, so it isn't a tree of pairs: the rounds stand side by side as lists on a computer, one
-// at a time on a phone, each match saying where an undecided side comes from. Below them, the
-// field by the round it enters.
+// national finals, on a set bracket (data/config/college/lower.yaml) whose teams enter in different
+// rounds. The whole bracket or a round at a time, then the field by the round it enters.
 
 const DIVISION_COLOR: Record<number, string> = { 1: 'blue', 2: 'teal', 3: 'grape' }
 
@@ -30,7 +29,7 @@ function liveRound(t: AllDivision): number {
 }
 
 export default function AllDivisionBracket({ tournament: t }: { tournament: AllDivision }) {
-  const { phone } = useDevice()
+  const tree = useMemo(() => collegeTree(t.rounds), [t.rounds])
   const [picked, setPicked] = useState<number | null>(null)
   const division = new Map(t.entrants.map((e) => [e.seed, e]))
   if (t.entrants.length === 0) {
@@ -84,28 +83,15 @@ export default function AllDivisionBracket({ tournament: t }: { tournament: AllD
           </Text>
         </Card>
       )}
-      {phone ? (
-        <>
-          <NativeSelect aria-label="Round" value={String(round)} onChange={(e) => setPicked(Number(e.currentTarget.value))} data={t.rounds.map((r) => ({ value: String(r.round), label: `${r.name} · ${shortDate(r.date)}` }))} />
-          <Round index={round} />
-        </>
-      ) : (
-        <ScrollArea type="auto" offsetScrollbars>
-          <Group align="flex-start" wrap="nowrap" gap="sm">
-            {t.rounds.map((r) => (
-              <Stack key={r.round} gap={6} w={240} style={{ flexShrink: 0 }}>
-                <div>
-                  <span className="fs-label">{r.name}</span>
-                  <Text size="xs" c="dimmed">
-                    {shortDate(r.date)}
-                  </Text>
-                </div>
-                <Round index={r.round} />
-              </Stack>
-            ))}
-          </Group>
-        </ScrollArea>
-      )}
+      <BracketTree
+        tree={tree}
+        byRound={
+          <Stack gap="xs">
+            <NativeSelect aria-label="Round" value={String(round)} onChange={(e) => setPicked(Number(e.currentTarget.value))} data={t.rounds.map((r) => ({ value: String(r.round), label: `${r.name} · ${shortDate(r.date)}` }))} />
+            <Round index={round} />
+          </Stack>
+        }
+      />
       <Card withBorder padding="sm">
         <Text fw={700} size="sm">
           The field

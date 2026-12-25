@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import type { Career, CupRound, EuropeLeaguePhase } from '../../api/types'
-import { useDevice } from '../../lib/device'
-import { BracketDesktop, BracketPhone, PathLine } from './Bracket'
+import { BracketWhole, PathLine } from './Bracket'
 import { buildBracket, userPath } from './bracketModel'
 
 /** The knockout rounds as a bracket (Bracket.tsx): the play-off feeding the round of 16, then the
@@ -19,7 +18,6 @@ export default function Knockouts({
   userId: number | undefined
   career: Career | undefined
 }) {
-  const { phone } = useDevice()
   const [selected, setSelected] = useState<string | null>(null)
   const model = useMemo(() => buildBracket(rounds, phase), [rounds, phase])
   const toggle = (id: string) => setSelected((cur) => (cur === id ? null : id))
@@ -27,7 +25,7 @@ export default function Knockouts({
   return (
     <>
       <PathLine path={userPath(model, userId)} />
-      {phone ? <BracketPhone {...props} /> : <BracketDesktop {...props} />}
+      <BracketWhole {...props} />
     </>
   )
 }

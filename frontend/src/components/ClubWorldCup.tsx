@@ -5,6 +5,8 @@ import { Link } from '@tanstack/react-router'
 import { useClubWorldCup, useCupHistory } from '../api/hooks'
 import type { ClubWorldCupView } from '../api/types'
 import { longDate } from '../lib/format'
+import { finalsTree } from '../lib/bracket'
+import BracketTree from './BracketTree'
 import ClubLink from './ClubLink'
 import PastFinals from './PastFinals'
 
@@ -100,6 +102,7 @@ function Edition({ data }: { data: ClubWorldCupView }) {
           </Card>
         ))}
       </SimpleGrid>
+      {data.rounds.length > 0 && <BracketTree tree={finalsTree(data.rounds)} byRound={<Stack>
       {data.rounds.map((r) => (
         <Card key={r.name} withBorder padding="sm">
           <Title order={5} mb={4}>
@@ -126,6 +129,7 @@ function Edition({ data }: { data: ClubWorldCupView }) {
           ))}
         </Card>
       ))}
+</Stack>} />}
     </Stack>
   )
 }

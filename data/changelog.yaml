@@ -27,6 +27,23 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.276"
+  date: "2026-12-25"
+  title: Every competition from every career, and whole brackets
+  changes:
+    - "In a college career, World football (under Beyond college) opens every league in the world, the cups, the Champions League and the rest of Europe, and the national teams. In a national team career it's under Clubs."
+    - "Results: leagues and college soccer show their matches a day at a time, with arrows to the days before and after. Choose Results above a league's table, or in College; college results can be narrowed to one conference."
+    - "Tournaments open on the whole bracket: both halves of the draw meeting in the final, with dotted lines from each match to the next. It fits itself to your screen, your own club's path is in blue, and Larger shows it full size."
+    - "The same bracket is used for the NCAA and conference tournaments, the All-Division Tournament, Europe's knockouts, league play-offs, the World Cup and the Club World Cup."
+
+- version: "1.275"
+  date: "2026-12-25"
+  title: Places saved for your best recruits
+  changes:
+    - "College recruiting: when a lesser recruit is ready to commit while a better one you've offered is still deciding, he waits, so he can't take the better one's place. Better means your staff's estimate of his potential, then his national rank."
+    - "He won't wait for ever if another school wants him: in time he takes his next best offer. If nobody else does, he waits for your place until signing day. The recruiting page says who is waiting, and for whom."
+    - "Prefer first come, first served? Switch off Save places for better recruits on the recruiting page."
+
 - version: "1.274"
   date: "2026-12-25"
   title: Matches and seasons go by faster

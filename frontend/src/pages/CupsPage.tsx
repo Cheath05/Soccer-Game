@@ -76,7 +76,7 @@ export default function CupsPage() {
         <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs">
           <Fact label="Winners" value={cup.winner?.name ?? '–'} />
           {!seasonId && summary && <Fact label="Now" value={summary.current_round ?? (summary.winner ? 'Finished' : 'Not started')} />}
-          {!seasonId && summary?.user_status && <Fact label={career?.club.name ?? 'You'} value={summary.user_status} />}
+          {!seasonId && summary?.user_status && career?.competition && <Fact label={career?.club.name ?? 'You'} value={summary.user_status} />}
         </SimpleGrid>
       )}
 

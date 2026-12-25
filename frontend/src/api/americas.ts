@@ -179,6 +179,8 @@ export interface BracketMatch {
   winner: BracketSide | null
   a_from?: string | null // where an undecided side comes from (the All-Division Tournament)
   b_from?: string | null
+  a_feed?: [number, number] | null // and that match: its round and place in it
+  b_feed?: [number, number] | null
 }
 
 export interface BracketRound {

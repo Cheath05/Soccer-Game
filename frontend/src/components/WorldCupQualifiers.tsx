@@ -4,6 +4,8 @@ import { useState } from 'react'
 
 import { useCupHistory, useQualifiers, useWorldCupFinals } from '../api/hooks'
 import type { QualifierStage, WorldCupFinals } from '../api/types'
+import { finalsTree } from '../lib/bracket'
+import BracketTree from './BracketTree'
 import ClubLink from './ClubLink'
 import PastFinals from './PastFinals'
 
@@ -184,6 +186,7 @@ function Finals({ data }: { data: WorldCupFinals }) {
           </Title>
         </Card>
       )}
+      {data.rounds.length > 0 && <BracketTree tree={finalsTree(data.rounds)} byRound={<Stack>
       {[...data.rounds].reverse().map((r) => (
         <Card key={r.name} withBorder padding="sm">
           <Title order={5} mb={4}>
@@ -210,6 +213,7 @@ function Finals({ data }: { data: WorldCupFinals }) {
           ))}
         </Card>
       ))}
+</Stack>} />}
       <StageCard
         stage={{ key: 'WCF', name: `World Cup ${data.year}: groups`, confederation: 'FIFA', starts: data.draw.slice(0, 7), drawn: true, qualified_ranks: [1, 2], groups: data.groups, ties: [] }}
       />

@@ -133,6 +133,18 @@ class FixtureOut(BaseModel):
     leg1_away: int | None = None
 
 
+class ResultsOut(BaseModel):
+    """A competition's matches on one day (api/results.py)."""
+
+    competition: str
+    name: str
+    season: str
+    day: str | None  # the day shown; None when the season has no matches (or none drawn yet)
+    previous: str | None  # the match days either side of it
+    next: str | None
+    fixtures: list[FixtureOut]
+
+
 class CupTieOut(BaseModel):
     tie: str
     home: ClubRef  # drawn first
@@ -162,6 +174,16 @@ class CupOut(BaseModel):
     winner: ClubRef | None
 
 
+class PlayoffSlotOut(BaseModel):
+    """A place in a play-off's bracket, drawn or not (competitions.PlayoffDef)."""
+    round: int
+    tie: str
+    a: str  # its sides in words: "1st", "East 4th", "Winner of Eliminator 1"
+    b: str
+    a_from: list[str]  # the ties the side is a winner of; several: the best or worst seed of them
+    b_from: list[str]
+
+
 class LeaguePlayoffOut(BaseModel):
     """A league's play-off for a season (MLS Cup, a Liguilla, the Championship's), as a cup's
     rounds: each tie's better seed first ("home"), its matches (a series' games too)."""
@@ -171,6 +193,7 @@ class LeaguePlayoffOut(BaseModel):
     title: bool = False  # its winners are the champions
     rounds: list[CupRoundOut]
     winner: ClubRef | None
+    bracket: list[PlayoffSlotOut] = []
 
 
 class CupSummaryOut(BaseModel):

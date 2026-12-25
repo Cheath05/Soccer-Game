@@ -351,11 +351,38 @@ a.fs-result:hover, .fs-todo:hover { background: var(--fs-surface-2); }
 .fs-club:active { background: var(--fs-border); }
 .fs-club[data-picked] { border-color: var(--fs-accent); background: rgba(47, 140, 255, 0.16); }
 
-/* A tournament bracket (components/CollegeBracket.tsx): rounds side by side, each match centred
-   on the two it comes from. */
-.fs-bracket { display: grid; column-gap: 14px; row-gap: 6px; min-width: max-content; padding-bottom: 4px; }
-.fs-bracket-head { padding: 0 2px 4px; border-bottom: 1px solid var(--fs-border); }
-.fs-bracket-cell { display: flex; flex-direction: column; justify-content: center; }
+/* A whole tournament (components/BracketTree.tsx): matches placed by hand, the dotted lines behind
+   them. The line a winner took is brighter, and your club's is in the accent. */
+.fs-tree-box { overflow-x: auto; min-width: 0; }
+.fs-tree { position: relative; margin: 0 auto; }
+.fs-tree svg { position: absolute; inset: 0; }
+.fs-tree path { fill: none; stroke: #5b6b7e; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 0.1 5; }
+.fs-tree path[data-won] { stroke: #a9b6c6; }
+.fs-tree path[data-mine] { stroke: var(--fs-accent-text); stroke-width: 3; }
+.fs-tree-head { position: absolute; top: 0; text-align: center; line-height: 1.15; }
+.fs-tree-head b { display: block; font-family: var(--fs-heading); font-size: 14px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-tree-head span { font-size: 11px; color: var(--fs-dim); }
+.fs-tree-match {
+  position: absolute;
+  padding: 3px 6px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.fs-tree-match[role='button'] { cursor: pointer; }
+.fs-tree-match[data-side='F'] { border-color: #d9a520; }
+.fs-tree-match[data-mine] { border-color: var(--fs-accent); background: #1b2f49; }
+.fs-tree-match[data-open], .fs-tree-match:focus-visible { outline: 2px solid var(--fs-accent-text); }
+.fs-tree-match small { display: block; font-size: 10px; line-height: 12px; color: var(--fs-dim); }
+.fs-tree-side { display: flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; }
+.fs-tree-side i { flex: none; width: 13px; font-style: normal; font-size: 10px; text-align: right; color: var(--fs-dim); }
+.fs-tree-side > span { flex: 1; min-width: 0; font-family: var(--fs-heading); font-size: 15px; letter-spacing: 0; }
+.fs-tree-side b { flex: none; font-family: var(--fs-heading); font-size: 15px; }
+.fs-tree-side sup { font-size: 10px; line-height: 0; margin-left: 1px; }
+.fs-tree-side[data-won] { font-weight: 700; }
+.fs-tree-side[data-lost], .fs-tree-side[data-open] { color: var(--fs-dim); }
+.fs-tree-side[data-open] > span { font-size: 13px; }
 .fs-match {
   background: var(--fs-surface);
   border: 1px solid var(--fs-border);

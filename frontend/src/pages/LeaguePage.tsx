@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { Badge, Button, Card, Group, SegmentedControl, Select, Stack, Table, Text, Title } from '@mantine/core'
 import { Link } from '@tanstack/react-router'
 
@@ -7,10 +8,13 @@ import type { LeaguePlayoff, TableRow } from '../api/types'
 import ClubLink from '../components/ClubLink'
 import Details from '../components/Details'
 import LeaguePicker from '../components/LeaguePicker'
+import BracketTree from '../components/BracketTree'
+import ResultsByDay from '../components/ResultsByDay'
 import RoundCard from '../components/RoundCard'
 import { EUROPE_COLOR } from '../lib/competitionColors'
 import { OUTCOMES, competitionNation, longDate } from '../lib/format'
 import { useDevice } from '../lib/device'
+import { playoffTree } from '../lib/bracket'
 import { useUrlState } from '../lib/urlState'
 
 const ZONE_COLOR: Record<string, string> = {
@@ -34,6 +38,9 @@ export default function LeaguePage() {
   const [phase, setPhase] = useUrlState<string | null>('phase', null)
   // A league of conferences or zones: their tables, or the whole league's.
   const [view, setView] = useUrlState<string>('view', 'groups')
+  // The league's table, or its results a match day at a time.
+  const [show, setShow] = useUrlState<string>('show', 'table')
+  const [, setDay] = useUrlState<string | null>('day', null)
   const seasonId = seasonIdRaw === null ? null : String(seasonIdRaw)
   const seasons = useSeasons().data ?? []
   const history = useClubHistory(career?.club.id).data
@@ -45,7 +52,8 @@ export default function LeaguePage() {
   const homeKey = career?.competition?.key ?? 'ENG1'
   const unstarted = useTable(key ?? homeKey)
   const waiting = previous !== undefined && unstarted.data?.started === false
-  const lastLeague = history?.seasons.find((s) => s.season_id === previous?.id)?.competition.key
+  const lastKey = history?.seasons.find((s) => s.season_id === previous?.id)?.competition.key
+  const lastLeague = competitions.data?.find((c) => c.key === lastKey)?.key // (a college program's isn't one)
   const active = key ?? (waiting && !seasonId && lastLeague ? lastLeague : homeKey)
   const shownId = seasonId ? Number(seasonId) : waiting ? previous.id : current?.id
   const pastId = shownId === undefined || shownId === current?.id ? null : shownId
@@ -95,7 +103,10 @@ export default function LeaguePage() {
             aria-label="Season"
             w={130}
             value={String(shownId ?? '')}
-            onChange={setSeasonId}
+            onChange={(v) => {
+              setSeasonId(v)
+              setDay(null)
+            }}
             allowDeselect={false}
             data={seasons.map((s) => ({ value: String(s.id), label: s.current ? `${s.label} (now)` : s.label }))}
           />
@@ -109,110 +120,126 @@ export default function LeaguePage() {
           onChange={(k) => {
             setKey(k)
             setPhase(null)
+            setDay(null)
           }}
           home={career?.competition ? competitionNation(career.competition) : undefined}
         />
       )}
-      {((table.data?.phases?.length ?? 0) > 0 || groups.length > 0) && (
-        <Group gap="sm">
-          {(table.data?.phases?.length ?? 0) > 0 && (
-            <SegmentedControl
-              aria-label="Tournament"
-              value={shownPhase ?? ''}
-              onChange={setPhase}
-              data={table.data!.phases!.map((p) => ({ value: p.key, label: p.name }))}
-            />
+      <SegmentedControl
+        aria-label="Table or results"
+        style={{ alignSelf: 'flex-start' }}
+        value={show}
+        onChange={setShow}
+        data={[
+          { value: 'table', label: 'Table' },
+          { value: 'results', label: 'Results' },
+        ]}
+      />
+      {show === 'results' && <ResultsByDay competition={active} season={pastId} userId={career?.club.id} />}
+      {show !== 'results' && (
+        <>
+          {((table.data?.phases?.length ?? 0) > 0 || groups.length > 0) && (
+            <Group gap="sm">
+              {(table.data?.phases?.length ?? 0) > 0 && (
+                <SegmentedControl
+                  aria-label="Tournament"
+                  value={shownPhase ?? ''}
+                  onChange={setPhase}
+                  data={table.data!.phases!.map((p) => ({ value: p.key, label: p.name }))}
+                />
+              )}
+              {groups.length > 0 && shownPhase !== 'season' && (
+                <SegmentedControl
+                  aria-label="Tables"
+                  value={view}
+                  onChange={setView}
+                  data={[
+                    { value: 'groups', label: groups[0]!.name.includes('Conference') ? 'Conferences' : 'Zones' },
+                    { value: 'overall', label: 'Overall' },
+                  ]}
+                />
+              )}
+            </Group>
           )}
-          {groups.length > 0 && shownPhase !== 'season' && (
-            <SegmentedControl
-              aria-label="Tables"
-              value={view}
-              onChange={setView}
-              data={[
-                { value: 'groups', label: groups[0]!.name.includes('Conference') ? 'Conferences' : 'Zones' },
-                { value: 'overall', label: 'Overall' },
-              ]}
-            />
+          {active === MLS_LEAGUE && (
+            <Group gap="xs">
+              <Button component={Link} to="/draft" size="compact-sm" variant="light">
+                The SuperDraft
+              </Button>
+            </Group>
           )}
-        </Group>
-      )}
-      {active === MLS_LEAGUE && (
-        <Group gap="xs">
-          <Button component={Link} to="/draft" size="compact-sm" variant="light">
-            The SuperDraft
-          </Button>
-        </Group>
-      )}
-      {titles.length > 0 && (
-        <Group gap="xs">
-          {titles.map((t) => (
-            <Badge key={t.title} variant="light" color={t.kind === 'champion' ? 'yellow' : 'blue'} size="lg" tt="none">
-              {t.title}: {t.club.name}
-            </Badge>
+          {titles.length > 0 && (
+            <Group gap="xs">
+              {titles.map((t) => (
+                <Badge key={t.title} variant="light" color={t.kind === 'champion' ? 'yellow' : 'blue'} size="lg" tt="none">
+                  {t.title}: {t.club.name}
+                </Badge>
+              ))}
+            </Group>
+          )}
+          {waiting && shownId === previous.id && (
+            <Text size="sm" c="dimmed">
+              Last season&apos;s final table
+              {unstarted.data?.first_match ? `: the ${unstarted.data.season} season starts on ${longDate(unstarted.data.first_match)}.` : '.'}
+            </Text>
+          )}
+          {byGroup ? (
+            groups.map((g) => (
+              <Stack key={g.key} gap={4}>
+                <Title order={4}>{g.name}</Title>
+                <LeagueTable rows={g.rows} phone={phone} userId={career?.club.id} mark={mark} />
+              </Stack>
+            ))
+          ) : (
+            <LeagueTable rows={rows} phone={phone} userId={career?.club.id} mark={mark} />
+          )}
+          {zones.length > 0 && (
+            <Group gap="md">
+              {zones.map((z) => (
+                <Legend key={z} color={ZONE_COLOR[z]!} label={ZONE_LABEL[z]!} />
+              ))}
+            </Group>
+          )}
+          {places.length > 0 && (
+            <Stack gap={6}>
+              <Text size="sm" fw={600}>
+                European places
+              </Text>
+              <Group gap="xs" style={{ columnGap: 'var(--mantine-spacing-md)' }}>
+                {places.map((p) => {
+                  const playoff = p.stage === 'qualifying'
+                  return (
+                    <Group key={`${p.competition}-${p.stage}-${p.how}`} gap={6} wrap="nowrap">
+                      <div
+                        style={{
+                          width: 18,
+                          height: 14,
+                          flexShrink: 0,
+                          borderRadius: 3,
+                          background: playoff ? undefined : europeLight(p.competition),
+                          boxShadow: europeStripe(p.competition),
+                        }}
+                      />
+                      <Text size="xs">
+                        {p.how} · {p.name}
+                        {playoff ? ` ${p.round_name?.toLowerCase() ?? 'qualifying'}` : ''}
+                      </Text>
+                    </Group>
+                  )
+                })}
+              </Group>
+              <Details label="How the places are decided" size="xs">
+                {table.data?.europe_actual
+                  ? 'Marked: where each club went in Europe the next season.'
+                  : 'By finishing position. A club that earns two places takes the higher one, and its other place passes to the next club in the table not already in Europe (for example when the cup winners also finish high). The holders’ places and unused places can give a country more.'}
+              </Details>
+            </Stack>
+          )}
+          {brackets.map((p) => (
+            <Playoff key={p.key} playoff={p} userId={career?.club.id} />
           ))}
-        </Group>
+        </>
       )}
-      {waiting && shownId === previous.id && (
-        <Text size="sm" c="dimmed">
-          Last season&apos;s final table
-          {unstarted.data?.first_match ? `: the ${unstarted.data.season} season starts on ${longDate(unstarted.data.first_match)}.` : '.'}
-        </Text>
-      )}
-      {byGroup ? (
-        groups.map((g) => (
-          <Stack key={g.key} gap={4}>
-            <Title order={4}>{g.name}</Title>
-            <LeagueTable rows={g.rows} phone={phone} userId={career?.club.id} mark={mark} />
-          </Stack>
-        ))
-      ) : (
-        <LeagueTable rows={rows} phone={phone} userId={career?.club.id} mark={mark} />
-      )}
-      {zones.length > 0 && (
-        <Group gap="md">
-          {zones.map((z) => (
-            <Legend key={z} color={ZONE_COLOR[z]!} label={ZONE_LABEL[z]!} />
-          ))}
-        </Group>
-      )}
-      {places.length > 0 && (
-        <Stack gap={6}>
-          <Text size="sm" fw={600}>
-            European places
-          </Text>
-          <Group gap="xs" style={{ columnGap: 'var(--mantine-spacing-md)' }}>
-            {places.map((p) => {
-              const playoff = p.stage === 'qualifying'
-              return (
-                <Group key={`${p.competition}-${p.stage}-${p.how}`} gap={6} wrap="nowrap">
-                  <div
-                    style={{
-                      width: 18,
-                      height: 14,
-                      flexShrink: 0,
-                      borderRadius: 3,
-                      background: playoff ? undefined : europeLight(p.competition),
-                      boxShadow: europeStripe(p.competition),
-                    }}
-                  />
-                  <Text size="xs">
-                    {p.how} · {p.name}
-                    {playoff ? ` ${p.round_name?.toLowerCase() ?? 'qualifying'}` : ''}
-                  </Text>
-                </Group>
-              )
-            })}
-          </Group>
-          <Details label="How the places are decided" size="xs">
-            {table.data?.europe_actual
-              ? 'Marked: where each club went in Europe the next season.'
-              : 'By finishing position. A club that earns two places takes the higher one, and its other place passes to the next club in the table not already in Europe (for example when the cup winners also finish high). The holders’ places and unused places can give a country more.'}
-          </Details>
-        </Stack>
-      )}
-      {brackets.map((p) => (
-        <Playoff key={p.key} playoff={p} userId={career?.club.id} />
-      ))}
     </Stack>
   )
 }
@@ -294,6 +321,7 @@ function LeagueTable({ rows, phone, userId, mark }: { rows: TableRow[]; phone: b
 function Playoff({ playoff, userId }: { playoff: LeaguePlayoff; userId: number | undefined }) {
   const drawn = playoff.rounds.filter((r) => r.drawn)
   const toCome = playoff.rounds.filter((r) => !r.drawn)
+  const tree = useMemo(() => playoffTree(playoff), [playoff])
   return (
     <Stack gap="xs">
       <Group justify="space-between">
@@ -304,6 +332,7 @@ function Playoff({ playoff, userId }: { playoff: LeaguePlayoff; userId: number |
           </Badge>
         )}
       </Group>
+      {tree && <BracketTree tree={tree} />}
       {drawn.map((round) => (
         <RoundCard key={round.index} round={round} userId={userId} series={(round.games ?? 1) > 1 ? round.games : undefined} />
       ))}

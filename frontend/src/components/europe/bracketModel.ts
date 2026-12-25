@@ -1,4 +1,6 @@
 import type { ClubRef, CupRound, CupTie, EuropeLeaguePhase, Fixture } from '../../api/types'
+import { type Tree, tieNode } from '../../lib/bracket'
+import { shortDate } from '../../lib/format'
 
 /** The knockout bracket as data: the play-off, then the round of 16 to the final, each tie with
  * its two sides. A side is a club once it is known (the league phase is over, or the tie before
@@ -156,6 +158,21 @@ export function feedsText(model: BracketModel, node: BNode): string | null {
   const next = model.info[node.round + 1]?.name ?? 'the next round'
   const who = sibling?.tie?.winner ? sibling.tie.winner.name : `the winner of ${SHORT[node.round]} tie ${(node.pos ^ 1) + 1}`
   return `Winner plays ${who} in the ${next.toLowerCase()}`
+}
+
+/** The bracket as a tree to draw (components/BracketTree.tsx). A play-off tie feeds the second side
+ * of its round-of-16 tie; from there, ties 2n and 2n+1 feed tie n. */
+export function europeTree(model: BracketModel): Tree {
+  const sure = (id: string) => ({ id, sure: true })
+  return {
+    rounds: model.nodes.map((_, r) => ({ name: model.info[r]?.name ?? SHORT[r] ?? '', when: model.info[r]?.dates[0] ? shortDate(model.info[r].dates[0]) : null })),
+    nodes: model.nodes.flat().map((n) => {
+      const playoff = n.round === 1 ? model.nodes[0]?.find((p) => r16Of(model, p) === n.pos) : undefined
+      const from: [{ id: string; sure: boolean } | null, { id: string; sure: boolean } | null] =
+        n.round === 0 ? [null, null] : n.round === 1 ? [null, playoff ? sure(playoff.id) : null] : [sure(`${n.round - 1}-${2 * n.pos}`), sure(`${n.round - 1}-${2 * n.pos + 1}`)]
+      return { ...tieNode(n.id, n.round, n.tie, model.info[n.round], from, n.a, n.b) }
+    }),
+  }
 }
 
 function count0Seed(model: BracketModel, node: BNode): number {

@@ -49,6 +49,7 @@ import type {
   TacticsUpdate,
   WorldCupFinals,
   CupHistory,
+  Results,
 } from './types'
 
 // Refetched on focus once stale, so a tab left open across an update notices the new server.
@@ -231,6 +232,19 @@ export const useEurope = (key: string | undefined, season?: number | null) =>
 /** UEFA's country ranking (five seasons) and the club coefficient ranking. */
 export const useEuropeRankings = (enabled = true) =>
   useQuery({ queryKey: ['europe', 'rankings'], queryFn: () => api.get<EuropeRankings>('/europe/rankings'), enabled })
+
+/** A competition's matches on a day (its last match day by then; null: its latest results). */
+export const useResults = (key: string, day: string | null, season: number | null, conference?: string | null) => {
+  const params = new URLSearchParams()
+  if (day) params.set('day', day)
+  if (season) params.set('season_id', String(season))
+  if (conference) params.set('conference', conference)
+  return useQuery({
+    queryKey: ['results', key, params.toString()],
+    queryFn: () => api.get<Results>(`/competitions/${key}/results?${params}`),
+    placeholderData: (prev) => (prev?.competition === key ? prev : undefined),
+  })
+}
 
 export const useSeasons = () => useQuery({ queryKey: ['seasons'], queryFn: () => api.get<Season[]>('/seasons') })
 

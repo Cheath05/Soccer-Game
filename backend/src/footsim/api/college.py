@@ -111,6 +111,10 @@ class BracketMatchOut(BaseModel):
     # First round 8".
     a_from: str | None = None
     b_from: str | None = None
+    # And that match: its round and its place in it. None: the side starts here, or (every other
+    # tournament) matches 2i and 2i+1 of the round before feed match i.
+    a_feed: tuple[int, int] | None = None
+    b_feed: tuple[int, int] | None = None
 
 
 class BracketRoundOut(BaseModel):
@@ -553,7 +557,8 @@ def college_all_division(session: Session, season_id: int | None = None) -> AllD
                     home_pens=f.home_pens if f else None, away_pens=f.away_pens if f else None,
                     extra_time=bool(f.extra_time) if f else False,
                     home_club_id=f.home_club_id if f else None, winner=side(m.winner),
-                    a_from=m.a_from, b_from=m.b_from))
+                    a_from=m.a_from, b_from=m.b_from, a_feed=adt.winner(adt.bracket[k][m.index][0]),
+                    b_feed=adt.winner(adt.bracket[k][m.index][1])))
             rounds.append(BracketRoundOut(round=k, name=name, date=on(when, start).isoformat(),
                                           matches=out))
         final = [m for m in matches if m.round == len(adt.rounds) - 1 and m.winner is not None]

@@ -9,6 +9,7 @@ import CollegeBracket from '../components/CollegeBracket'
 import DraftHistory from '../components/DraftHistory'
 import ClubLink from '../components/ClubLink'
 import PlayerLink from '../components/PlayerLink'
+import ResultsByDay from '../components/ResultsByDay'
 import { positionColor, ratingColor } from '../lib/format'
 import { useDevice } from '../lib/device'
 import { useUrlState } from '../lib/urlState'
@@ -19,6 +20,7 @@ import { useUrlState } from '../lib/urlState'
 
 const TABS = [
   { value: 'tables', label: 'Conferences', title: 'Conferences' },
+  { value: 'results', label: 'Results', title: 'Results' },
   { value: 'rpi', label: 'RPI', title: 'National rankings' },
   { value: 'ncaa', label: 'NCAA', title: 'NCAA tournament' },
   { value: 'draft', label: 'Draft pool', title: 'MLS draft pool' },
@@ -40,6 +42,7 @@ const DIVISIONS = [
 
 const LOWER_TABS = [
   { value: 'tables', label: 'Conferences', title: 'Conferences' },
+  { value: 'results', label: 'Results', title: 'Results' },
   { value: 'rpi', label: 'RPI', title: 'National rankings' },
   { value: 'ncaa', label: 'National tournament', title: 'National tournament' },
 ]
@@ -71,7 +74,8 @@ export default function CollegePage() {
     <Stack gap="sm">
       <Group justify="space-between" gap="xs">
         <Title order={2}>{title}</Title>
-        <SegmentedControl size={phone ? 'sm' : 'xs'} value={div} onChange={setDiv} data={DIVISIONS} aria-label="Division" />
+        {/* Divisions II and III play only in a career that began at a college. */}
+        {(coach || !!adt.data || lower) && <SegmentedControl size={phone ? 'sm' : 'xs'} value={String(div)} onChange={setDiv} data={DIVISIONS} aria-label="Division" />}
       </Group>
       {lower && (
         <Text size="sm" c="dimmed">
@@ -91,12 +95,37 @@ export default function CollegePage() {
         <>
           {!coach && <SegmentedControl fullWidth value={shown} onChange={setTab} data={tabs.map(({ value, label }) => ({ value, label }))} aria-label="College view" />}
           {shown === 'tables' && <Conferences key={div} list={conferences.data} />}
+          {shown === 'results' && <CollegeResults key={div} division={division} list={conferences.data} />}
           {shown === 'rpi' && <Rankings division={division} />}
           {shown === 'ncaa' && (lower ? <LowerBracket division={division} /> : <NcaaBracket named={!coach} />)}
           {shown === 'draft' && <DraftPool />}
           {shown === 'adt' && adt.data && <AllDivisionPanel />}
         </>
       )}
+    </Stack>
+  )
+}
+
+const COMPETITIONS: Record<number, string> = { 1: 'NCAA', 2: 'NCAA2', 3: 'NCAA3' }
+
+/** A division's results, a match day at a time: every conference's, or one's. */
+function CollegeResults({ division, list }: { division: number; list: Conference[] }) {
+  const { phone } = useDevice()
+  const [key, setKey] = useUrlState<string | null>('conf', null)
+  const mine = useCareer().data?.club.id
+  const conf = list.find((c) => c.key === key)
+  return (
+    <Stack gap="sm">
+      <Select
+        aria-label="Conference"
+        searchable
+        w={phone ? '100%' : 260}
+        value={conf?.key ?? 'all'}
+        onChange={(v) => setKey(v === 'all' ? null : v)}
+        allowDeselect={false}
+        data={[{ value: 'all', label: 'Every conference' }, ...[...list].sort((a, b) => a.short_name.localeCompare(b.short_name)).map((c) => ({ value: c.key, label: c.short_name }))]}
+      />
+      <ResultsByDay competition={COMPETITIONS[division] ?? 'NCAA'} conference={conf?.key} userId={mine} />
     </Stack>
   )
 }

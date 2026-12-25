@@ -26,6 +26,13 @@ describe('each career’s menu', () => {
     for (const none of ['Transfers', 'Finances', 'Club & history', 'Conference']) expect(labels('nation')).not.toContain(none)
   })
 
+  it('opens every kind of football to every kind of career', () => {
+    const routes = (kind: CareerKind) => items(context(kind)).flatMap((i) => [i.to, ...i.pages.map((p) => p.to)])
+    for (const kind of Object.keys(MENUS) as CareerKind[]) expect(routes(kind)).toEqual(expect.arrayContaining(['/league', '/cups', '/europe', '/international', '/college']))
+    expect(active(context('college'), '/cups')).toEqual(['World football', 'Cups'])
+    expect(active(context('nation'), '/college', 'ncaa')).toEqual(['Club football', 'College'])
+  })
+
   it('shows MLS’s pages, Europe and a second team only where there are any', () => {
     const mls = items(context('club', { mls: true, europe: false }))
     expect(mls.find((i) => i.label === 'Squad')?.pages.map((p) => p.label)).toEqual(['Squad', 'MLS roster'])
@@ -46,7 +53,8 @@ describe('the entry for an address', () => {
   })
 
   it('tells the pages of one route apart by its tab', () => {
-    expect(active(context('college'), '/college')).toEqual(['Conference', undefined])
+    expect(active(context('college'), '/college')).toEqual(['Conference', 'Tables'])
+    expect(active(context('college'), '/college', 'results')).toEqual(['Conference', 'Results'])
     expect(active(context('college'), '/college', 'ncaa')).toEqual(['Rankings & NCAAs', 'NCAA tournament'])
     expect(active(context('nation'), '/international')).toEqual(['Squad', undefined])
     expect(active(context('nation'), '/international', 'cwc')).toEqual(['World Cup', 'Club World Cup'])

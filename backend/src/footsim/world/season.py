@@ -50,6 +50,7 @@ from footsim.persistence.schema import (
     season,
     tactic,
 )
+from footsim.world import style_training
 from footsim.world.club_names import apply_club_names, apply_club_nations
 from footsim.world.college.all_division import progress_all_division
 from footsim.world.college.assistant import weekly as assistant_recruiting
@@ -317,6 +318,7 @@ def after_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> li
         free_agents_leave(conn, world, meta, day)  # unsigned free agents give up as months pass
         settle_month(conn, world, meta, day, _league_positions(conn, world, meta))
         messages += train_positions(conn, world, meta, day)
+        messages += style_training.train_styles(conn, world, meta, day)
         messages += contract_reminders(conn, world, meta, day,
                                        season_calendar(world, meta, meta.season_id).season_end)
         messages += mls_month(conn, world, meta, day)
@@ -791,7 +793,8 @@ def develop_players(conn: Connection, world: World, meta: CareerMeta, day: date,
         minutes=minutes,
         bench_minutes=np.array([r.bench_minutes for r in rows], dtype=float),
         growth_factor=growth,
-        focus=coached.focus if coached is not None else None,
+        focus=style_training.focus(conn, world, ids, groups,
+                                   coached.focus if coached is not None else None),
     )
     new, progress, moves = apply_month(rules, world.model, inp, traits, progress,
                                        derive_rng(meta.seed, "development", day.isoformat()))

@@ -1,8 +1,9 @@
 """Player development rules (data/config/rules/development.yaml): see people/development.py."""
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from footsim.defs.common import DefModel
+from footsim.domain.attributes import ATTRIBUTES
 
 
 class PositionTrainingDef(DefModel):
@@ -11,6 +12,32 @@ class PositionTrainingDef(DefModel):
     rate_per_month: float = Field(ge=0)
     age_factor: list[tuple[float, float]]  # (age up to, multiplier)
     natural: int = Field(ge=1, le=20)
+
+
+class StyleTrainingDef(DefModel):
+    """A player learning to play a style the user chose for him."""
+
+    at_once: int = Field(ge=0)
+    per_coach: int = Field(ge=0)
+    points_per_month: float = Field(gt=0)
+    age_factor: list[tuple[float, float]]  # (age up to, multiplier)
+    coached: float = Field(ge=0)
+    goal: float = Field(gt=0)
+    most: int = Field(ge=0)
+    natural: list[str]
+    natural_most: int = Field(ge=0)
+    natural_rate: float = Field(gt=0, le=1)
+    best: int = Field(ge=1, le=99)
+    loses_most: int = Field(ge=0)
+    cost: float = Field(ge=0)
+    focus: float = Field(ge=0, le=1)
+
+    @field_validator("natural")
+    @classmethod
+    def _are_ratings(cls, names: list[str]) -> list[str]:
+        if unknown := set(names) - set(ATTRIBUTES):
+            raise ValueError(f"not ratings: {sorted(unknown)}")
+        return names
 
 
 class DevelopmentDef(DefModel):
@@ -39,6 +66,7 @@ class DevelopmentDef(DefModel):
     trend_shown: float = Field(ge=0)  # trend (overall a month) that shows an up or down arrow
 
     position_training: PositionTrainingDef
+    style_training: StyleTrainingDef
     @model_validator(mode="after")
     def _ordered(self) -> "DevelopmentDef":
         for low, high in (self.peak_age, self.decline_start):

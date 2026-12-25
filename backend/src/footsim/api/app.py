@@ -28,6 +28,7 @@ from footsim.api.routes import router
 from footsim.api.session import CareerSession, NoCareer, SessionRegistry, default_registry
 from footsim.api.sim import router as sim_router
 from footsim.api.simulation import router as simulation_router
+from footsim.api.training import learners_router
 from footsim.api.training import router as training_router
 from footsim.api.transfers import router as transfers_router
 from footsim.core.build_info import build_info
@@ -75,6 +76,7 @@ def create_app(session: CareerSession | None = None, frontend: Path | None = FRO
     app.include_router(sim_router)
     app.include_router(transfers_router)
     app.include_router(training_router)
+    app.include_router(learners_router)
     app.include_router(market_overview_router)
     app.include_router(changelog_router)
     app.include_router(europe_router)

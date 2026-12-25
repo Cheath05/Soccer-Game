@@ -100,6 +100,12 @@ export const HELP_TOPICS: HelpTopic[] = [
         'It works on one position at a time. Each month he gets more familiar there, faster when he is young, until he is natural. Then he plays it at his full rating and you can train another position.',
         'Training doesn’t change his attributes. Stop cancels it, and the news tells you when he gets there.',
       ],
+      [
+        'Style training, on the same tab: have a player learn to play a style. Open a style to see the ratings it asks of his position, his own beside a usual one, and about how long it would take, then press Train him.',
+        'On the 1st of each month a few points move into those ratings and out of ones the style doesn’t use, so he becomes a different player and not a better one: his overall stays about the same. What he gains as he develops goes there too.',
+        'He learns faster when he is young, and when your coaches have taught your side the style. Past 28 it is slow. Pace, agility, balance and jumping hardly move, and no rating changes by more than a few points in all.',
+        'The better he suits the style you play, the surer he is of his job in a match. Three players can learn a style at once, and two more for each coach you hire. My career → Coaches lists them all.',
+      ],
     ],
   },
   {

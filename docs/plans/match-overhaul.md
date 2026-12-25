@@ -132,6 +132,20 @@ The user's request of 24 Dec: hire coaches who specialise in a style, by tier, w
   quick engine it opens a match up or shuts it down, and favours neither side. College programs keep to
   Balanced.
 
+### Training a player towards a style
+
+The user's request of 24 Dec: get a player and progress towards changing his style of play.
+
+- **What it does** (`rules/development.yaml` `style_training`, `world/style_training.py`): on the 1st of each
+  month points move into the ratings a style asks of his position, and out of ones it doesn't. What he gains
+  as he develops goes there too. In a match it counts through sureness, like any other player's fit.
+- **The trade.** His overall stays the same (measured on two squads and every style: +0.01 on average, -0.10
+  to +0.12 for 90% of them). A rating gains 8 at most and loses 5 at most over a career, and what a man is
+  born with (pace, agility, balance, jumping) gains 2.
+- **How long.** Half the players under 22 are there within 5-12 months for most styles, 22-28 within 8-22,
+  and past 28 it's often years. A side that knows the style perfectly makes it 1.6 times as quick.
+- **How many.** Three at once, and two more for each coach. Computer clubs don't.
+
 ## The pictures
 
 | Step | What changes |

@@ -86,3 +86,28 @@ position_training:
     - [32, 0.7]
     - [99, 0.5]
   natural: 18
+
+# A player learning to play a style (world/style_training.py): points move into the ratings the style
+# (match/styles.yaml) asks of his position, out of ones it doesn't, so his overall stays about the same.
+# How well he suits it is in points better than usual at them for a player as good as he is.
+style_training:
+  at_once: 3                # players learning one at a time...
+  per_coach: 2              # ...and this many more for each of the manager's coaches
+  points_per_month: 1.5     # moved, before the factors below
+  age_factor:               # (age up to, multiplier)
+    - [21, 1.5]
+    - [24, 1.25]
+    - [28, 1.0]
+    - [31, 0.6]
+    - [99, 0.3]
+  coached: 0.6              # x 1 + this much when his side knows the style perfectly (coaches.yaml)
+  goal: 5.0                 # suits it this well: he's done
+  most: 8                   # points a rating can gain by it, over his whole career...
+  natural: [acceleration, sprint_speed, agility, balance, jumping]  # what a man is born with...
+  natural_most: 2           # ...gains no more than this, so a slow man never becomes a sprinter
+  natural_rate: 0.3         # and that much more slowly
+  best: 95                  # no rating goes above this by it
+  loses_most: 5             # points a rating can lose by it, in all
+  cost: 1.0                 # of the overall the points gained are worth, how much is lost elsewhere
+  focus: 0.6                # of what he gains in particular ratings as he develops (specific_share),
+                            # the share that goes to what the style asks

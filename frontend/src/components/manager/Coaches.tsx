@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { type Coach, type Coaches as Staff, useCoaches, useHireCoach, useLetCoachGo } from '../../api/manager'
 import { money } from '../../lib/format'
+import { Learners } from '../StyleTraining'
 
 const TIER_COLORS = ['gray', 'blue', 'grape', 'yellow']
 const percent = (share: number) => `${Math.round(100 * share)}%`
@@ -128,6 +129,8 @@ export default function Coaches() {
           </Stack>
         </Card>
       )}
+
+      <Learners />
 
       <div>
         <Group justify="space-between" mb="xs">

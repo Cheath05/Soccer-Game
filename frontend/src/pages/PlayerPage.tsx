@@ -9,6 +9,7 @@ import BackButton from '../components/BackButton'
 import { useAskToStay } from '../api/americas'
 import type { CollegePlayerInfo, FamiliarityBand, PlayerSeasonLine, PositionRating } from '../api/types'
 import AutoTrainingSwitch from '../components/AutoTrainingSwitch'
+import { StyleTrainingCard } from '../components/StyleTraining'
 import ClubLink from '../components/ClubLink'
 import { SeasonChange } from '../components/SeasonChange'
 import { useDevice } from '../lib/device'
@@ -277,6 +278,7 @@ export default function PlayerPage() {
           <Stack>
             <PositionsCard playerId={p.id} ratings={p.position_ratings ?? []} own={trains} />
             {trains && <TrainingCard playerId={p.id} familiarity={p.familiarity} ratings={p.position_ratings ?? []} team={p.own_player ? 'club' : 'nation'} />}
+            {trains && <StyleTrainingCard playerId={p.id} />}
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="sale">{forSale && <AvailabilityCard playerId={p.id} value={p.value_eur} />}</Tabs.Panel>

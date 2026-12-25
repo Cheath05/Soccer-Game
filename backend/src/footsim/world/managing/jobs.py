@@ -266,6 +266,7 @@ def take_club(conn: Connection, world: World, meta: CareerMeta, club_id: int, da
     from footsim.world.managing.coaches import new_side
     from footsim.world.re_entry import forget_lists
     from footsim.world.season import set_ai_tactic
+    from footsim.world.style_training import stop_all
 
     profile = _manager(conn, world, meta)
     old = meta.user_club_id
@@ -284,6 +285,7 @@ def take_club(conn: Connection, world: World, meta: CareerMeta, club_id: int, da
         set_ai_tactic(conn, world, old, day, True)
         conn.execute(text("DELETE FROM position_training WHERE player_id IN (SELECT person_id "
                           "FROM contract WHERE club_id = :c AND is_active = 1)"), {"c": old})
+        stop_all(conn)
         forget_lists(conn, meta.season_id)
         for spell in profile.spells:
             if spell.end is None:

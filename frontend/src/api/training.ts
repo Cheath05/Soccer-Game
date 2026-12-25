@@ -29,3 +29,46 @@ export function useSetTraining(playerId: number) {
     },
   })
 }
+
+// Training a player to play a style: points move into what it asks of his position, out of what it doesn't.
+export interface StyleOption {
+  key: string
+  name: string
+  about: string
+  points: number // better (or worse) than usual at what it asks, for a player as good as he is
+  goal: number // how well training can make him suit it
+  months: number | null // about how long; null: nothing to gain, or more than ten years
+  asks: { rating: string; share: number; value: number; usual: number; gained: number }[]
+}
+
+export interface StyleTraining {
+  style: string | null
+  start: number
+  learning: number
+  places: number
+  options: StyleOption[]
+}
+
+export interface Learner {
+  id: number
+  name: string
+  style_name: string
+  start: number
+  points: number
+  goal: number
+  months: number | null
+}
+
+export const useStyleTraining = (playerId: number) =>
+  useQuery({ queryKey: ['style-training', playerId], queryFn: () => api.get<StyleTraining>(`/players/${playerId}/style-training`) })
+
+export const useLearners = () =>
+  useQuery({ queryKey: ['style-training', 'all'], queryFn: () => api.get<{ places: number; players: Learner[] }>('/style-training') })
+
+export function useSetStyleTraining(playerId: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (style: string | null) => api.put<StyleTraining>(`/players/${playerId}/style-training`, { style }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['style-training'] }),
+  })
+}

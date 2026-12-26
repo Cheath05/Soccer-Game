@@ -268,13 +268,26 @@ def _mark(eng: "MatchEngine", team: int, players: list[int], layout: Layout, tar
         if eng.t >= eng.track_at[i] and vx < -tracking.running:
             targets[k] = (max(1.0, mx + vx * tracking.ahead + gx * tracking.goal_side),
                           my + vy * tracking.ahead + gy * tracking.goal_side)
-            eng.urgent[i] = True
+            # As fast as it takes: his man's pace, and what he has to make up on him.
+            behind = math.dist(targets[k], eng.att_pos(team, [i])[0])
+            _hurries(eng, i, math.hypot(vx, vy) + max(0.0, behind - tracking.close)
+                     / tracking.closes, deep=bx < eng.defs.defending.press.danger)
     # A centre-back with nobody to mark covers behind the other one.
     spare = [k for k in layout.centre_backs if eng.mark[players[k]] < 0 and k not in pressing]
     if spare and len(spare) < len(layout.centre_backs):
         for k in spare:
             targets[k, 0] = max(1.0, targets[k, 0] - tracking.covers)
             targets[k, 1] += (by - targets[k, 1]) * tracking.covers_across
+
+
+def _hurries(eng: "MatchEngine", i: int, needs: float, *, deep: bool) -> None:
+    """Player ``i`` runs at ``needs`` m/s, or flat out if that's nearly as fast as he goes or his
+    goal is near (``deep``)."""
+    share = needs / float(eng.top[i])
+    if deep or share >= eng.defs.defending.tracking.flat_out:
+        eng.urgent[i] = True
+    else:
+        eng.effort[i] = max(float(eng.effort[i]), share)
 
 
 def _notices(eng: "MatchEngine", i: int) -> float:
@@ -327,7 +340,10 @@ def _press(eng: "MatchEngine", team: int, players: list[int], layout: Layout, ta
                     _cover(eng, players, outfield, targets, own, going, *targets[first].tolist())
                 return going
             pressers -= 1
-        px, py = eng.to_att(team, *eng.meet_spot[receiver].tolist())
+        assert info is not None
+        coming_down = info.lofted and eng.ball_z > 1.0 and not info.run_on
+        px, py = eng.to_att(team, *(info.target if coming_down
+                                    else eng.meet_spot[receiver].tolist()))
         trigger *= rules.travelling  # they close while it travels
     since = eng.t - eng.turnover_at
     if since < press.hunt:  # we've just lost it: the nearest men go straight after it
@@ -377,14 +393,21 @@ def _press(eng: "MatchEngine", team: int, players: list[int], layout: Layout, ta
     going_in = eng.t < shape.goes_in and shape.presser == i and shape.goes_in_on == eng.owner
     if going_in:
         away = rules.close
+    elif eng.owner >= 0:  # once he's nearer than that he stays there: he doesn't back off again
+        away = max(rules.close, min(away, gaps[first]))
     targets[first] = (px + gx * away, py + gy * away)
-    if going_in or gaps[first] > away + rules.steady:
+    his = float(eng.pace[eng.owner]) if eng.owner >= 0 else 0.0
+    if going_in or since < press.hunt:
         eng.urgent[i] = True
-        # He gets there quickly but under control, slowing as he comes up to him, unless he's
-        # going in for the ball or his side has only just lost it.
-        eng.settle[i] = not going_in and since >= press.hunt
-    else:
-        eng.effort[i] = rules.stays  # close enough: he stays on his feet, and with him
+    elif gaps[first] > away + rules.steady:
+        # He gets there quickly but under control, slowing as he comes up to him: at once near
+        # our goal, and as fast as it takes further up.
+        _hurries(eng, i, his + (gaps[first] - away) / rules.arrives, deep=px < rules.danger)
+        eng.settle[i] = True
+    else:  # close enough: he stays on his feet, and with him
+        eng.effort[i] = min(rules.stays, max(float(eng.rates.jog),
+                                             his / float(eng.top[i]) + rules.shuffles)
+                            ) if px >= rules.danger else rules.stays
     shape.presser = i
     going.append(first)
     for _ in range(pressers - 1):
@@ -398,7 +421,9 @@ def _press(eng: "MatchEngine", team: int, players: list[int], layout: Layout, ta
 def _cover(eng: "MatchEngine", players: list[int], outfield: list[int], targets: Array,
            own: Array, going: list[int], px: float, py: float) -> bool:
     """One more man behind those already going to the ball: between it and our goal, a few metres
-    off. True if there was one near enough."""
+    off. Whoever was at it already goes on with it unless somebody else is much nearer. True if
+    there was one near enough."""
+    busy = eng.shapes[int(eng.team_of[players[0]])].busy
     rules = eng.defs.defending.press.cover
     goal = max(math.hypot(px, MID_Y - py), 1e-6)
     others = len(going) - 1
@@ -409,7 +434,7 @@ def _cover(eng: "MatchEngine", players: list[int], outfield: list[int], targets:
     if not free:
         return False
     away = norms(own - spot, axis=1).tolist()
-    k = min(free, key=lambda k: away[k])
+    k = min(free, key=lambda k: away[k] - (rules.stick if players[k] in busy else 0.0))
     gap = away[k]
     if gap > rules.within:
         return False

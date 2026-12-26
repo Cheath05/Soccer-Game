@@ -27,6 +27,15 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.283"
+  date: "2026-12-25"
+  title: "Players move more like real ones"
+  changes:
+    - "Teammates no longer stand on top of each other, most of all after set pieces: it happens a third as often, about as much as in real matches."
+    - "Players run back and forth much less. They wait to see the ball is really won before they change shape, and only leave a good spot for a clearly better one."
+    - "Defenders mostly stay on their feet. Sliding tackles are for a ball they have to stretch for: about 13 a match instead of 37."
+    - "Fewer freak scores: big wins in the top leagues are now about as rare as they really are."
+
 - version: "1.282"
   date: "2026-12-25"
   title: "When something goes wrong, you can send it on"

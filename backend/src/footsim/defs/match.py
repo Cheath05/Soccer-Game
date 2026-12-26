@@ -330,10 +330,19 @@ class SmothersDef(DefModel):
     sees: float = Field(gt=0)
 
 
+class SlidesDef(DefModel):
+    """When a man goes to ground for the ball."""
+
+    stretching: float = Field(ge=0)
+    facing: float = Field(ge=0, le=1)
+    chasing: float = Field(ge=0, le=1)
+
+
 class DuelsDef(DefModel):
     """Tackles, take-ons, fouls and cards in the agent engine (data/config/match/duels.yaml)."""
 
     engage_radius: float = Field(gt=0)
+    slides: SlidesDef
     reaction: tuple[float, float]
     tackle_rate: float = Field(ge=0)
     tackle_rate_deep: float = Field(ge=0)
@@ -485,6 +494,9 @@ class TrackingDef(DefModel):
     running: float = Field(ge=0)
     goal_side: float = Field(ge=0)
     ahead: float = Field(ge=0)
+    close: float = Field(ge=0)
+    closes: float = Field(gt=0)
+    flat_out: float = Field(gt=0, le=1)
     covers: float = Field(ge=0)
     covers_across: float = Field(ge=0, le=1)
 
@@ -519,9 +531,12 @@ class CoverDef(DefModel):
     within: float = Field(gt=0)
     effort: float = Field(gt=0, le=1)
     flat_out: float = Field(gt=0)
+    stick: float = Field(ge=0)
 
 
 class PressDef(DefModel):
+    arrives: float = Field(gt=0)  # s he takes to close him down
+    shuffles: float = Field(ge=0)
     stand_off: ByDistanceDef
     close: float = Field(gt=0)
     commits: float = Field(ge=0)
@@ -643,11 +658,32 @@ class ShapeFatigueDef(DefModel):
     gap: float = Field(ge=0)  # the widest gaps behind its midfield and forwards grow by this
 
 
+class ChangeOverDef(DefModel):
+    """How long a side waits before it takes up its new shape when the ball changes sides."""
+
+    within: float = Field(gt=0)
+    slower: float = Field(ge=0)
+
+
+class MindsDef(DefModel):
+    """How long (s) a man in no hurry takes to shift from one place to another."""
+
+    attacking: float = Field(ge=0)
+    defending: float = Field(ge=0)
+    near_goal: float = Field(ge=0)
+    between: tuple[float, float]
+    runs_on: float = Field(ge=0)
+    onside: float = Field(gt=0)
+
+
 class ShapeDef(DefModel):
     """Where a side stands out of possession (data/config/match/shape.yaml)."""
 
     lead: float = Field(ge=0)
     leads_pass: float = Field(ge=0, le=1)
+    sure: ChangeOverDef
+    minds: MindsDef
+    room: ByDistanceDef
     kickoff: tuple[float, float]
     defending: DefendingLinesDef
     fatigue: ShapeFatigueDef

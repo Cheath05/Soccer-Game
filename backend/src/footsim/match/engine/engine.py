@@ -107,6 +107,9 @@ class MatchEngine:
         # Off the ball (attack.py, defence.py). His place in the side's shape (pitch coordinates,
         # easing after the ball) and how far from it he has found some space (attacking frame).
         self.place = np.zeros((n, 2))
+        # Where he's making for, which shifts gradually, and whether he has one (behaviours.py).
+        self.aim = np.zeros((n, 2))
+        self.minded = np.zeros(n, dtype=bool)
         self.offset = np.zeros((n, 2))
         self.offset_until = np.zeros(n)
         # What he's doing with his side on the ball, until when and where (attacking frame), when

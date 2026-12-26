@@ -75,6 +75,7 @@ def _in_place(engine: MatchEngine, i: int, x: float, y: float = MID_Y) -> None:
     for _ in range(25):
         engine.ready[:] = [engine.t + 99.0] * len(engine.players)
         _has_it(engine, i, x, y)
+        engine.t += behaviours.UPDATE  # (a side that has just won it takes its time)
         behaviours.update_targets(engine)
         engine.pos[:] = engine.target
     _has_it(engine, i, x, y)
@@ -294,7 +295,9 @@ def _wide_near_goal(engine: MatchEngine) -> tuple[int, list[int]]:
     winger = int(team[engine.layout(0).front_wide[0]])
     _in_place(engine, winger, 88.0, 6.0)
     engine.decide_at = engine.t + 9.0  # he hasn't made his mind up yet
-    behaviours.update_targets(engine)
+    for _ in range(10):
+        engine.t += behaviours.UPDATE
+        behaviours.update_targets(engine)
     return winger, [int(i) for i in team if engine.intent[i] is Intent.BOX]
 
 
@@ -309,6 +312,9 @@ def test_men_get_into_the_box_with_the_ball_wide_near_goal(engine: MatchEngine) 
 
 def test_they_go_as_the_cross_comes_in(engine: MatchEngine) -> None:
     winger, there = _wide_near_goal(engine)
+    for i in engine.outfield_indices(1)[:2]:  # nobody's offside
+        engine.pos[i] = engine.to_pitch(0, LENGTH - 3.0, 60.0)
+    behaviours.update_targets(engine)
     behind = min(there, key=lambda i: engine.spot[i, 0])  # (the others may be up against the line)
     waits = _at(engine, 0, engine.target[[behind]])[0, 0]
     assert waits < engine.spot[behind, 0] - 1.0
@@ -499,8 +505,16 @@ def test_only_a_high_press_marks_everyone_in_their_half(world: World) -> None:
     def forwards_with_a_man(pressing: str) -> int:
         engine = _engine(world)
         engine.instructions[0]["pressing"] = pressing
-        _defends(engine, 25.0)
+        carrier = _defends(engine, 25.0)
         layout, team = engine.layout(0), engine.team_indices(0)
+        # Two of theirs stand just inside our forwards, the rest where they were.
+        theirs = [i for i in engine.outfield_indices(1).tolist() if i != carrier]
+        for k in layout.forwards:
+            i = min(theirs, key=lambda i: float(norm(engine.pos[i] - engine.place[team[k]])))
+            engine.pos[i] = engine.place[team[k]] - np.array([5.0, 0.0]) * engine.attack_dir[0]
+            theirs.remove(i)
+        for _ in range(2):  # (who has whom is looked at every other time)
+            behaviours.update_targets(engine)
         return sum(engine.mark[int(team[k])] >= 0 for k in layout.forwards)
 
     assert forwards_with_a_man("normal") == 0

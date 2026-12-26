@@ -141,8 +141,9 @@ def _settle(engine: MatchEngine, i: int, x: float, y: float = MID_Y) -> dict[int
     team = engine.team_indices(0)
     for j in team:
         engine.ready[j] = engine.t + 99.0  # nobody sets off
-    for _ in range(12):
+    for _ in range(40):
         _we_have_it(engine, i, x, y)
+        engine.t += behaviours.UPDATE  # (a side that has just won it takes its time)
         behaviours.update_targets(engine)
         engine.pos[team] = engine.target[team]
     points = engine.att_points(0, engine.target[team])

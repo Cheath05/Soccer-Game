@@ -207,10 +207,15 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
     p = eng.defs.duels
     team = int(eng.team_of[i])
     defending = 1 - team
-    sliding = gap > 1.2
+    slides = p.slides
     tackler_x, _ = eng.to_att(defending, float(eng.pos[k, 0]), float(eng.pos[k, 1]))
     carrier_x, carrier_y = eng.to_att(defending, float(eng.pos[i, 0]), float(eng.pos[i, 1]))
     from_behind = tackler_x > carrier_x + 0.5  # he's chasing, not goal-side
+    # He stays on his feet unless he's stretching for it, and then mostly when he's chasing: one
+    # who's better at it sliding than standing goes down more.
+    down, up = eng.a(k, "sliding_tackle"), eng.a(k, "standing_tackle")
+    sliding = gap > slides.stretching and eng.rng.random() < (
+        slides.chasing if from_behind else slides.facing) * 2 * down / max(down + up, 1.0)
     kind = "take_on" if take_on else "tackle"
     if eng.rng.random() < _foul_chance(eng, k, i, sliding, from_behind):
         eng.emit("duel", defending, k, outcome="foul", carrier=i, xa=round(tackler_x, 1),

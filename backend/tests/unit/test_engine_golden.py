@@ -84,7 +84,9 @@ men running in to meet a corner with their markers, nobody rooted to the spot wh
 in the box, and a man who takes his time on the ball walking on with it (25 Dec, Mac only); two
 or three men staying behind the other side's furthest forward, a keeper going down at the feet of
 a man who brings it up to him and judging the race for a ball by one clock, defenders near their
-goal going in, and the shot model as it was fitted (25 Dec, Mac only).
+goal going in, and the shot model as it was fitted (25 Dec, Mac only); men moving as real ones
+do: places that shift gradually, team-mates kept apart, runs only as fast as they need to be, and
+sliding only for a ball to stretch for (25 Dec, Mac only).
 """
 
 import json

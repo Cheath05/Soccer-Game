@@ -138,8 +138,10 @@ manager:
   late: 70                 # minute from which the score changes his approach
   very_late: 82            # minute from which a side behind also goes direct and presses high
   protect_from: 80         # minute from which a side one goal up also drops its line a step
-  high_line: 0.66          # opponent back line he calls high: how far up it is, as a share of the way
-                           # from their goal to the ball
+  high_line: 0.65          # opponent back line he calls high: how far up it is, as a share of the way
+                           # from their goal to the ball. Over 48 matches (25 Dec, sides stepping up
+                           # less at once): 83% of high lines read after ten minutes and 4% of
+                           # normal ones taken for one; after twenty, 88% and 21%
   press_zone: 40.0         # he judges their press while his side has the ball this near its goal
   press_radius: 10.0       # opponents this close to his ball carrier count as pressing him
   high_press: 1.75         # average pressers he calls a high press

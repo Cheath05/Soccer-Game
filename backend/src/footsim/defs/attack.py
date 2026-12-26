@@ -32,6 +32,7 @@ class KeeperUpDef(DefModel):
 class CoversDef(DefModel):
     behind: tuple[float, float]
     apart: float = Field(ge=0)
+    across: float = Field(ge=0)
     centre: float = Field(ge=0)
     least: float = Field(ge=0)
 
@@ -58,6 +59,14 @@ class AttackShapeDef(DefModel):
     onside: float = Field(gt=0, le=1)
 
 
+class GivenDef(DefModel):
+    """A man who has just played the ball."""
+
+    stays: float = Field(ge=0)
+    runs_on: float = Field(ge=0)
+    within: float = Field(ge=0)
+
+
 class SpaceDef(DefModel):
     near: float = Field(gt=0)
     holds: tuple[float, float]
@@ -71,6 +80,8 @@ class SpaceDef(DefModel):
     travel: float = Field(ge=0)
     danger: tuple[float, float]  # m of room a goal's worth of a spot counts for: off_ball 0, 100
     misjudged: float = Field(ge=0)
+    settled: float = Field(ge=0)
+    given: GivenDef
 
 
 class WhenDef(DefModel):
@@ -207,6 +218,7 @@ class AttackDef(DefModel):
     drifts: DriftsDef
     inverts: InvertsDef
     wind: float = Field(ge=0, le=1)
+    there: float = Field(ge=0)
     off_ball: tuple[float, float]
     counter: float = Field(gt=0)
     counter_runners: int = Field(ge=0)

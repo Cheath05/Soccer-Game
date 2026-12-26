@@ -32,6 +32,7 @@ from footsim.match.engine.pitch import (
     clamp,
     clip,
     lane_clearance,
+    norm,
     norms,
     offside_line,
     threat,
@@ -128,19 +129,24 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
     carrier = eng.owner if eng.owner >= 0 and int(eng.team_of[eng.owner]) == team else -1
     if eng.debug:
         eng.shape_debug[team]["offside"] = round(eng.to_pitch(team, line, MID_Y)[0], 1)
-    for i in players:  # a run is over when its time is up, or he has the ball
+    for k, i in enumerate(players):  # a run is over when its time is up, or he has the ball
         if eng.intent[i] and (eng.t >= eng.until[i] or i == carrier):
             finish(eng, i)
+            if i != carrier:
+                _stays_there(eng, i, own[k], place[k])
     if carrier >= 0 and (carrier != shape.carrier or shape.looks % rules.think_every == 0):
         _think(eng, team, players, layout, place, own, opp_pts, line, bx, by, carrier)
         shape.thought_at = eng.t
     shape.looks += 1
+    if shape.carrier != carrier and shape.carrier >= 0:
+        _has_given_it(eng, shape.carrier, players, place, own)
     shape.carrier = carrier
 
     leans = phase_mix(layout.leans, rules.shape.phases, bx)
     targets: Array = place + eng.offset.take(idx, axis=0)
     _hold_width(eng, team, players, layout, leans, targets, bx, by)
     waiting = line - eng.margin[idx]  # nobody waits offside
+    shape.last_line = line
     np.minimum(targets[:, 0], waiting, out=targets[:, 0])
     if layout.keeper >= 0:
         targets[layout.keeper] = (keeper_x(eng, back) + float(leans[layout.keeper, 0]) * LENGTH,
@@ -159,6 +165,7 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
             # Flat out through the line until the moment he wanted it has gone; then he checks
             # his run and gets back onside.
             checked = eng.t > eng.wants_it[i]
+            effort = rules.shape.onside if checked else effort
             targets[k] = (min(sx, limit) if checked else sx, sy)
         elif intent in (Intent.OVERLAP, Intent.UNDERLAP):  # up the line he set off on
             eng.spot[i, 0] = min(bx + rules.laps.ahead[1], LENGTH - rules.laps.short)
@@ -173,6 +180,9 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
             effort = 1.0 if goes else rules.box.hurries.effort if far else 0.0
         else:
             targets[k] = (min(sx, limit), sy)
+        there = abs(targets[k, 0] - x) + abs(targets[k, 1] - y) < rules.there
+        if there and not intent.forward and intent is not Intent.BOX:
+            effort = 0.0  # he's there: nothing to run for
         if effort >= 0.99:
             eng.urgent[i] = True
             eng.settle[i] = intent is Intent.BOX  # it's a spot he's to be on, not run through
@@ -200,7 +210,8 @@ def update(eng: "MatchEngine", team: int, idx: np.ndarray, layout: Layout, place
 def _stay_goal_side(eng: "MatchEngine", team: int, players: list[int], layout: Layout,
                     targets: Array, carrier: int) -> None:
     """However far up the rest go, a few stay between their furthest forward and our goal, so a
-    ball over the top isn't a free run: the men of our back line who'd be deepest anyway."""
+    ball over the top isn't a free run: the men of our back line who'd be deepest anyway, and
+    haven't far to come across."""
     rules = eng.defs.attack.shape.covers
     theirs = eng.att_pos(team, eng.outfield_indices(1 - team))
     if not len(theirs):
@@ -208,7 +219,8 @@ def _stay_goal_side(eng: "MatchEngine", team: int, players: list[int], layout: L
     hx, hy = theirs[int(np.argmin(theirs[:, 0]))].tolist()
     stays = [k for k in layout.markers
              if players[k] != carrier and not eng.intent[players[k]].forward]
-    stays.sort(key=lambda k: float(targets[k, 0]) - rules.centre * (k in layout.centre_backs))
+    stays.sort(key=lambda k: float(targets[k, 0]) - rules.centre * (k in layout.centre_backs)
+               + rules.across * abs(float(targets[k, 1]) - hy))
     first, rest = rules.behind
     for n, k in enumerate(stays[:eng.effect(team, "mentality").covers]):
         targets[k, 0] = min(targets[k, 0], max(hx - (first if n == 0 else rest), rules.least))
@@ -235,6 +247,27 @@ def _follow_in(eng: "MatchEngine", players: list[int], layout: Layout, targets: 
         side = 1.0 if own[k, 1] >= MID_Y else -1.0
         targets[k] = (LENGTH - rules.to, MID_Y + side * (rules.apart[0] + rules.apart[1] * n))
         eng.urgent[players[k]] = eng.settle[players[k]] = True
+
+
+def _has_given_it(eng: "MatchEngine", i: int, players: list[int], place: Array,
+                  own: Array) -> None:
+    """Player ``i`` has just played the ball: he goes on from where he is for a moment, with the
+    play, before he looks for his place again."""
+    if i in players and not eng.intent[i]:
+        k = players.index(i)
+        _stays_there(eng, i, own[k], place[k])
+
+
+def _stays_there(eng: "MatchEngine", i: int, own: Array, place: Array) -> None:
+    """Player ``i`` keeps for a moment to about where he is, if that's not too far from his
+    place."""
+    rules = eng.defs.attack.space.given
+    on = eng.vel[i] * eng.attack_dir[int(eng.team_of[i])] * rules.runs_on
+    away = own + on - place
+    far = float(norm(away))
+    if far < rules.within:
+        eng.offset[i] = away
+        eng.offset_until[i] = eng.t + rules.stays
 
 
 def finish(eng: "MatchEngine", i: int) -> None:
@@ -475,13 +508,18 @@ def _fill_box(eng: "MatchEngine", team: int, players: list[int], layout: Layout,
         eng.offset[i] = 0.0
 
 
+def idx_of(players: list[int], rows: list[int]) -> list[int]:
+    """The players in ``rows``."""
+    return [players[k] for k in rows]
+
+
 def _find_space(eng: "MatchEngine", team: int, players: list[int], layout: Layout,
                 place: Array, own: Array, opp_pts: Array, line: float, bx: float, by: float,
                 carrier: int) -> None:
     """Men holding their places near the ball look for a yard round them: room from the nearest
     opponent, a clear pass to them, and not far to go. The nearest few also look at coming to
-    the ball. Each keeps to what he finds for a couple of seconds; how well he judges it is his
-    off_ball."""
+    the ball. Each keeps to what he finds for a few seconds, and after that only leaves it for
+    somewhere clearly better; how well he judges it is his off_ball."""
     rules = eng.defs.attack.space
     if not len(opp_pts):
         return
@@ -504,11 +542,12 @@ def _find_space(eng: "MatchEngine", team: int, players: list[int], layout: Layou
     here = place[ks]
     angle = np.arctan2(here[:, 1] - by, here[:, 0] - bx)
     shows = angle[:, None] + _SHOWS
-    spots = np.empty((len(due), 1 + len(_RING) + len(_SHOWS), 2))
+    spots = np.empty((len(due), 2 + len(_RING) + len(_SHOWS), 2))
     spots[:, 0] = here
     spots[:, 1:9] = here[:, None, :] + layout.reach[ks][:, None, None] * _RING[None]
-    spots[:, 9:, 0] = bx + rules.support * np.cos(shows)
-    spots[:, 9:, 1] = by + rules.support * np.sin(shows)
+    spots[:, 9:-1, 0] = bx + rules.support * np.cos(shows)
+    spots[:, 9:-1, 1] = by + rules.support * np.sin(shows)
+    spots[:, -1] = here + eng.offset[idx_of(players, due)]  # where he is already going
     spots[..., 0] = clip(spots[..., 0], 2.0, min(line - 0.5, LENGTH - 2.0))
     spots[..., 1] = clip(spots[..., 1], 2.0, WIDTH - 2.0)
     flat = spots.reshape(-1, 2)
@@ -526,7 +565,8 @@ def _find_space(eng: "MatchEngine", team: int, players: list[int], layout: Layou
              - drift - travel
              + danger * threat(eng.defs.worth, spots[..., 0], spots[..., 1])
              + rules.misjudged * raw[:, None] * eng.rng.standard_normal(room.shape))
-    score[~helping, 9:] = -np.inf
+    score[~helping, 9:-1] = -np.inf
+    score[:, -1] += rules.settled
     best = np.argmax(score, axis=1)
     low, high = rules.holds
     holds = low + (high - low) * eng.rng.random(len(due))

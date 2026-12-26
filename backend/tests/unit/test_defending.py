@@ -248,6 +248,7 @@ def _attack(engine: MatchEngine, x: float, y: float = MID_Y) -> int:
     engine.owner = engine.last_touch = carrier
     for _ in range(30):
         engine.pos[carrier] = engine.ball
+        engine.t += behaviours.UPDATE  # (a side that has just won it takes its time)
         behaviours.update_targets(engine)
         engine.pos[:] = np.where(np.isfinite(engine.target), engine.target, engine.pos)
     engine.pos[carrier] = engine.ball

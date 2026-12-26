@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from enum import IntEnum
 
+from footsim.match.engine.pitch import LENGTH
+
 MAX_SUBS = 5
 TARGET_EVERY = 3  # ticks between looks at where everyone should be...
 UPDATE = 0.3  # ...which is this many seconds
@@ -35,6 +37,8 @@ class TeamShape:
     attacking: bool = False
     looks: int = 0  # updates so far (it thinks again about who does what every few)
     thought_at: float = 0.0
+    turned_at: float = -99.0  # when the ball last changed sides
+    last_line: float = LENGTH  # the offside line it attacks, m from its own goal
     carrier: int = -1  # its man on the ball at its last look
     presser: int = -1  # its man going to the ball
     cuts_out: int = -1  # its man on his way to cut out a pass

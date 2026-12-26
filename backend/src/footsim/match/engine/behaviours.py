@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
 # Nobody's place in the shape is nearer the edge of the pitch than this.
 _LEAST = np.tile([1.0, 1.5], (11, 1))
+SPREADS = 2  # goes at finding everybody room
 _MOST = np.tile([LENGTH - 1.0, WIDTH - 1.5], (11, 1))
 
 
@@ -103,6 +104,8 @@ def _team(eng: "MatchEngine", team: int, attacking: bool) -> None:
     if attacking != shape.attacking:
         shape.attacking = attacking
         shape.looks = 0  # think afresh
+        shape.turned_at = eng.t
+        eng.minded[eng.team_indices(team)] = False  # from however he's running now
         shape.thought_at = eng.t
         (defence if attacking else attack).stop(eng, team)
     ball = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
@@ -145,18 +148,23 @@ def _team(eng: "MatchEngine", team: int, attacking: bool) -> None:
         eng.place[idx] = eng.att_points(team, places)
         set_pieces.arrange(eng, team, idx, places, attacking)
         eng.shapes[team].busy = ()
+        eng.minded[idx] = False
         eng.target[idx] = eng.att_points(team, places)
         return
     # Everyone's place follows the ball with a little lag: least when he has to drop back with it.
     rules = eng.defs.shape.defending
     settled = eng.att_points(team, eng.place.take(idx, axis=0))
     way = places - settled
+    # And the side that has just won it, or a man going up the pitch, waits to see it's really won
+    # before he goes: only dropping back is at once.
+    since = eng.t - shape.turned_at
+    waits = 1.0 + eng.defs.shape.sure.slower * max(0.0, 1.0 - since / eng.defs.shape.sure.within)
     if attacking:
         ease = eng.defs.attack.shape.ease
-        settled += way * _follows(ease, ease)[:len(way)]
+        settled += way * _follows(ease, ease)[:len(way)] / waits
     else:
-        settled += way * np.where(way < NONE, _follows(rules.ease, rules.ease_up)[:len(way)],
-                                  _follows(rules.ease_up, rules.ease_up)[:len(way)])
+        up = _follows(rules.ease_up, rules.ease_up)[:len(way)] / waits
+        settled += way * np.where(way < NONE, _follows(rules.ease, rules.ease_up)[:len(way)], up)
     eng.place[idx] = eng.att_points(team, settled)
 
     if eng.t < eng.box_until and _box_is_live(eng):
@@ -171,6 +179,14 @@ def _team(eng: "MatchEngine", team: int, attacking: bool) -> None:
         _attack_the_cross(eng, team, idx, targets, attacking)
     receiver = (eng.pass_info.receiver if eng.state == "pass" and eng.pass_info is not None
                 else -1)
+    packed = eng.t < eng.box_until
+    _spread(eng, idx, targets, receiver, attacking,
+            0.0 if packed else LENGTH - bx if attacking else bx)
+    _steps_away(eng, team, idx, targets)
+    if not packed:
+        _make_up_his_mind(eng, team, idx, targets, attacking, bx, receiver)
+    else:
+        eng.minded[idx] = False
     eng.target[idx] = eng.att_points(team, targets)
     if receiver >= 0 and int(eng.team_of[receiver]) == team:
         assert eng.pass_info is not None
@@ -196,6 +212,85 @@ def _team(eng: "MatchEngine", team: int, attacking: bool) -> None:
             eng.target[keeper] = eng.to_pitch(team, *fetches)
             eng.urgent[keeper] = True
             eng.settle[keeper] = True  # there to meet it, not run past it
+
+
+def _make_up_his_mind(eng: "MatchEngine", team: int, idx: np.ndarray, targets: np.ndarray,
+                      attacking: bool, bx: float, receiver: int) -> None:
+    """A man with nothing to hurry for doesn't turn on his heel when his place moves: where he's
+    going shifts over a second or so, starting from where he's already on his way to. (Defenders
+    near their own goal are quicker about it.)"""
+    rules = eng.defs.shape.minds
+    near, far = rules.between
+    slow = rules.attacking if attacking else (
+        rules.near_goal + (rules.defending - rules.near_goal)
+        * min(max((bx - near) / (far - near), 0.0), 1.0))
+    at_once = eng.urgent.take(idx) | eng.running.take(idx)
+    keeper = eng.layout(team).keeper
+    if keeper >= 0:
+        at_once[keeper] = True
+    for i in (*eng.shapes[team].busy, receiver, eng.owner):
+        if i >= 0:
+            at_once |= idx == i
+    before = eng.att_points(team, np.where(
+        eng.minded.take(idx)[:, None], eng.aim.take(idx, axis=0),
+        eng.pos.take(idx, axis=0) + eng.vel.take(idx, axis=0) * rules.runs_on))
+    if not attacking and eng.t - eng.shapes[team].turned_at < eng.defs.shape.sure.within:
+        at_once |= targets[:, 0] < before[:, 0]  # we've just lost it: back, now
+    share = 1.0 - math.exp(-UPDATE / max(slow, 1e-6))
+    raw = targets[:, 0].copy()
+    targets[:] = np.where(at_once[:, None], targets, before + (targets - before) * share)
+    if attacking:  # but he's quicker to stay onside
+        past = targets[:, 0] - np.maximum(raw, eng.shapes[team].last_line - eng.margin[idx])
+        late = math.exp(-UPDATE / rules.onside)
+        targets[:, 0] -= np.where(at_once, 0.0, np.maximum(past, 0.0) * (1.0 - late))
+    eng.aim[idx] = eng.att_points(team, targets)
+    eng.minded[idx] = ~at_once
+
+
+def _spread(eng: "MatchEngine", idx: np.ndarray, targets: np.ndarray, receiver: int,
+            attacking: bool, to_goal: float) -> None:
+    """Two men of one side don't stand on the same spot: whoever isn't going for the ball, or flat
+    out after somebody, leaves the other a few metres, fewer with the ball near the goal
+    (``to_goal`` m from it), where both sides are packed. (Never up the pitch when they have the
+    ball: he might be waiting on their last line.)"""
+    room = eng.defs.shape.room.at(to_goal)
+    stays = eng.urgent[idx] | (idx == receiver) | (idx == eng.owner)
+    share = np.where(stays[:, None], 0.0, np.where(stays, 1.0, 0.5))
+    # Two on the very same spot go either way, up and down the pitch and across it by turns.
+    k = np.arange(len(idx))
+    turn = np.sign(k[:, None] - k)
+    for _ in range(SPREADS):  # making room for one can crowd another
+        x, y = targets[:, 0], targets[:, 1]
+        dx, dy = x[:, None] - x, y[:, None] - y
+        square = dx * dx + dy * dy
+        if np.count_nonzero(square < room * room) == len(idx):  # nobody but each man and himself
+            return
+        gaps = np.sqrt(square)
+        same, far = gaps < 0.1, np.maximum(gaps, 0.1)
+        gives = np.maximum(room - gaps, 0.0) * share
+        on = np.where(same, turn * 0.6, dx / far) * gives
+        if attacking:  # the one further back makes all of it
+            on = np.where(share > 0.5, 1.0, 2.0) * np.minimum(on, NONE)
+        targets[:, 0] += on.sum(axis=1)
+        targets[:, 1] += (np.where(same, turn * 0.8, dy / far) * gives).sum(axis=1)
+
+
+def _steps_away(eng: "MatchEngine", team: int, idx: np.ndarray, targets: np.ndarray) -> None:
+    """A man right beside a team-mate whose place is somewhere else gets away from him at a jog,
+    however near it is: he doesn't stroll off."""
+    room = eng.defs.shape.room.base
+    own = eng.att_pos(team, idx)
+    x, y = own[:, 0], own[:, 1]
+    dx, dy = x[:, None] - x, y[:, None] - y
+    square = dx * dx + dy * dy
+    if np.count_nonzero(square < room * room) == len(idx):
+        return
+    # How far each one's place is from where the other is now.
+    tx, ty = targets[:, 0][:, None] - x, targets[:, 1][:, None] - y
+    leaves = (square < room * room) & (tx * tx + ty * ty > square) & (tx * tx + ty * ty > 1.0)
+    np.fill_diagonal(leaves, val=False)
+    k = idx[leaves.any(axis=1)]
+    eng.effort[k] = np.maximum(eng.effort[k], eng.rates.jog)
 
 
 def _phase(eng: "MatchEngine", ball_x: float, attacking: bool) -> Phase:

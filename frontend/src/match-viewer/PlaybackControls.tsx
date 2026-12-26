@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 
 import { useDevice } from '../lib/device'
 import type { LiveLayout } from './ScoreBar'
-import { setSettings, useSettings, type ViewChoice } from './settings'
+import { setSettings, useSettings, type ShowChoice, type ViewChoice } from './settings'
 import type { LiveMatch } from './useLiveMatch'
 import WatchOptions, { FullButton, SoundButton } from './WatchOptions'
 
@@ -64,10 +64,10 @@ export default function PlaybackControls({ match, view, layout, replay, onPanel 
       disabled={off}
       aria-label="Show"
       value={live?.mode === 'highlights' ? 'highlights' : 'full'}
-      onChange={(v) => send({ type: 'mode', value: v })}
+      onChange={(v) => setSettings({ show: v as ShowChoice })} // LivePage tells the match
       data={[
-        { value: 'full', label: 'Full match' },
         { value: 'highlights', label: 'Highlights' },
+        { value: 'full', label: 'Full match' },
       ]}
     />
   )

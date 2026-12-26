@@ -4,9 +4,12 @@
 import { useSyncExternalStore } from 'react'
 
 export type ViewChoice = 'broadcast' | 'tactical'
+export type ShowChoice = 'highlights' | 'full'
 
 export interface LiveSettings {
   view: ViewChoice
+  /** How much of a match is shown: the chances, or all of it. */
+  show: ShowChoice
   /** Everyone's name in the picture, for each view (the man on the ball always has his). */
   names: Record<ViewChoice, boolean>
   radar: boolean
@@ -22,6 +25,7 @@ export interface LiveSettings {
 const KEY = 'footsim.live'
 export const DEFAULTS: LiveSettings = {
   view: 'broadcast',
+  show: 'highlights',
   names: { broadcast: false, tactical: true },
   radar: true,
   full: false,
@@ -52,6 +56,7 @@ export function settingsFrom(stored: unknown): LiveSettings {
   const on = (v: unknown, usual: boolean) => (typeof v === 'boolean' ? v : usual)
   return {
     view: s.view === 'tactical' ? 'tactical' : 'broadcast',
+    show: s.show === 'full' ? 'full' : 'highlights',
     names: { broadcast: on(names.broadcast, DEFAULTS.names.broadcast), tactical: on(names.tactical, DEFAULTS.names.tactical) },
     radar: on(s.radar, DEFAULTS.radar),
     full: on(s.full, DEFAULTS.full),

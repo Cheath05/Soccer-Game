@@ -32,6 +32,15 @@ await page.getByRole('button', { name: 'Play' }).waitFor({ timeout: 30000 })
 await page.waitForTimeout(1000)
 await shot('10-live-kickoff')
 
+// It opens on the highlights. The rest of this is about the whole match, which is a click away and
+// is remembered.
+const showing = (name) => page.getByRole('radio', { name }).waitFor({ state: 'attached' }).then(() => page.getByRole('radio', { name }).isChecked())
+if (!(await showing('Highlights'))) errors.push('the match did not open on Highlights')
+await page.getByText('Full match', { exact: true }).click()
+await page.waitForTimeout(500)
+if (!(await showing('Full match'))) errors.push('Full match did not take')
+if (!(await page.evaluate(() => localStorage.getItem('footsim.live')))?.includes('"show":"full"')) errors.push('Full match was not remembered')
+
 // 1x: a half in about five minutes, slowly for attacks and shots and quickly in between.
 await page.getByRole('button', { name: 'Play' }).click()
 await page.waitForTimeout(5000)

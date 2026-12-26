@@ -110,6 +110,12 @@ export default function LivePage() {
   useEffect(() => {
     if (differs) send({ type: 'gentle', value: gentle })
   }, [differs, gentle, send])
+  // And how much of it to show: the highlights, unless this device was last watching it all.
+  const { show } = settings
+  const other = link === 'open' && !!live && !live.finished && live.mode !== show
+  useEffect(() => {
+    if (other) send({ type: 'mode', value: show })
+  }, [other, show, send])
   // Half-time lies over the picture, and over a card left open. One opened then lies on top.
   const [resting, setResting] = useState(false)
   if (live && live.atBreak !== resting) {

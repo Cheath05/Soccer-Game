@@ -27,6 +27,12 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.280"
+  date: "2026-12-25"
+  title: "Watching a match starts with the highlights"
+  changes:
+    - "Watch a match and it shows the highlights, moving quickly past the quieter spells. Press Full match under the picture to see all of it: the game remembers which you chose last."
+
 - version: "1.279"
   date: "2026-12-25"
   title: "Find anyone, save them for later, and a sandbox for any career"

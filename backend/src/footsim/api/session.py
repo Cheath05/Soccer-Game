@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import Connection, Engine
 
 from footsim.accounts.store import Account, AccountStore, saves_root
+from footsim.api.problem_log import note_error
 from footsim.api.unchanged import Watch
 from footsim.core.paths import data_dir, saves_dir
 from footsim.defs.loader import load_server
@@ -206,6 +207,7 @@ class CareerSession:
             except Exception as exc:
                 log.exception("the autosave of slot %d failed", slot)
                 failed = exc
+                note_error(self, "saving the career", exc)
             with self._saver_state:
                 self._failed = failed
 

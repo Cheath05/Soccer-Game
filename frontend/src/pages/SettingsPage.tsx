@@ -6,6 +6,7 @@ import AutoTrainingSwitch from '../components/AutoTrainingSwitch'
 import RecruitingAssistantSwitch from '../components/RecruitingAssistantSwitch'
 import { useCareer } from '../api/hooks'
 import OfferRulesCard from '../components/OfferRulesCard'
+import ProblemsCard from '../components/ProblemsCard'
 import SandboxCard from '../components/SandboxCard'
 import SimulationPicker from '../components/SimulationPicker'
 
@@ -62,6 +63,7 @@ export default function SettingsPage() {
           sim.error && <Text c="red">{sim.error.message}</Text>
         )}
       </Card>
+      <ProblemsCard />
     </Stack>
   )
 }

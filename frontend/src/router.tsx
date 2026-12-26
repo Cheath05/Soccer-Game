@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router'
 
 import Layout from './components/Layout'
+import PageBroke from './components/PageBroke'
 import {
   CalendarPage,
   ClubPage,
@@ -74,7 +75,7 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/live/$fixtureId', component: LivePage }),
 ]
 
-export const router = createRouter({ routeTree: rootRoute.addChildren(routes) })
+export const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultErrorComponent: PageBroke })
 
 // The page being opened is wanted whatever the server answers first (who's playing, which career).
 for (const route of router.getMatchedRoutes(window.location.pathname)[0]) void router.loadRouteChunk(route)

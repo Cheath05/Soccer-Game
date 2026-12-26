@@ -43,6 +43,7 @@ from sqlalchemy import select
 
 from footsim.api import sim
 from footsim.api.auth import registry, same_origin, signed_in
+from footsim.api.problem_log import note_error
 from footsim.api.session import CareerSession
 from footsim.defs.match import VenueDef
 from footsim.match.live.session import LiveSession
@@ -64,6 +65,7 @@ class LiveMatch:
     fixture_id: int
     day: date
     names: tuple[str, str]
+    career: CareerSession
     generation: int  # the career it belongs to (CareerSession.generation)
     viewer: object | None = None  # whoever is watching it (a token for the connection)
     # Whatever touches the match runs one at a time, on whichever thread.
@@ -75,7 +77,11 @@ async def _guarded[R](live: LiveMatch, fn: Callable[[], R]) -> R:
     wait on this one) and holding the match's lock (never two threads in one engine)."""
     def run() -> R:
         with live.lock:
-            return fn()
+            try:
+                return fn()
+            except Exception as exc:
+                note_error(live.career, "watching a match", exc)
+                raise
     return await asyncio.to_thread(run)
 
 
@@ -89,23 +95,27 @@ async def _session(ws: WebSocket) -> CareerSession | None:
     return reg.for_account(account) if account is not None else None
 
 
+class NotNow(ValueError):
+    """A match that can't be opened, for a reason to tell the player."""
+
+
 def _open(session: CareerSession, fixture_id: int) -> LiveMatch:
     live: LiveMatch | None = session.live_matches.get(fixture_id)
     if live is not None:
         return live
     if sim.running(session):
-        raise ValueError("the game is simulating to a date: stop it or let it finish")
+        raise NotNow("the game is simulating to a date: stop it or let it finish")
     world = get_world()
     generation = session.generation
     with session.read() as conn:
         meta = read_meta(conn)
         fx = conn.execute(select(fixture).where(fixture.c.id == fixture_id)).first()
         if fx is None or fx.status != "scheduled":
-            raise ValueError("this match isn't waiting to be played")
+            raise NotNow("this match isn't waiting to be played")
         if fx.home_club_id not in meta.user_teams and fx.away_club_id not in meta.user_teams:
-            raise ValueError("not your match")
+            raise NotNow("not your match")
         if fx.date != meta.current_date.isoformat():
-            raise ValueError("this match isn't today")
+            raise NotNow("this match isn't today")
         engine = agent_match(conn, world, meta, fx, meta.current_date, record=True)
         clubs = {r.id: r for r in conn.execute(select(
             club.c.id, club.c.name, club.c.reputation, club.c.stadium_name,
@@ -117,10 +127,10 @@ def _open(session: CareerSession, fixture_id: int) -> LiveMatch:
                            _venue(world.defs.presentation.venue, clubs[fx.home_club_id],
                                   bool(fx.neutral)))
     live = LiveMatch(playback, fixture_id, meta.current_date,
-                     (names[fx.home_club_id], names[fx.away_club_id]), generation)
+                     (names[fx.home_club_id], names[fx.away_club_id]), session, generation)
     with session.lock:
         if session.generation != generation:
-            raise ValueError("the career changed while the match was being set up")
+            raise NotNow("the career changed while the match was being set up")
         session.live_matches[fixture_id] = live
     return live
 
@@ -167,6 +177,8 @@ async def live_match(ws: WebSocket, fixture_id: int) -> None:
     try:
         live = await asyncio.to_thread(_open, session, fixture_id)
     except Exception as exc:  # noqa: BLE001 - report any setup failure to the client
+        if not isinstance(exc, NotNow):
+            await asyncio.to_thread(note_error, session, "opening a match to watch", exc)
         await ws.send_json({"type": "error", "message": str(exc)})
         await ws.close()
         return

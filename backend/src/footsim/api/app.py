@@ -16,7 +16,7 @@ from starlette.staticfiles import PathLike
 from starlette.types import Scope
 
 from footsim import __version__
-from footsim.api import auth
+from footsim.api import auth, problems
 from footsim.api.changelog import router as changelog_router
 from footsim.api.college import router as college_router
 from footsim.api.draft import router as draft_router
@@ -98,6 +98,13 @@ def create_app(session: CareerSession | None = None, frontend: Path | None = FRO
     def _schema(_request: Request, exc: SchemaMismatch) -> JSONResponse:
         return JSONResponse(status_code=409, content={"detail": str(exc)})
 
+    @app.exception_handler(Exception)
+    def _unexpected(request: Request, exc: Exception) -> JSONResponse:
+        """Nobody foresaw this one: it's kept for the player to send on (api/problems.py). It
+        still goes to the server's log."""
+        problems.note_request(request, exc)
+        return JSONResponse(status_code=500, content={"detail": problems.SORRY})
+
     app.include_router(auth.router)
     app.include_router(router)
     app.include_router(live_router)
@@ -120,6 +127,7 @@ def create_app(session: CareerSession | None = None, frontend: Path | None = FRO
     app.include_router(draft_router)
     app.include_router(simulation_router)
     app.include_router(manager_router)
+    app.include_router(problems.router)
 
     if frontend is not None and (frontend / "index.html").exists():
         app.mount("/assets", BuiltFiles(directory=frontend / "assets"), name="assets")

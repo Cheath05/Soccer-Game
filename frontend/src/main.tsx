@@ -10,11 +10,14 @@ import { createRoot } from 'react-dom/client'
 
 import App from './App.tsx'
 import AuthGate from './components/AuthGate'
+import { noteProblem, watchForProblems } from './api/problems'
 import { theme } from './theme'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } })
 
-createRoot(document.getElementById('root')!).render(
+watchForProblems()
+
+createRoot(document.getElementById('root')!, { onCaughtError: (error) => noteProblem(error) }).render(
   <StrictMode>
     <MantineProvider theme={theme} forceColorScheme="dark">
       <QueryClientProvider client={queryClient}>

@@ -16,6 +16,9 @@
 ## Continuation checkpoint (update at every checkpoint)
 
 - **Branch:** `phase-1-match-believability`.
+- **25 Dec, v1.282: problems kept to send on** (what the user said yes to on 25 Dec, after a 500 on their iPad that nobody could see into; branch `natural-movement`; `api/{problem_log,problems}.py`, `api/problems.ts`, `ProblemsCard.tsx`, `PageBroke.tsx`). Unforeseen failures of requests, simulating, matches being watched, autosaves and the pages go into `problems.json` beside the saves: the last 30, with folders cut from the paths. Refusals the game means (409, 404, `live.NotNow`) don't.
+  - **Know this:** the text a player sends names the places in the code, so `v1.282` in it is the commit to look them up in.
+  - **Checked:** `test_problem_log.py`, `problems.test.ts`, and a page broken on purpose, copied from Settings at iPad and phone sizes.
 - **25 Dec, v1.281: news of saved players** (what the user said yes to on 25 Dec; branch `natural-movement`; `world/watching.py`, called last in `season.after_day`; `SavedNews.tsx`, `NeedsYou.tsx`). Each day compares the saved players with the day before (game_meta `shortlist_before`; no migration), and the latest 30 lines are kept (`shortlist_updates`).
   - **Checked:** `test_watching.py` (both career kinds), and the pages looked at in both at iPad and phone sizes.
 - **25 Dec, v1.280: highlights unless he asks for the full match** (the user's request of 25 Dec; branch `natural-movement`; `match-viewer/settings.ts` `show`, sent by `LivePage.tsx`). His choice is remembered on the device.

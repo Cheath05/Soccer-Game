@@ -18,6 +18,8 @@ from sqlalchemy import Connection, Row, or_, select
 from footsim.api import workers
 from footsim.api.auth import session_for
 from footsim.api.news import news_sections
+from footsim.api.problem_log import note_error
+from footsim.api.problems import SORRY
 from footsim.api.schemas import SeasonFinalOut, SimIn, SimResultOut, SimStatusOut, SimTargetOut
 from footsim.api.season_review import season_final
 from footsim.api.session import CareerSession
@@ -143,7 +145,8 @@ def _run(session: CareerSession, job: SimJob, user: tuple[int, ...],
         else:
             job.stop = "cancelled"
     except Exception as exc:  # noqa: BLE001 - shown to the user instead of dying silently
-        job.stop, job.error = "error", str(exc)
+        job.stop, job.error = "error", SORRY
+        note_error(session, "simulating to a date", exc)
     finally:
         with session.lock:
             if session.generation == job.generation and session.slot is not None:

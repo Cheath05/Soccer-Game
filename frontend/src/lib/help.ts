@@ -544,12 +544,13 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'version',
     title: 'The version, and reporting a problem',
-    summary: 'What the version number means, the orange warning and Copy version.',
+    summary: 'What the version number means, the orange warning, Copy version, and where errors are kept.',
     blocks: [
       [
         'The version tag shows the game’s version (for example v1.12) and the date of its last update. The number goes up by one with every update. A + after it means files were edited by hand on that machine.',
         'Orange text such as “server v1.12 · page v1.10” means the page and the server are on different versions. Reload the page.',
-        'To report a problem, press Copy version at the top of this window and paste the line into your message. It names the version, the commit and when the page was built.',
+        'If something goes wrong in the game (a page breaks, or a day won’t play), the details are kept under Settings → Problems: when, what you were doing, the version and the error. Press Copy the details (or Share) and paste them into your message. They stay on your device until you send them; Clear removes them.',
+        'To report anything else, press Copy version at the top of this window and paste the line into your message. It names the version, the commit and when the page was built.',
       ],
     ],
   },

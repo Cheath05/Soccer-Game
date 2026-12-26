@@ -8,6 +8,7 @@ import { tierStars } from '../lib/college'
 import SimulationPicker from '../components/SimulationPicker'
 import { Crest } from '../components/Crest'
 import { ICONS, type NavIcon } from '../components/NavIcons'
+import ProblemsCard from '../components/ProblemsCard'
 import VersionTag from '../components/VersionTag'
 import { AccountFooter } from '../components/AuthGate'
 import type { SaveSlot, StartProgress } from '../api/types'
@@ -123,6 +124,7 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
           </div>
         </div>
         {error && <Alert color="red">{error.message}</Alert>}
+        <ProblemsCard quiet />
 
         {taken.length > 0 && (
           <Stack gap="sm">

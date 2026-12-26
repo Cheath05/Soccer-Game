@@ -27,6 +27,13 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.282"
+  date: "2026-12-25"
+  title: "When something goes wrong, you can send it on"
+  changes:
+    - "Settings has a Problems card. If a page breaks or a day won't play, it keeps what happened, and one button copies it to paste into a message. Nothing leaves your device by itself."
+    - "A page that breaks says so and offers to try again, instead of showing a line of code."
+
 - version: "1.281"
   date: "2026-12-25"
   title: "News of the players you saved"

@@ -14,7 +14,8 @@ Later the same night: the controls are to be like FC 27's defaults on a PS5 cont
   the rest. A real match has a shot every two minutes of play, so six minutes of it would hold three. Everybody is
   livelier the shorter the halves are (`own_man.yaml` `short`): quicker on the ball, keener to go forward, shoot and run,
   looser marking, better finishing. Tiredness, substitutions and the managers go by the clock.
-  AI against AI: 3-minute halves have 1.3 goals and 9 shots in about 9 real minutes, 6 have 2.5 and 13, 10 have 2.4 and 18.
+  The ball dead, it all goes 8 times faster till a second before it's taken: 3-minute halves take 3.5 to 3.8 real ones.
+  AI against AI: 3-minute halves have 1.3 goals and 9 shots in about 7.5 real minutes, 6 have 2.5 and 13, 10 have 2.4 and 18.
 - **Moments** (the other choice). The match skips to the play he's in, shows the run-up, and hands over in real time.
   Between them the AI plays him. About 40 of them, ten minutes in all.
 - **Engine** (`match/engine/own_man.py`, `own_man.yaml`): the pad is applied between two ticks and logged, so a match
@@ -22,6 +23,19 @@ Later the same night: the controls are to be like FC 27's defaults on a PS5 cont
   choose, and his ratings say how well they come off. With nobody played, nothing changes (the reference values say so).
 - **The AI round him** doesn't count on him to press, mark or chase, and hears him call.
 - **Session** (`match/live/play.py`): the engine runs one tick ahead of the picture at most.
+- **In time** (the user's emphasis of 26 Dec: "the game animations must be as in sync and correct as possible"). A leg takes
+  0.3 to 0.5 s to swing, more than the engine is ahead, so the picture is told what's coming if nothing more is pressed
+  (`engine/ahead.py`), and told again with every update. What the player presses takes a moment to reach the ball (`swings`:
+  0.2 s for a pass, 0.28 for a shot, 0.16 for a tackle), his missed tackles and skill moves are seen, and men near the ball
+  are painted for every picture. The controller shakes for his own touches, tackles and knocks.
+- **His rating** (`match/live/marks.py`, `own_man.yaml` `marks`) goes up and down with each thing he does, and says what for.
+  The game's own match rating is for ninety minutes and wants ten passes before it counts any, so it stood at 6.0 all through
+  a short match. It's the number the later stages would go by (minutes, offers, points).
+- **From FC 27** ([EA's notes](https://www.ea.com/games/ea-sports-fc/fc-27/news/pitch-notes-fc27-gameplay-deep-dive)): defending
+  is by hand, and through balls go where the stick says. EA's own list of what makes a game feel slow
+  ([FC 26](https://www.ea.com/games/ea-sports-fc/fc-26/news/pitch-notes-fc26-gameplay-responsiveness-update)) is input held up, and
+  animations that start late or can't be broken off. Ideas for later: men who stumble after a knock and keep the ball,
+  runs into the box at corners by hand, curved runs asked for, and a choice between quick and lifelike handling.
 - **The pages:** `PlayPage.tsx` (Schedule, Play as a player) and `PlayMatchPage.tsx`; `play/controller.ts` reads the
   controller, `play/hands.ts` turns it into messages, and `look.me` has the camera keep him and the ball in the picture.
 - **Not in the trial:** taking set pieces, goalkeepers, difficulty levels, switching player, touch controls.
@@ -39,9 +53,42 @@ Later the same night: the controls are to be like FC 27's defaults on a PS5 cont
 | R1 held | - | - | A team-mate goes to the ball |
 | Right stick | Skill move | - | - |
 
+## What the games out now get right and wrong (read 26 Dec 2026)
+
+- **College Football 27, high school.** You pick 2 to 5 stars and how you play moves them
+  ([ClutchPoints](https://clutchpoints.com/gaming/college-football-27-road-to-glory-guide)). The complaint of its reviews: only four
+  games, made of set moments, where a fine play that isn't the one asked for counts as a failure
+  ([SSBCrack](https://news.ssbcrack.com/college-football-27-review-road-to-glory-fails-to-impress-despite-gameplay-improvements/),
+  [SmashPad](https://smashpad.com/ea-sports-college-football-27-review/)). Also scenes that can't be skipped, and points sold for money.
+  **Here:** whole matches or his moments, as the user likes, judged by what he does in them (his rating), never by a script.
+- **College.** Coach's trust comes from practice and leads to a place in the side; each week's time is shared out
+  ([EA](https://help.ea.com/en/articles/ea-sports-college-football/road-to-glory/)). **Here:** trust from matches first, training second.
+- **FC 27's player career.** Overall now moves with form, morale and fitness, growth comes in six shapes (early, late, long), and good
+  play can raise a man's ceiling; computer team-mates and opponents have sliders of their own
+  ([EA](https://www.ea.com/games/ea-sports-fc/fc-27/news/pitch-notes-fc27-career-mode-deep-dive)). Players complain that ratings are
+  mean and unexplained, and that team-mates don't pass to them
+  ([ratings](https://forums.ea.com/discussions/fc-27-career-mode-en/player-career-match-ratings/13804869),
+  [team-mates](https://forums.ea.com/discussions/fc-26-game-modes-en/player-career---teammates/12623685); search extracts only, the pages
+  wouldn't open). **Here:** the rating says what for; and he gets about a fifth of his side's passes when he moves and calls
+  (an even share is a tenth).
+- **New Star Soccer:** good for a few minutes or a few hours ([Trusted Reviews](https://www.trustedreviews.com/reviews/new-star-soccer-mobile-game)).
+  **Here:** a week should take one press when nothing needs him.
+- **How it really goes.** Division I coaches may talk to a player from 15 June after his second year of high school
+  ([NCSA](https://www.ncsasports.org/mens-soccer/recruiting-rules-calendar)); many hold no more than 28. The MLS draft takes college players from their
+  second year up, and a man may be drafted and stay in college
+  ([MLS](https://www.mlssoccer.com/superdraft/news/2026-mls-superdraft-eligible-players)).
+
 ## Later stages, each waiting for the user
 
-2. High school: star rating, position and style; a senior season of a few games, a few moments each; offers.
-3. College: the coach's trust, a place in the side, transfers, the draft. The game has all of it from the coach's side.
-4. Professional: the agent (tiers, pay, moves, loans), contracts, internationals.
-5. Points for the ratings, to a limit set by his potential. Goalkeepers. Difficulty levels.
+2. **High school.** Stars, position and style of his own; a senior season of about eight real matches. His rating each match, set
+   against how good the opponents are, moves the stars; the game's own recruiting (`world/college/recruiting.py`) then has
+   programs that need his position follow him and offer. He visits, picks and signs.
+3. **College.** The coach's trust decides starts and minutes; transfers; the draft, or staying on. The game has all of it
+   from the coach's side: what's new is seeing it from the player's.
+4. **Professional.** An agent (tiers and a fee) who finds clubs, and does as he's told: more minutes, more money, a bigger club, a loan.
+   Contracts, form, internationals.
+5. **Stats.** Points earned by playing and training, dearer the higher a stat is, to a limit set by his potential, which
+   very good seasons can raise a little. Nothing is ever for sale. Then difficulty levels (with team-mates' and opponents'
+   settings apart), set pieces, and goalkeepers.
+
+What has to be so before any of it: the trial is fun on the user's own controller.

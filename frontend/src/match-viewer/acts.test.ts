@@ -20,6 +20,43 @@ function script(actions: Action[]): { tape: Tape; script: Script } {
   return { tape, script: s }
 }
 
+describe('a match somebody plays in, told what is coming', () => {
+  /** Told that ``coming`` is next, then that ``then`` happened and ``next`` is coming. */
+  const told = (coming: Action[], then: Action[], next: Action[]) => {
+    const tape = new Tape()
+    tape.add(frames(0, 5), [], { frames: frames(5.1, 6.5), actions: coming })
+    const s = new Script(tape, new Track(tape), ROLES)
+    s.catchUp()
+    const first = s.acts.flat()[0]
+    if (first) first.a = -0.2 // he has begun on it
+    tape.add(frames(5.1, 5.2), then, { frames: frames(5.3, 6.7), actions: next })
+    s.catchUp()
+    return s
+  }
+
+  it('goes on with a kick he has begun, told of it again or a moment later', () => {
+    for (const t of [5.4, 5.5]) {
+      const s = told([pass(5.4, 3, 9)], [], [pass(t, 3, 9)])
+      expect(s.acts[3].map((a) => [a.kind, a.t, a.a])).toEqual([['drive', t, -0.2]])
+    }
+    const done = told([pass(5.2, 3, 9)], [pass(5.2, 3, 9)], [])
+    expect(done.acts[3].map((a) => [a.kind, a.a])).toEqual([['drive', -0.2]])
+  })
+
+  it('forgets one that is not coming after all, and what came of it', () => {
+    const s = told([pass(5.4, 3, 9), did(6.2, 'receive', 9, { won: null })], [], [])
+    expect(s.acts.flat()).toEqual([])
+    expect(s.flights).toEqual([])
+    const other = told([pass(5.4, 3, 9)], [], [did(5.4, 'shot', 3, { header: false, penalty: false, free_kick: false, outcome: 'off', aim: [40, 3], xg: 0.1 })])
+    expect(other.acts[3].map((a) => [a.kind, a.a])).toEqual([['shot', -Infinity]])
+  })
+
+  it('shows a tackle at nobody, and a step-over', () => {
+    const { script: s } = script([did(5, 'lunge', 9, { slide: true }), did(8, 'skill', 9)])
+    expect(s.acts[9].map((a) => [a.kind, a.beaten])).toEqual([['slide', true], ['feint', false]])
+  })
+})
+
 describe('what everybody does, from what the engine wrote down', () => {
   it('shows a header to a team-mate as one header, by an attacker or a defender', () => {
     for (const [p, to, won] of [[9, 7, 'attack'], [14, 17, 'defence']] as const) {

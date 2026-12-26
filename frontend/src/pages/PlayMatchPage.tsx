@@ -9,7 +9,9 @@ import ScoreBar from '../match-viewer/ScoreBar'
 import StatsPanel from '../match-viewer/StatsPanel'
 import { SoundButton } from '../match-viewer/WatchOptions'
 import { coverPage } from '../match-viewer/cover'
+import { haptic } from '../match-viewer/haptics'
 import type { PlayerStatus } from '../match-viewer/protocol'
+import { setSettings, useSettings } from '../match-viewer/settings'
 import type { GoalView } from '../match-viewer/timeline'
 import { useLiveMatch } from '../match-viewer/useLiveMatch'
 import { lastChoice, useStartPlaying, type PlayChoice } from '../play/api'
@@ -19,6 +21,7 @@ import { Hands } from '../play/hands'
 import { useController } from '../play/useController'
 
 const CALLS = { pass: 'Calling for a pass', through: 'Calling for one in behind', lob: 'Calling for a cross', shoot: 'Telling him to shoot' }
+const WAITS = 900 // milliseconds that the card at the whistle takes no notice: he was still playing
 const PUSHED = 0.6 // the stick this far over moves along a menu
 
 /** A match with one of the user's men in his hands (play/, api/play.py). */
@@ -34,11 +37,12 @@ function Playing({ n }: { n: number }) {
   const start = useStartPlaying()
   const [goalView, setGoalView] = useState<GoalView>({ banner: null, unseenT: null })
   const [help, setHelp] = useState(false)
+  const { vibration } = useSettings()
   const picture = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
   const working = useRef<Hands | null>(null)
-  const held = useRef<{ raw: Raw; on: boolean; pushed: number }>({ raw: REST, on: false, pushed: 0 })
+  const held = useRef<{ raw: Raw; on: boolean; pushed: number; menu: string | null; since: number }>({ raw: REST, on: false, pushed: 0, menu: null, since: 0 })
   useEffect(coverPage, [])
 
   const pause = useCallback(() => {
@@ -69,6 +73,11 @@ function Playing({ n }: { n: number }) {
     }
     // the menus: up and down, and Cross for the one that's lit
     const open = menu.current
+    const title = open?.getAttribute('aria-label') ?? null
+    if (title !== was.menu) {
+      was.menu = title
+      was.since = now
+    }
     if (!open) {
       if (down('options')) pause()
       return
@@ -78,6 +87,7 @@ function Playing({ n }: { n: number }) {
     const push = Math.abs(raw.y) > PUSHED ? Math.sign(raw.y) : 0
     const step = down('down') ? 1 : down('up') ? -1 : push !== was.pushed ? push : 0
     was.pushed = push
+    if ((title === 'Half-time' || title === 'Full time') && now - was.since < WAITS) return
     if (step && buttons.length) buttons[(at + step + buttons.length) % buttons.length].focus()
     if (down('cross')) (buttons[at] ?? buttons[0])?.click()
     else if (down('options')) buttons[0]?.click()
@@ -123,8 +133,7 @@ function Playing({ n }: { n: number }) {
   const card: ReactNode = !live ? null : over ? (
     <Menu title="Full time" at={menu}>
       <Score match={live} />
-      {him && <Line him={him} />}
-      <StatsPanel stats={live.stats} kits={live.kits} />
+      {him && <Line him={him} rating={own?.rating ?? him.rating} />}
       <Button color="teal" size="md" loading={start.isPending} onClick={more}>
         Play again
       </Button>
@@ -135,15 +144,16 @@ function Playing({ n }: { n: number }) {
         Home
       </Button>
       {start.error && <Alert color="red">{start.error.message}</Alert>}
+      <StatsPanel stats={live.stats} kits={live.kits} />
     </Menu>
   ) : live.atBreak ? (
     <Menu title="Half-time" at={menu}>
       <Score match={live} />
-      {him && <Line him={him} />}
-      <StatsPanel stats={live.stats} kits={live.kits} />
+      {him && <Line him={him} rating={own?.rating ?? him.rating} />}
       <Button color="teal" size="md" onClick={() => send({ type: 'start_period' })}>
         Second half
       </Button>
+      <StatsPanel stats={live.stats} kits={live.kits} />
     </Menu>
   ) : live.paused ? (
     <Menu title={fresh ? (him?.name ?? 'Ready?') : lost ? 'The controller has gone' : 'Paused'} at={menu}>
@@ -153,7 +163,7 @@ function Playing({ n }: { n: number }) {
         </Text>
       )}
       {lost && <Text>Turn it back on and press any button. The keyboard works meanwhile.</Text>}
-      {!fresh && him && <Line him={him} />}
+      {!fresh && him && <Line him={him} rating={own?.rating ?? him.rating} />}
       <Button color="teal" size="md" onClick={() => send({ type: 'resume' })}>
         {fresh ? 'Kick off' : 'Carry on'}
       </Button>
@@ -161,6 +171,18 @@ function Playing({ n }: { n: number }) {
         {help ? 'Hide the buttons' : 'Show the buttons'}
       </Button>
       {help && <ButtonGuide keys={keys} />}
+      {!keys && (
+        <Button
+          variant="default"
+          size="md"
+          onClick={() => {
+            setSettings({ vibration: !vibration })
+            haptic('medium')
+          }}
+        >
+          Vibration: {vibration ? 'on' : 'off'}
+        </Button>
+      )}
       {!fresh && (
         <Button variant="default" size="md" onClick={() => send({ type: 'finish' })}>
           Skip to the result
@@ -202,8 +224,14 @@ function Playing({ n }: { n: number }) {
               <Text span fw={700}>
                 {him.short_name}
               </Text>
+              {own?.said && (
+                <div className="fs-play-said" key={own.said[0]} data-bad={own.said[2] < 0 || undefined}>
+                  {own.said[1]} {own.said[2] < 0 ? '−' : '+'}
+                  {Math.abs(own.said[2]).toFixed(1)}
+                </div>
+              )}
               <Text span className="fs-num" fz={20} aria-label="Match rating">
-                {him.rating.toFixed(1)}
+                {(own?.rating ?? him.rating).toFixed(1)}
               </Text>
               <div className="fs-play-energy" role="meter" aria-label="Energy" aria-valuenow={him.energy} aria-valuemin={0} aria-valuemax={100} data-low={him.energy < 40 || undefined}>
                 <div style={{ width: `${him.energy}%` }} />
@@ -251,9 +279,9 @@ function Score({ match }: { match: { teams: { name: string }[]; score: [number, 
 }
 
 /** How he has done. */
-function Line({ him }: { him: PlayerStatus }) {
+function Line({ him, rating }: { him: PlayerStatus; rating: number }) {
   const did: [string, string | number][] = [
-    ['Rating', him.rating.toFixed(1)],
+    ['Rating', rating.toFixed(1)],
     ['Goals', him.goals],
     ['Assists', him.assists],
     ['Shots', him.shots],

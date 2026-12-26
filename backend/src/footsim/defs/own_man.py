@@ -20,6 +20,21 @@ class OwnTurnsDef(DefModel):
     waits: float = Field(ge=0)  # s he turns for at most
 
 
+class OwnSwingsDef(DefModel):
+    """Seconds from the button to the ball."""
+
+    through: float = Field(ge=0, le=1)
+    lob: float = Field(ge=0, le=1)
+    shoot: float = Field(ge=0, le=1)
+    tackle: float = Field(ge=0, le=1)
+    slide: float = Field(ge=0, le=1)
+    pass_: float = Field(ge=0, le=1, alias="pass")
+
+    def of(self, what: str) -> float:
+        return {"pass": self.pass_, "through": self.through, "lob": self.lob,
+                "shoot": self.shoot}[what]
+
+
 class OwnPassesDef(DefModel):
     wide: float = Field(gt=0)  # degrees off the stick that count as much as...
     far: float = Field(gt=0)  # ...this many metres off the distance asked for
@@ -78,6 +93,7 @@ class OwnTacklesDef(DefModel):
     reach: float = Field(gt=0)
     slides: float = Field(gt=0)
     misses: float = Field(ge=0)
+    carries: float = Field(ge=0)
     grounded: float = Field(ge=0)
     contains: float = Field(gt=0)
 
@@ -109,11 +125,37 @@ class NearDef(DefModel):
     reach: float = Field(gt=0)
 
 
+class MarksDef(DefModel):
+    """What each thing he does is worth in his own rating (match/live/marks.py)."""
+
+    grows: float = Field(ge=0, le=1)
+    moments: float = Field(gt=0)
+    said: float = Field(ge=0)
+    led_to: float = Field(ge=0)
+    pass_: float = Field(ge=0, alias="pass")
+    lost: float = Field(ge=0)
+    take_on: float = Field(ge=0)
+    chance: float = Field(ge=0)
+    on_target: float = Field(ge=0)
+    tackle: float = Field(ge=0)
+    interception: float = Field(ge=0)
+    block: float = Field(ge=0)
+    clearance: float = Field(ge=0)
+    missed: float = Field(ge=0)
+    near: float = Field(ge=0)
+    foul: float = Field(ge=0)
+    goal: float = Field(ge=0)
+    assist: float = Field(ge=0)
+    yellow: float = Field(ge=0)
+    red: float = Field(ge=0)
+
+
 class MomentsDef(DefModel):
     """Which parts of the match he's played in (match/live/play.py)."""
 
     run_up: float = Field(gt=0)
     lead: float = Field(gt=0)
+    foresees: Range
     dead: float = Field(ge=1)
     between: float = Field(ge=0)
     attack: NearDef
@@ -143,6 +185,7 @@ class ShortDef(DefModel):
 class OwnManDef(DefModel):
     moves: OwnMovesDef
     turns: OwnTurnsDef
+    swings: OwnSwingsDef
     keeps: float = Field(ge=0)  # s a button pressed early is remembered
     passes: OwnPassesDef
     shots: OwnShotsDef
@@ -151,5 +194,6 @@ class OwnManDef(DefModel):
     shield: float = Field(ge=0)
     calls: OwnCallsDef
     helped: HelpedDef
+    marks: MarksDef
     moments: MomentsDef
     short: ShortDef

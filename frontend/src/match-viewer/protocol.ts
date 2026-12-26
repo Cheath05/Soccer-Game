@@ -157,6 +157,10 @@ export type Action = Did &
     | { k: 'block'; how: string }
     | { k: 'goal'; team: number; own_goal: boolean; penalty: boolean; assist: number | null }
     | { k: 'offside' }
+    // a man somebody's playing: he goes in and there's nobody there, makes a skill move, calls for it
+    | { k: 'lunge'; slide: boolean }
+    | { k: 'skill' }
+    | { k: 'call' }
     | { k: 'restart'; kind: string; variant: string; team: number; shootout?: boolean }
     | { k: 'taken'; kind: string; variant: string }
     | { k: 'injury' }
@@ -211,6 +215,8 @@ export interface OwnInfo {
   ours: boolean // his side has the ball
   off: boolean
   called: 'pass' | 'through' | 'lob' | 'shoot' | null // what he's calling for
+  rating: number // his own, by each thing he does
+  said: [n: number, what: string, points: number] | null // the last of them
   fills: number // seconds of holding a button that fill the bar
 }
 

@@ -176,14 +176,14 @@ export const HELP_TOPICS: HelpTopic[] = [
       ],
       'Connect a controller over Bluetooth in your device’s settings, then press a button on it. The buttons are FC 27’s usual ones on a PS5 controller.',
       [
-        'With the ball: left stick to move, R2 to sprint, Cross to pass (R1 with it: driven), Triangle for a through ball (L1 with it: lobbed), Square for a lob or a cross, Circle to shoot (R1: finesse, L1: chip, L1 and R1: power), the right stick for a skill move, L2 to shield the ball. Hold a button longer for more power, and let go to strike.',
+        'With the ball: left stick to move, R2 to sprint, Cross to pass (R1 with it: driven), Triangle for a through ball (L1 with it: lobbed), Square for a lob or a cross, Circle to shoot (R1: finesse, L1: chip, L1 and R1: power), the right stick for a skill move, L2 to shield the ball. Hold a button longer for more power, and let go to strike: his leg takes a moment to get to the ball, longer for a shot than a pass.',
         'A team-mate has it: Cross calls for a pass, Triangle for one in behind, Square for a cross, and Circle tells him to shoot. He hears you, but he still picks what he thinks is best.',
-        'They have it: hold Cross to close the man down, Circle for a standing tackle, Square for a sliding one, L2 to jockey, and hold R1 to send a team-mate to the ball.',
+        'They have it: hold Cross to close the man down, Circle for a standing tackle, Square for a sliding one (miss, and he needs a moment to go again, or to get up), L2 to jockey, and hold R1 to send a team-mate to the ball.',
         'Hold L1 with the stick let go and he takes up his own position. Options pauses.',
         'On a keyboard: WASD or the arrows to move, Shift to sprint, K for Cross, L for Circle, J for Square, I for Triangle, U and O for L1 and R1, H for L2, P for a skill move and Escape to pause.',
       ],
       'The yellow arrow and ring show who you are. The bar over his name is the power of your kick, the green one his energy, and the number his match rating. How well a pass, a shot or a tackle comes off depends on his ratings, as it does for everyone else.',
-      'Someone else takes the set pieces for now. If he’s taken off or sent off, the rest is played without you. If you put the device away, or the controller goes off, the match waits.',
+      'Someone else takes the set pieces for now. If he’s taken off or sent off, the rest is played without you. If you put the device away, or the controller goes off, the match waits. The controller shakes for his own touches, tackles and knocks; Vibration, on the pause menu, turns that off. His rating goes up and down with each thing he does, and says what for: in short halves each one counts for more.',
     ],
   },
   {

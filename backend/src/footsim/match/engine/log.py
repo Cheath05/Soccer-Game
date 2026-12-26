@@ -30,6 +30,9 @@ Event kinds and their data:
   pen_kick       a shootout's penalty: outcome (goal|saved|off), aim, xg
   pen_save       ...the keeper gets to it: how, z
   pen_over       ...and it's over: outcome, winner (-1: nobody yet)
+  call           want: a man somebody is playing calls for the ball
+  skill          ...makes a skill move
+  lunge          sliding, away: ...goes in for a ball that isn't there (it's so many m off)
   instruction    key, value, by (user|manager)
   offside, sub, injury, period
 Positions (x, y) are pitch coordinates in metres; ``team`` is 0 (home) or 1 (away).

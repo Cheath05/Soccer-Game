@@ -25,6 +25,9 @@ index (-1: nobody) and the place in pitch metres. Kinds and what else they carry
   offside
   restart   kind, variant, team, shootout (whether it's a penalty of one): play has stopped, and
             this is how it will start again
+  lunge     slide: he goes in and there's nobody there
+  skill     a skill move
+  call      he calls for the ball
   taken     kind, variant: he has just restarted play
   injury
   sub       a player has come on in this index
@@ -97,7 +100,9 @@ def _action(event: EngineEvent) -> tuple[str, int | None, Action] | None:
         case "goal":
             return "goal", who, {"team": event.team, "own_goal": d["own_goal"],
                                  "penalty": d["penalty"], "assist": d["assist"]}
-        case "offside" | "injury" | "sub":
+        case "lunge":
+            return "lunge", who, {"slide": d["sliding"]}
+        case "offside" | "injury" | "sub" | "skill" | "call":
             return event.kind, who, {}
         case "restart":
             return "restart", None, {"kind": d["kind"], "variant": d["variant"],

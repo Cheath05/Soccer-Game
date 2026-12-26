@@ -8,7 +8,8 @@ import { clamp } from '../rig/pose'
 import { Raster } from '../rig/raster'
 import { J } from '../rig/skeleton'
 
-const EVERY = 1 / 18 // seconds between two paintings of a man
+const EVERY = 1 / 18 // seconds between two paintings of a man...
+const BUDGET = 5 // ...but those near the ball are painted afresh for every picture, for this many milliseconds of it at most
 /** A cell, in metres of a man of life size, and where his feet are in it. */
 const WIDE = 3.2
 const TALLEST = 3.2
@@ -63,6 +64,7 @@ export class Sprites {
   painted = 0
   private room = 9 // how many may be, short of those who can't wait
   private seen = 0
+  private spent = 0 // milliseconds of painting for this picture
   lights = SUN
 
   constructor(count: number) {
@@ -75,16 +77,18 @@ export class Sprites {
     this.room = Math.ceil(this.seen * 0.31) + 1
     this.painted = 0
     this.seen = 0
+    this.spent = 0
   }
 
-  /** Have man ``i`` ready at ``ppm`` device pixels a metre of his own size, seen from ``pitch``. */
-  ready(man: Man, ppm: number, pitch: number, now: number) {
+  /** Have man ``i`` ready at ``ppm`` device pixels a metre of his own size, seen from ``pitch``.
+   * ``close``: he's where everybody's looking, and his boot and the ball have to go together. */
+  ready(man: Man, ppm: number, pitch: number, now: number, close = false) {
     const cell = this.cells[man.i]
     this.seen++
     const want = Math.min(MOST, ppm)
     const crossed = man.act !== null && cell.early && man.a >= 0
     const first = cell.ppm === 0
-    if (!first && !crossed && cell.stamp === man.stamp && want < cell.ppm * 1.25) {
+    if (!first && !crossed && cell.stamp === man.stamp && want < cell.ppm * 1.25 && !(close && this.spent < BUDGET)) {
       if (now < cell.due || (this.painted >= this.room && now < cell.due + 2 * EVERY)) return
     }
     if (!man.paint) return
@@ -92,7 +96,9 @@ export class Sprites {
     cell.due = first ? now + (EVERY * (man.i % 9)) / 9 : now + EVERY * (now - cell.due > EVERY ? 0.6 + 0.4 * ((man.i % 5) / 5) : 1)
     cell.stamp = man.stamp
     cell.early = man.act === null || man.a < 0
+    const from = performance.now()
     this.paint(man, cell, want, pitch)
+    this.spent += performance.now() - from
   }
 
   private paint(man: Man, cell: Cell, ppm: number, pitch: number) {

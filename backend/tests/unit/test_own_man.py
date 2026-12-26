@@ -10,10 +10,12 @@ import pytest
 from footsim.core.rng import derive_rng
 from footsim.domain.attributes import ATTR_INDEX
 from footsim.match.engine import own_man
+from footsim.match.engine.ahead import foresee
 from footsim.match.engine.engine import MatchEngine
 from footsim.match.engine.own_man import OwnMan
 from footsim.match.engine.pitch import LENGTH, MID_Y
 from footsim.match.engine.state import Intent
+from footsim.match.live.marks import Marks
 from footsim.match.live.play import PlaySession
 from footsim.match.live.session import replay
 from footsim.match.synthetic import synthetic_sheet
@@ -152,11 +154,13 @@ def test_he_wins_it_with_a_tackle_only_when_he_is_there(engine: MatchEngine) -> 
     engine.pos[THEIRS] = 60.0, 34.0
     _gives(engine, THEIRS)
     engine.decide_at = engine.t + 99
-    _press(engine, ("shoot", "down", 0.0))
+    _press(engine, ("shoot", "down", 0.0), ticks=3)
     assert engine.owner == THEIRS and engine.tackle_ready[ME] > engine.t  # ten metres off: a miss
+    missed = [e for e in engine.log if e.kind == "lunge"]
+    assert [(e.player, e.data["sliding"]) for e in missed] == [(ME, False)]  # and it's seen
     engine.tackle_ready[ME] = 0.0
     engine.pos[ME] = engine.pos[THEIRS] + [1.2, 0.0]
-    _press(engine, ("shoot", "down", 0.0))
+    _press(engine, ("shoot", "down", 0.0), ticks=3)
     duels = [e for e in engine.log if e.kind == "duel"]
     assert len(duels) == 1 and duels[0].player == ME and not duels[0].data["sliding"]
 
@@ -165,8 +169,91 @@ def test_square_goes_to_ground(engine: MatchEngine) -> None:
     engine.pos[THEIRS] = 67.5, 34.0
     _gives(engine, THEIRS)
     engine.decide_at = engine.t + 99
-    _press(engine, ("lob", "down", 0.0))
+    _press(engine, ("lob", "down", 0.0), ticks=4)
     assert next(e for e in engine.log if e.kind == "duel").data["sliding"]
+
+
+def test_a_slide_at_nothing_takes_him_on_and_leaves_him_there(engine: MatchEngine) -> None:
+    engine.pos[THEIRS] = 62.0, 34.0
+    _gives(engine, THEIRS)
+    engine.decide_at = engine.t + 99
+    rules = engine.defs.own_man
+    _press(engine, ("lob", "down", 0.0), ticks=round((rules.swings.slide + 1) * 10))
+    x = float(engine.pos[ME, 0])
+    assert [e.data["sliding"] for e in engine.log if e.kind == "lunge"] == [True]
+    assert x < 69.0  # at the man with the ball
+    own_man.take(engine, {"x": 1.0, "did": []})
+    engine.step()
+    assert engine.pos[ME, 0] - x < 0.3  # he isn't up yet
+
+
+def test_his_leg_has_to_get_to_the_ball(engine: MatchEngine) -> None:
+    for what, kind in (("pass", "pass"), ("shoot", "shot")):
+        engine.log.clear()
+        _gives(engine, ME)
+        engine.restart = None
+        let_go = engine.t
+        _press(engine, (what, "down", 0.0), (what, "up", 0.3), ticks=6)
+        struck = next(e for e in engine.log if e.kind == kind and e.player == ME)
+        swing = engine.defs.own_man.swings.of(what)
+        assert swing - 0.051 <= struck.t - let_go <= swing + 0.151
+
+
+def test_a_skill_move_is_written_down(engine: MatchEngine) -> None:
+    _gives(engine, ME)
+    _press(engine, ("skill", "down", 0.0))
+    assert [e.player for e in engine.log if e.kind == "skill"] == [ME]
+
+
+def test_what_is_coming_comes_and_looking_changes_nothing(world: World) -> None:
+    looked, left = (_match(world, 3, record=True) for _ in range(2))
+    told: list[list[float]] = []
+    came: list[list[float]] = []
+    for k in range(900):
+        if k % 60 == 0:
+            told, log = foresee(looked, 15)
+            came, first = [], len(looked.log)
+        looked.step()
+        came.append(looked.frames[-1])
+        left.step()
+        if k % 60 == 14:
+            assert came == told
+            assert [(e.t, e.kind, e.player) for e in looked.log[first:]] == [
+                (e.t, e.kind, e.player) for e in log]
+    assert list(looked.frames) == list(left.frames)
+
+
+def test_his_rating_goes_by_each_thing_he_does(engine: MatchEngine) -> None:
+    marks = Marks(engine, ME, 3)
+    engine.emit("pass_result", 0, ME, result="complete", kind="pass", by=MATE)
+    marks.note(engine.t - 0.1)
+    assert marks.rating == 6.0  # it hasn't been seen yet
+    marks.note()
+    passed = marks.rating
+    assert passed > 6.0 and marks.said is not None and marks.said[1] == "Good pass"
+    engine.emit("shot", 0, MATE, xg=0.1)
+    marks.note()
+    assert marks.rating > passed and marks.said[1] == "Chance made"
+    before = marks.rating
+    engine.emit("duel", 1, THEIRS, outcome="won", kind="tackle", carrier=ME, sliding=False)
+    marks.note()
+    assert marks.rating < before
+    engine.emit("goal", 0, ME, own_goal=False, penalty=False, assist=None)
+    marks.note()
+    assert marks.said[1:] == ("Goal", 1.2)
+    # A button pressed miles from the ball costs him nothing; a tackle that misses the man does.
+    before = marks.sum
+    engine.emit("lunge", 0, ME, sliding=False, away=30.0, at=(0.0, 0.0))
+    marks.note()
+    assert marks.sum == before
+    engine.emit("lunge", 0, ME, sliding=False, away=2.4, at=(0.0, 0.0))
+    marks.note()
+    assert marks.sum < before
+    # In long halves there's more to do, and each thing counts for less.
+    longer = Marks(engine, ME, 45)
+    engine.log[:] = [e for e in engine.log if e.kind == "pass_result"]
+    longer.note()
+    assert 6.0 <= longer.rating < passed
 
 
 def test_nobody_tackles_for_him(engine: MatchEngine) -> None:
@@ -235,12 +322,29 @@ def _played(world: World, plays: str, seconds: float) -> tuple[PlaySession, floa
                             "sprint": True, "did": []}, now) is None
         message = s.update_message(s.pump(now), now)
         assert message["highlight"] or message["t"] >= shown - 1e-6  # it never goes back
-        # What's pressed shows at once: the engine is hardly ahead of the picture.
-        if s.stage == "on" and not message["holding"]:
+        # What's pressed shows at once: the engine is hardly ahead of the picture (with the ball
+        # dead it goes by fast, and it's back in step by the time it's taken).
+        if s.stage == "on" and not message["holding"] and e.restart is None:
             assert e.t - message["t"] < 0.35 * max(1.0, s.even.rates[-1])
+        # A leg has to be swung for what's coming, so the picture is told of it.
+        if s.stage == "on" and "coming" in message and not (e.at_break or e.finished):
+            coming = message["coming"]["frames"]
+            assert coming and abs(coming[0][0] - e.t - 0.1) < 0.051
         shown = message["t"]
         now += 0.05
     return s, now
+
+
+def test_nobody_waits_out_his_own_restart(world: World) -> None:
+    e = _match(world, 3, record=True)
+    s = PlaySession(e, world, world.defs.presentation, 0, ME, "full")
+    s.init_message(("A", "B"), 0.0)
+    s.apply({"type": "resume"}, 0.0)
+    while e.restart is None or e.t > e.restart.ready_at - 3:
+        e.step()
+    e.restart.taker = ME  # there's nothing for the player to do till it's taken
+    s._watch()
+    assert s.even.rates[-1] == s.rules.dead
 
 
 def test_moments_are_handed_over_after_a_run_up(world: World) -> None:

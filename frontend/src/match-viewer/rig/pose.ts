@@ -288,20 +288,33 @@ export function ready(p: Pose, m: Motion): Pose {
   return p
 }
 
+const under = newPose()
+
+/** ``still`` standing, and his feet going as soon as he's moving: over from the one to the other
+ * between ``from`` and ``to`` metres a second. */
+function either(p: Pose, m: Motion, still: (p: Pose, m: Motion) => Pose, from = 0.25, to = 0.8): number {
+  const go = smooth((m.speed - from) / (to - from))
+  if (go >= 1) moving(p, m)
+  else {
+    still(p, m)
+    if (go > 0) blend(p, moving(under, m), go, p)
+  }
+  return go
+}
+
+const easy = (p: Pose, m: Motion) => standing(p, m, 0)
+
 const JAB = 1.3 // seconds from one jab at the ball to the next
 
 /** Side-on to the man with the ball, low, the arms out: a defender holding him up. ``lead`` -1 with
  * his left foot nearer him, 1 his right. */
 export function jockey(p: Pose, m: Motion, lead: number, close = 0): Pose {
-  if (m.speed > 0.5) moving(p, m)
-  else ready(p, m)
+  const go = either(p, m, ready)
   p[P.hipH] -= 0.07
   p[P.lean] = 0.3 + m.leanF * 0.5
   p[P.nod] = -0.18
-  if (m.speed <= 0.5) {
-    p[P.footL] += lead < 0 ? 0.16 : -0.14
-    p[P.footR] += lead < 0 ? -0.14 : 0.16
-  }
+  p[P.footL] += (lead < 0 ? 0.16 : -0.14) * (1 - go)
+  p[P.footR] += (lead < 0 ? -0.14 : 0.16) * (1 - go)
   p[P.turn] += -0.3 * lead
   const w = 0.03 * Math.sin(m.beat * 4.3)
   arms(p, 0.18, 0.3 + w, -0.24, 0.18, 0.3 - w, -0.24)
@@ -321,8 +334,7 @@ export function jockey(p: Pose, m: Motion, lead: number, close = 0): Pose {
 
 /** With the ball at his feet: shorter, busier steps than a man running free, the arms out a little. */
 export function dribbling(p: Pose, m: Motion): Pose {
-  if (m.speed < 0.6) ready(p, m)
-  else moving(p, m)
+  either(p, m, ready)
   p[P.nod] += 0.22 // a glance down at it
   p[P.lean] += 0.03
   for (const i of [P.handL, P.handR]) {
@@ -683,6 +695,40 @@ export function tackle(p: Pose, a: number, bf: number, bs: number, w: number): P
   return p
 }
 
+const STEP_OVER: Clip = {
+  t: [-0.18, -0.02, 0.1, 0.24, 0.36, 0.5],
+  rows: [
+    [P.hipF, 0, 0.08, 0.1, 0.06, 0.02, 0],
+    [P.hipS, 0, -0.1, -0.02, 0.16, 0.12, 0],
+    [P.hipH, 0.9, 0.83, 0.8, 0.8, 0.85, 0.91],
+    [P.lean, 0.12, 0.24, 0.28, 0.26, 0.2, 0.12],
+    [P.side, 0, -0.16, 0, 0.26, -0.18, 0],
+    [P.twist, 0, 0.2, -0.05, -0.3, 0.2, 0],
+    [P.nod, 0.1, 0.34, 0.34, 0.24, 0.1, 0],
+    [L, 0, -0.02, -0.04, -0.08, 0.2, 0.1],
+    [L + 1, -0.1, -0.14, -0.16, -0.18, -0.24, -0.1],
+    [L + 2, 0, 0, 0, 0, 0.1, 0],
+    [R, 0, 0.42, 0.66, 0.36, 0.06, 0],
+    [R + 1, 0.1, -0.06, 0.14, 0.46, 0.3, 0.1],
+    [R + 2, 0.02, 0.2, 0.2, 0.06, 0, 0],
+    [P.toeR, 0, -0.1, 0, 0.1, 0, 0],
+    [P.outR, 0.1, 0, 0.3, 0.5, 0.2, 0.1],
+    [A, 0.1, 0.24, 0.2, 0.05, 0.12, 0.08],
+    [A + 1, -0.14, -0.34, -0.42, -0.4, -0.3, -0.12],
+    [A + 2, -0.42, -0.22, -0.14, -0.16, -0.3, -0.45],
+    [B, 0.1, -0.1, -0.04, 0.16, 0.14, 0.08],
+    [B + 1, 0.14, 0.3, 0.4, 0.44, 0.3, 0.12],
+    [B + 2, -0.42, -0.26, -0.14, -0.14, -0.3, -0.45],
+  ],
+}
+
+/** A step-over: the right foot round the outside of the ball, the weight thrown that way, and off the
+ * other. */
+export function stepOver(p: Pose, a: number, w: number): Pose {
+  play(p, STEP_OVER, a, w)
+  return p
+}
+
 const SLIDE: Clip = {
   t: [-0.42, -0.2, 0, 0.34, 0.66, 0.96, 1.3],
   rows: [
@@ -904,18 +950,15 @@ export function wall(p: Pose, m: Motion, hop: number): Pose {
 
 /** Set for a shot: low, on his toes, the hands ready in front. ``k`` (0-1): how set he is. */
 export function keeperSet(p: Pose, m: Motion, k: number): Pose {
-  if (m.speed > 0.5) moving(p, m)
-  else ready(p, m)
+  const on = k * (1 - either(p, m, ready))
   const c = Math.sin(m.beat * 6)
   p[P.hipH] = lerp(p[P.hipH], 0.78 + 0.01 * c, k)
   p[P.lean] = lerp(p[P.lean], 0.42, k)
   p[P.nod] = lerp(p[P.nod], -0.32, k)
-  if (m.speed <= 0.5) {
-    p[P.footL + 1] = lerp(p[P.footL + 1], -0.25, k)
-    p[P.footR + 1] = lerp(p[P.footR + 1], 0.25, k)
-    p[P.footL] = lerp(p[P.footL], 0.02, k)
-    p[P.footR] = lerp(p[P.footR], 0.02, k)
-  }
+  p[P.footL + 1] = lerp(p[P.footL + 1], -0.25, on)
+  p[P.footR + 1] = lerp(p[P.footR + 1], 0.25, on)
+  p[P.footL] = lerp(p[P.footL], 0.02, on)
+  p[P.footR] = lerp(p[P.footR], 0.02, on)
   for (const side of [-1, 1]) hand(p, side, k, 0.36 + 0.012 * c * side, 0.16, -0.26)
   p[P.kneeL] = p[P.kneeR] = 0.35 * k
   return p
@@ -1032,8 +1075,7 @@ function arms2(p: Pose, k: number, w: number) {
 
 /** The ball in his hands at his chest, walking or waiting. */
 export function holding(p: Pose, m: Motion): Pose {
-  if (m.speed > 0.4) moving(p, m)
-  else standing(p, m, 0)
+  either(p, m, easy)
   p[P.lean] = 0.08 + 0.3 * m.leanF
   p[P.twist] *= 0.3
   arms2(p, 1, 1)
@@ -1161,8 +1203,7 @@ export function leap(p: Pose, m: Motion): Pose {
 
 /** Both arms up, turning to the crowd. */
 export function armsUp(p: Pose, m: Motion): Pose {
-  if (m.speed > 0.5) moving(p, m)
-  else standing(p, m, 0)
+  either(p, m, easy)
   const w = Math.sin(m.beat * 6) * 0.05
   p[P.nod] = -0.2
   arms(p, 0.08 + w, 0.2, 0.46, 0.08 - w, 0.2, 0.46)
@@ -1216,23 +1257,26 @@ export function hug(p: Pose, m: Motion): Pose {
   return p
 }
 
+function spent(p: Pose, m: Motion): Pose {
+  standing(p, m, 0)
+  // his hands on his knees
+  p[P.lean] = 0.85 + 0.015 * Math.sin(m.beat * 2.4)
+  p[P.hipF] = -0.14
+  p[P.hipH] = HIP - 0.07
+  arms(p, 0.42, 0, -0.26, 0.42, 0, -0.26)
+  return p
+}
+
 /** It's gone in at the wrong end: hands on his head, on his hips, on his knees, or just head down. */
 export function dejected(p: Pose, m: Motion, how: number): Pose {
-  if (m.speed > 0.4) moving(p, m)
-  else standing(p, m, 0)
+  const go = either(p, m, how % 4 === 2 ? spent : easy)
   p[P.look] *= 0.3
-  p[P.nod] = 0.5 + 0.05 * Math.sin(m.beat * 0.9)
+  if (how % 4 !== 2) p[P.nod] = 0.5 + 0.05 * Math.sin(m.beat * 0.9)
   if (how % 4 === 0) {
     arms(p, 0.1, -0.1, 0.24, 0.1, -0.1, 0.24)
     p[P.nod] = 0.1
   } else if (how % 4 === 1) arms(p, 0.02, -0.03, -0.4, 0.02, -0.03, -0.4)
-  else if (how % 4 === 2 && m.speed <= 0.4) {
-    p[P.lean] = 0.85 + 0.015 * Math.sin(m.beat * 2.4)
-    p[P.hipF] = -0.14
-    p[P.hipH] = HIP - 0.07
-    p[P.nod] = 0.1
-    arms(p, 0.42, 0, -0.26, 0.42, 0, -0.26)
-  }
+  else if (how % 4 === 2) p[P.nod] = lerp(0.1, 0.5, go)
   return p
 }
 

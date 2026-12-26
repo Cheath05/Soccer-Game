@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cueOf, missOf } from './cues'
+import { cueOf, feelOf, missOf } from './cues'
 import type { Action } from './protocol'
 
 type Shot = Action & { k: 'shot' }
@@ -22,6 +22,13 @@ describe('what a moment sounds like and says', () => {
   it("taps the phone the way the player's own side would feel it", () => {
     expect(cueOf(goal(0), null, 0)!.haptic).toBe('success')
     expect(cueOf(goal(0), null, 1)!.haptic).toBe('warning')
+  })
+
+  it("gives whoever plays a man his own touches and knocks, and nobody else's", () => {
+    const duel = (p: number, o: number, outcome: string) => ({ t: 5, k: 'duel', p, o, outcome, slide: false, x: 50, y: 30 }) as Action
+    expect([duel(7, 14, 'won'), duel(14, 7, 'won'), duel(14, 7, 'beaten'), duel(6, 14, 'won')].map((a) => feelOf(a, null, 7))).toEqual(['medium', 'medium', 'light', null])
+    expect([shot(7, 0.1), shot(9, 0.3)].map((a) => feelOf(a, 'light', 7))).toEqual(['medium', null])
+    expect(feelOf(goal(1), 'warning', 7)).toBe('warning')
   })
 
   it('says more about a save from a good chance than from a poor one', () => {

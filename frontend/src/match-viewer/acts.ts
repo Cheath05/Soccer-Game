@@ -22,6 +22,7 @@ export type ActKind =
   | 'stumble'
   | 'fall' // brought down, and up again later
   | 'block'
+  | 'feint' // round the ball with one foot, and away
 
 /** One thing one man does. ``t`` is the match time it's all about: when he meets the ball. */
 export class Act {
@@ -52,9 +53,24 @@ export class Act {
   known = false // ...or at least for now
   /** How far into it he is (seconds from its moment), kept by the bodies: it only ever goes on. */
   a = -Infinity
+  /** How much quicker than usual he goes about it, if he was late to know (his leg still gets there). */
+  haste = 1
   hands = false // the ball is in his hands after it
   beaten = false // he goes for the ball and doesn't get there: it goes by untouched
   own = false // a kick from a restart
+
+  /** Go on from ``half``, which was this same act when it was still only coming. */
+  takesOver(half: Act) {
+    this.a = half.a
+    this.haste = half.haste
+    this.face = half.face
+    this.ox = half.ox
+    this.oy = half.oy
+    this.hx = half.hx
+    this.hy = half.hy
+    this.known = half.known
+    this.set = half.set && half.t === this.t && half.x === this.x && half.y === this.y
+  }
 
   constructor(kind: ActKind, p: number, t: number, from: number, to: number, x: number, y: number) {
     this.kind = kind
@@ -91,6 +107,7 @@ const SPANS: Record<ActKind, [number, number]> = {
   stumble: [-0.06, 0.75],
   fall: [-0.04, 2.05],
   block: [-0.3, 0.45],
+  feint: [-0.18, 0.5],
 }
 
 /** How a man is known to the script: which side he's on, and whether he's the keeper. */
@@ -124,15 +141,33 @@ export interface Flight {
 /** A moment the officials act on. */
 export interface Call {
   t: number
-  kind: 'foul' | 'yellow' | 'red' | 'offside' | 'goal' | 'half' | 'penalty' | 'miss'
+  kind: 'foul' | 'yellow' | 'red' | 'offside' | 'goal' | 'half' | 'penalty' | 'miss' | 'wants'
   p: number
   team: number // the side it goes to
   x: number
   y: number
 }
 
+/** The script as it stood at some moment. */
+interface Standing {
+  read: number
+  acts: Act[][]
+  falls: [act: Act, lie: number, to: number][]
+  deads: Dead[]
+  flights: Flight[]
+  calls: Call[]
+  turns: { t: number; right: number }[]
+  dead: number // when the last dead ball was taken, and the last flight over: the rest of them don't change
+  flight: number
+  shot: Script['shot']
+  won: Script['won']
+}
+
+/** Match seconds: a man told again to do what he was told before, within this of it, is still at it. */
+const SAME = 0.31
+
 /** What takes a man to do it. */
-const BY_A_MAN = new Set<Action['k']>(['pass', 'receive', 'touch', 'header', 'claim', 'clear', 'duel', 'foul', 'shot', 'save', 'block', 'taken'])
+const BY_A_MAN = new Set<Action['k']>(['pass', 'receive', 'touch', 'header', 'claim', 'clear', 'duel', 'foul', 'shot', 'save', 'block', 'taken', 'lunge', 'skill', 'call'])
 
 /** The script of a match so far, read from the tape as it comes in. */
 export class Script {
@@ -142,8 +177,13 @@ export class Script {
   readonly flights: Flight[] = []
   readonly calls: Call[] = []
   private read = 0
+  /** How it stood before what's only coming was read, and what that came to: read again, a man who has
+   * started on something goes on with it. */
+  private before: Standing | null = null
+  private told = 0
+  private readonly half: Act[][] = Array.from({ length: 22 }, () => [])
   private cut = 0
-  private shot: { t: number; p: number; from: [number, number]; y: number; z: number; act: Act | null; header: boolean } | null = null
+  shot: { t: number; p: number; from: [number, number]; y: number; z: number; act: Act | null; header: boolean } | null = null
 
   /** A shootout has been won: when, and by whom. */
   won: { t: number; team: number } | null = null
@@ -162,7 +202,7 @@ export class Script {
 
   /** Read what's new on the tape. */
   catchUp() {
-    const { actions, gone, cut } = this.tape
+    const { actions, gone, cut, told, sure } = this.tape
     if (cut !== this.cut) {
       // another part of the match (a highlight): nothing that was going on still is
       this.cut = cut
@@ -170,13 +210,63 @@ export class Script {
       this.shot = null
       this.won = null
       this.turns.length = 0
+      this.before = null
+    }
+    if (told !== this.told) {
+      this.told = told
+      if (this.before) this.takeBack(this.before)
+      this.before = null
     }
     if (this.read < gone) this.read = gone
     while (this.read - gone < actions.length) {
+      if (this.read === sure) this.before = this.standing()
       // counted as read first: one it can't make sense of isn't tried again for every picture
       const a = actions[this.read++ - gone]
       this.take(a)
     }
+  }
+
+  private standing(): Standing {
+    const { deads, flights, calls, turns } = this
+    return {
+      read: this.read,
+      acts: this.acts.map((list) => list.slice()),
+      falls: this.acts.flatMap((list) => list.filter((act) => act.kind === 'fall').map((act): [Act, number, number] => [act, act.lie, act.to])),
+      deads: deads.slice(),
+      flights: flights.slice(),
+      calls: calls.slice(),
+      turns: turns.slice(),
+      dead: deads.at(-1)?.until ?? 0,
+      flight: flights.at(-1)?.until ?? 0,
+      shot: this.shot,
+      won: this.won,
+    }
+  }
+
+  /** Back to how it stood ``was``: what was read since is to be told again. */
+  private takeBack(was: Standing) {
+    const put = <T>(list: T[], old: T[]) => {
+      list.length = 0
+      for (const one of old) list.push(one)
+    }
+    this.acts.forEach((list, p) => {
+      this.half[p] = list.filter((act) => !was.acts[p].includes(act))
+      put(list, was.acts[p])
+    })
+    for (const [act, lie, to] of was.falls) {
+      act.lie = lie
+      act.to = to
+    }
+    put(this.deads, was.deads)
+    put(this.flights, was.flights)
+    put(this.calls, was.calls)
+    put(this.turns, was.turns)
+    const [dead, flight] = [this.deads.at(-1), this.flights.at(-1)]
+    if (dead) dead.until = was.dead
+    if (flight) flight.until = was.flight
+    this.shot = was.shot
+    this.won = was.won
+    this.read = was.read
   }
 
   /** Let go of what was over well before ``t``. */
@@ -206,6 +296,8 @@ export class Script {
   private add(kind: ActKind, p: number, t: number, x: number, y: number): Act {
     const [from, to] = SPANS[kind]
     const act = new Act(kind, p, t, from, to, x, y)
+    const half = this.half[p].find((one) => one.kind === kind && Math.abs(one.t - t) < SAME)
+    if (half) act.takesOver(half)
     const list = this.acts[p]
     let i = list.length
     while (i > 0 && list[i - 1].t > t) i--
@@ -436,6 +528,18 @@ export class Script {
         this.met(t)
         this.shot = null
         if (a.winner >= 0) this.won = { t: a.t, team: a.winner }
+        break
+      case 'lunge': {
+        const act = this.add(a.slide ? 'slide' : 'tackle', a.p, a.t, a.x, a.y)
+        act.beaten = true
+        this.foot(act)
+        break
+      }
+      case 'skill':
+        this.foot(this.add('feint', a.p, a.t + 0.2, a.x, a.y))
+        break
+      case 'call':
+        this.call({ t: a.t, kind: 'wants', p: a.p, team: sideOf(a.p), x: a.x, y: a.y })
         break
       case 'offside':
         this.call({ t: a.t, kind: 'offside', p: a.p, team: 1 - sideOf(Math.max(0, a.p)), x: a.x, y: a.y })

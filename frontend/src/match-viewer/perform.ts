@@ -61,10 +61,19 @@ export function perform(p: Pose, act: Act, a: number, vf: number, beat: number) 
     case 'fall':
       if (a < TUMBLE) pose.tumble(p, Math.max(0, a), w)
       else if (a < TUMBLE + act.lie) pose.hurt(p, beat)
-      else pose.rise(p, a - TUMBLE - act.lie, pose.smooth((act.to - a) / 0.2))
+      else {
+        const up = a - TUMBLE - act.lie
+        pose.rise(p, up, pose.smooth((act.to - a) / 0.2))
+        // off his back first
+        if (up < ROLLS) pose.blend(p, pose.hurt(down, beat), 1 - pose.smooth(up / ROLLS), p)
+      }
+      p[pose.P.free] = 0 // his legs aren't running under him
       break
     case 'block':
       pose.block(p, a, w)
+      break
+    case 'feint':
+      pose.stepOver(p, a, w)
       break
   }
   if (left) pose.mirror(p)
@@ -73,6 +82,8 @@ export function perform(p: Pose, act: Act, a: number, vf: number, beat: number) 
 /** How high his hands go for a ball he takes standing. */
 const handsAt = (act: Act) => clamp(act.z, 0.14, 1.95) + act.high
 
+const ROLLS = 0.35 // seconds from lying there to his hands and knees
+const down = pose.newPose()
 const body = pose.newPose()
 const bones = new Skeleton()
 

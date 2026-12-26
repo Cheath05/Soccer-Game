@@ -100,7 +100,9 @@ for (let i = 0; !(await page.getByRole('button', { name: 'Second half' }).count(
 }
 console.log(`half-time ${((Date.now() - t0) / 60000).toFixed(1)} minutes after kick-off`)
 await stick(0, 0)
-await page.waitForTimeout(500)
+await page.waitForTimeout(1200) // the card takes no notice of a button pressed as the whistle goes
+const lit = await page.getByRole('button', { name: 'Second half' }).boundingBox()
+if (!lit || lit.y + lit.height > page.viewportSize().height) errors.push('the button at half-time is out of sight')
 await shot('p8-half-time')
 await press(CROSS)
 await page.locator('.fs-play-him').waitFor()

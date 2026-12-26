@@ -493,6 +493,11 @@ a.fs-result:hover, .fs-todo:hover { background: var(--fs-surface-2); }
 .fs-play-hints { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 54px); right: max(10px, env(safe-area-inset-right)); display: grid; gap: 4px; padding: 7px 10px; border-radius: 10px; background: rgba(10, 17, 27, 0.6); color: #fff; font-size: 0.8rem; font-weight: 600; pointer-events: none; }
 .fs-play-word { position: absolute; top: 17%; left: 50%; transform: translateX(-50%); padding: 5px 16px; border-radius: 99px; background: rgba(10, 17, 27, 0.78); color: #fff; font-weight: 700; white-space: nowrap; pointer-events: none; }
 .fs-play-him { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 14px; width: 210px; padding: 6px 14px 9px; border-radius: 12px; background: rgba(10, 17, 27, 0.78); color: #fff; pointer-events: none; }
+.fs-play-said { position: absolute; bottom: calc(100% + 22px); left: 50%; padding: 3px 12px; border-radius: 99px; background: rgba(10, 17, 27, 0.78); color: #7ff0ae; font-weight: 700; white-space: nowrap; animation: fs-play-said 2.2s both; }
+.fs-play-said[data-bad] { color: #ffb38a; }
+@media (prefers-reduced-motion: reduce) { .fs-play-said { animation-name: fs-play-said-still; } }
+@keyframes fs-play-said-still { 0%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
+@keyframes fs-play-said { 0% { opacity: 0; transform: translate(-50%, 8px); } 10%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 .fs-play-power { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; height: 10px; border-radius: 99px; overflow: hidden; background: rgba(10, 17, 27, 0.78); opacity: 0; }
 .fs-play-power[data-on] { opacity: 1; }
 .fs-play-power > div { height: 100%; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, #35d07f 0%, #e8ff3c 45%, #ff5d4a 90%); }

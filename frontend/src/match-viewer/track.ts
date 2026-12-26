@@ -18,15 +18,37 @@ export class Tape {
   /** Goes up when the picture starts again somewhere else, and where (null: at the first frame). */
   cut = 0
   start: number | null = null
+  /** How much of it is only what's coming (a match somebody plays in): the last frames and actions, as
+   * they'll be if he does no more than he's doing. */
+  private guessed: [frames: number, actions: number] = [0, 0]
+  /** Goes up when what was coming has been taken back, to be told again. */
+  told = 0
 
-  add(frames: Snapshot[], actions: Action[]) {
-    for (const f of frames) this.frames.push(f)
-    for (const a of actions) this.actions.push(a)
+  /** ``coming``: what's next, as far as anybody can say, in place of what was said before. */
+  add(frames: Snapshot[], actions: Action[], coming?: { frames: Snapshot[]; actions: Action[] }) {
+    const [f, a] = this.guessed
+    if (f || a) {
+      this.frames.length -= f
+      this.actions.length -= a
+      this.told++
+    }
+    for (const one of frames) this.frames.push(one)
+    for (const one of actions) this.actions.push(one)
+    this.guessed = [coming?.frames.length ?? 0, coming?.actions.length ?? 0]
+    if (!coming) return
+    for (const one of coming.frames) this.frames.push(one)
+    for (const one of coming.actions) this.actions.push(one)
+  }
+
+  /** How many actions have happened, counting those let go of: any after them are only coming. */
+  get sure(): number {
+    return this.gone + this.actions.length - this.guessed[1]
   }
 
   /** Start again from here (a highlight, a jump), with ``start`` on screen. */
   restart(frames: Snapshot[], actions: Action[], start: number | null = null) {
     this.gone += this.actions.length
+    this.guessed = [0, 0]
     this.cut++
     this.start = start
     this.frames = frames

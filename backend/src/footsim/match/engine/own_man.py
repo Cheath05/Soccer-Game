@@ -85,6 +85,8 @@ class OwnMan:
     heard: int = -1  # the man on the ball who has heard it
     skill_until: float = -1.0
     skill_at: float = -99.0
+    goes_in: tuple[float, bool] | None = None  # when, and whether he goes to ground
+    slid: tuple[float, float, float] | None = None  # when he went to ground, and which way
 
     @property
     def stick(self) -> float:
@@ -155,14 +157,17 @@ def before(eng: "MatchEngine") -> None:
             own.want = _means(eng, own, what, held, l1, r1)
     if own.want is not None and eng.t > own.want.until:
         own.want = None
+    if own.goes_in is not None and eng.t >= own.goes_in[0] - 1e-6:
+        sliding, own.goes_in = own.goes_in[1], None
+        _goes_in(eng, own.i, sliding=sliding)
     _calls(eng, own)
 
 
 def _means(eng: "MatchEngine", own: OwnMan, what: str, held: float, l1: bool, r1: bool) -> Strike:
     rules = eng.defs.own_man
-    winds_up = 0.0
+    winds_up = rules.swings.of(what)
     if what == "shoot":
-        winds_up = (rules.shots.power if l1 and r1 else rules.shots.finesse if r1
+        winds_up += (rules.shots.power if l1 and r1 else rules.shots.finesse if r1
                     else rules.shots.chip).winds_up if l1 or r1 else 0.0
     return Strike(what, held, l1, r1, own.x, own.y, eng.t + winds_up,
                   eng.t + winds_up + rules.keeps)
@@ -179,6 +184,7 @@ def _down(eng: "MatchEngine", own: OwnMan, what: str) -> None:
             if eng.t - own.skill_at >= rules.again:
                 own.skill_at, own.skill_until = eng.t, eng.t + rules.lasts
                 eng.vel[i] *= rules.slows
+                eng.emit("skill", team, i)
         return
     if eng.restart is not None:
         return
@@ -191,9 +197,9 @@ def _down(eng: "MatchEngine", own: OwnMan, what: str) -> None:
     if what == "pass":
         own.contains = True
     elif what == "shoot":
-        _goes_in(eng, i, sliding=False)
+        _readies(eng, own, sliding=False)
     elif what == "lob":
-        _goes_in(eng, i, sliding=True)
+        _readies(eng, own, sliding=True)
 
 
 def _coming_to_him(eng: "MatchEngine", i: int) -> bool:
@@ -203,12 +209,25 @@ def _coming_to_him(eng: "MatchEngine", i: int) -> bool:
     return eng.state == "loose" and float(norm(eng.ball - eng.pos[i])) < 6.0
 
 
+def _readies(eng: "MatchEngine", own: OwnMan, sliding: bool) -> None:
+    """He sets himself to go in: it takes a moment for his foot to get there."""
+    if own.goes_in is not None or eng.t < eng.tackle_ready[own.i]:
+        return
+    swings = eng.defs.own_man.swings
+    own.goes_in = eng.t + (swings.slide if sliding else swings.tackle), sliding
+
+
 def _goes_in(eng: "MatchEngine", k: int, sliding: bool) -> None:
     """He goes in for the ball: from too far off, or with nobody there, he has only lost time."""
     rules = eng.defs.own_man.tackles
-    if eng.t < eng.tackle_ready[k]:
-        return
     i = eng.owner
+    if eng.restart is not None or i == k:
+        return
+    if sliding:
+        own = eng.own
+        assert own is not None
+        way = _slides(eng, k, own)
+        own.slid = (eng.t, *way)
     if i >= 0 and eng.team_of[i] != eng.team_of[k] and not eng.in_hands:
         gap = float(norm(eng.pos[i] - eng.pos[k]))
         if gap <= (rules.slides if sliding else rules.reach):
@@ -219,8 +238,33 @@ def _goes_in(eng: "MatchEngine", k: int, sliding: bool) -> None:
                 eng.tackle_ready[k] = eng.t + max(rules.grounded, eng.defs.duels.beaten_recovery)
             return
     eng.tackle_ready[k] = eng.t + (rules.grounded if sliding else rules.misses)
-    if sliding:
-        eng.vel[k] *= 0.3
+    eng.emit("lunge", int(eng.team_of[k]), k, at=(float(eng.pos[k, 0]), float(eng.pos[k, 1])),
+             sliding=sliding, away=round(float(norm(eng.ball - eng.pos[k])), 1))
+
+
+def _slides(eng: "MatchEngine", k: int, own: OwnMan) -> tuple[float, float]:
+    """Which way he goes to ground: at the ball, or the way the stick says if it's nowhere near."""
+    way = eng.ball - eng.pos[k]
+    if float(norm(way)) > 6.0 and own.stick:
+        way = np.array([own.x, own.y])
+    far = float(norm(way))
+    return (float(way[0]) / far, float(way[1]) / far) if far > 0.1 else (0.0, 0.0)
+
+
+def _down_there(eng: "MatchEngine", own: OwnMan) -> bool:
+    """On the grass after a slide: it carries him on a little way, and then he has to get up."""
+    if own.slid is None:
+        return False
+    since, x, y = own.slid
+    rules, i = eng.defs.own_man.tackles, own.i
+    if eng.t >= since + rules.grounded or eng.owner == i:
+        own.slid = None
+        return False
+    on = eng.t < since + rules.carries
+    eng.target[i] = eng.pos[i] + np.array([x, y]) * (eng.defs.own_man.moves.ahead if on else 0.0)
+    eng.urgent[i], eng.effort[i] = on, 0.0
+    eng.running[i] = eng.settle[i] = False
+    return True
 
 
 # --- calling for it ------------------------------------------------------------------------
@@ -332,6 +376,8 @@ def steers(eng: "MatchEngine") -> None:
     if restart is not None and (restart.kind == "kickoff" or restart.taker == i
                                 or restart.team != team or own.stick == 0):
         return  # he's put in his place for it
+    if restart is None and _down_there(eng, own):
+        return
     if own.l1 and not has_it and own.stick == 0:
         return  # he takes up his position by himself
     here = eng.pos[i]

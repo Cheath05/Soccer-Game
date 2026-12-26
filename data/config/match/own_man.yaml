@@ -10,6 +10,13 @@ moves:
 turns:
   sees: 75                  # degrees either side of him he can play the ball without turning first...
   waits: 0.45               # ...which he does for this long (s) at the most
+swings:                     # s from letting go of a button to his boot meeting the ball: his leg has to get there
+  pass: 0.2
+  through: 0.2
+  lob: 0.26
+  shoot: 0.28
+  tackle: 0.16              # ...and from pressing one to going in
+  slide: 0.22
 keeps: 0.6                  # s a button pressed before the ball gets to him is remembered: he plays it first time
 
 passes:
@@ -48,6 +55,7 @@ tackles:
   reach: 1.9                # m he can get a foot in from, standing...
   slides: 3.1               # ...and going to ground
   misses: 0.7               # s before he can go again when there was nobody there
+  carries: 0.4              # s a slide takes him on for...
   grounded: 1.4             # s he's down after a slide that didn't win it
   contains: 1.6             # m from the man on the ball, goal-side, holding X takes him
 skill:
@@ -66,9 +74,31 @@ calls:
 helped:                     # R1: a team-mate goes to the ball
   trigger: 32
   pressers: 2
+marks:                      # his own rating (match/live/marks.py): what each thing is worth in a real 90 minutes...
+  grows: 0.5                # ...and more in short halves: x (45 / minutes) to this
+  moments: 7                # the minutes a half counts as when only his moments are played
+  said: 0.05                # what's worth less than this isn't said
+  led_to: 8                 # s: a team-mate's shot this soon after his pass is a chance made
+  pass: 0.04
+  lost: 0.05                # a pass that goes to them, or the ball off his feet
+  take_on: 0.08
+  chance: 0.12
+  on_target: 0.12
+  tackle: 0.1
+  interception: 0.09
+  block: 0.07
+  clearance: 0.04
+  missed: 0.02              # a tackle that isn't there, or beaten, or offside...
+  near: 5                   # ...the tackle only when the ball's this near (m): elsewhere it's only a button pressed
+  foul: 0.05
+  goal: 1.2                 # these are the same however long the match is
+  assist: 0.8
+  yellow: 0.4
+  red: 1.5
 moments:                    # what of the match he's played in (match/live/play.py)
   run_up: 3.0               # s of play seen before it's handed over
   lead: 0.08                # s the engine keeps ahead of the picture while he's played...
+  foresees: [1.2, 3.0]      # s of what's coming that the picture is told, in play and with the ball dead
   dead: 8                   # ...and how much faster than life it goes while the ball's dead
   between: 110              # match seconds between two of them, at least
   attack: {from: 50, reach: 34}   # his side has it this far up the pitch (m), this near him...

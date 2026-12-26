@@ -54,6 +54,19 @@ describe("the page's copy of the match", () => {
     expect([copy.tape.cut, copy.tape.start, copy.tape.frames[0].t, copy.playhead]).toEqual([cut + 1, 300, 300, 300])
   })
 
+  it('keeps what is only coming behind what has happened, and changes it for the next', () => {
+    const copy = opened()
+    const pass = (t: number) => ({ t, k: 'pass', p: 7, x: 50, y: 34, to: 9, kind: 'pass', lofted: false, restart: null, headed: false })
+    copy.take(message('frames', 1, 100.1, { frames: rows(4.1, 4.2), actions: [], coming: { frames: rows(4.3, 5.5), actions: [pass(5)] } }), 600_100)
+    const { tape } = copy
+    expect([tape.frames.at(-1)!.t, tape.actions.length, tape.sure]).toEqual([5.5, 1, 0])
+    copy.take(message('frames', 1.1, 100.15, { frames: rows(4.3, 4.3), actions: [], coming: { frames: rows(4.4, 5.6), actions: [] } }), 600_150)
+    expect(tape.actions).toEqual([])
+    expect(tape.frames.at(-1)!.t).toBeCloseTo(5.6)
+    expect(tape.frames.map((f) => f.t)).toEqual([...tape.frames.map((f) => f.t)].sort((a, b) => a - b))
+    expect(new Set(tape.frames.map((f) => f.t)).size).toBe(tape.frames.length)
+  })
+
   it('runs on to the whistle at the end of a match that was watched', () => {
     const copy = opened(5396)
     copy.take(message('frames', 5399.6, 100.1, { frames: rows(5400.1, 5400.4), paused: true }), 600_100)

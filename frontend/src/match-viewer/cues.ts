@@ -148,6 +148,38 @@ export function cueOf(a: Action, shot: Shot | null, mine: number): Cue | null {
     case 'claim':
       say('thud', 0.2)
       return cue
+    case 'lunge':
+      if (!a.slide) return null
+      say('thud', 0.2)
+      cue.turf = 5
+      return cue
+    default:
+      return null
+  }
+}
+
+/** What whoever's playing ``me`` feels in the controller as ``a`` happens, given what the side would
+ * (``side``): his own touches, tackles and knocks. The rest of the match only if it's a goal or a card. */
+export function feelOf(a: Action, side: HapticKind | null, me: number): HapticKind | null {
+  switch (a.k) {
+    case 'goal':
+    case 'pen':
+      return side
+    case 'foul':
+      return a.p === me || a.o === me ? 'heavy' : a.card === 'none' ? null : side
+    case 'duel':
+      // his foot in, or somebody's on him
+      return a.p !== me && a.o !== me ? null : a.outcome === 'beaten' ? 'light' : 'medium'
+    case 'shot':
+      return a.p === me ? 'medium' : null
+    case 'pass':
+    case 'header':
+    case 'receive':
+    case 'block':
+    case 'skill':
+      return a.p === me ? 'light' : null
+    case 'lunge':
+      return a.p === me && a.slide ? 'medium' : null
     default:
       return null
   }

@@ -169,7 +169,7 @@ export class Broadcast {
       this.px[i] = man.on ? cam.sx(man.x, k) : -1e4
       this.py[i] = cam.sy(man.y, 0, k)
       const x = this.px[i]
-      if (x > -70 && x < cam.w + 70) sprites.ready(man, k * size * dpr, cam.pitch, now)
+      if (x > -70 && x < cam.w + 70) sprites.ready(man, k * size * dpr, cam.pitch, now, i === look.me || Math.hypot(man.x - ball.x, man.y - ball.y) < CLOSE)
     }
     depth[MEN] = ball.y + (ball.man >= 0 ? 0.02 : 0)
     for (let i = 1; i <= MEN; i++) {
@@ -329,6 +329,7 @@ export class Broadcast {
   }
 }
 
+const CLOSE = 4 // metres from the ball: whoever's this near it is painted for every picture
 const CORNERS = [0, PITCH_LENGTH]
 /** Where the goals come in the order, back to front: their far posts and their near ones. */
 const GOAL_LINES = [30.3, 37.75]

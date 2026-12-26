@@ -130,7 +130,10 @@ export class LiveCopy {
       this.playhead = msg.t
       this.tape.restart(frames, actions, msg.t)
       this.debug = init ? [] : this.debug.filter((d) => d.t >= msg.t)
-    } else if (frames.length || actions.length) this.tape.add(frames, actions)
+    } else if (frames.length || actions.length || msg.coming) {
+      const { coming } = msg
+      this.tape.add(frames, actions, coming && { frames: (coming.frames as number[][]).map(toSnapshot), actions: coming.actions as Action[] })
+    }
     if (msg.debug) {
       this.debug.push(msg.debug as DebugSnapshot)
       if (this.debug.length > DEBUG) this.debug.splice(0, this.debug.length - DEBUG)

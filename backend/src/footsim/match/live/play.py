@@ -14,8 +14,12 @@ import math
 from typing import Any
 
 from footsim.defs.match import PresentationDef
+from footsim.match.engine.ahead import foresee
 from footsim.match.engine.engine import MatchEngine
+from footsim.match.engine.movement import DT
 from footsim.match.engine.pitch import norm
+from footsim.match.live.actions import viewer_actions
+from footsim.match.live.marks import Marks
 from footsim.match.live.pace import Pace
 from footsim.match.live.session import (
     EPS,
@@ -49,9 +53,13 @@ class PlaySession(LiveSession):
         self.last_over = -math.inf  # ...and when the last one was
         self.lost_at: float | None = None  # since when the other side has had it
         self.even = Pace([(engine.t, 1.0)])
+        self.foreseen = -1  # the tick it was last looked ahead from (-1: to be done again)
         self._tell({"type": "own", "player": me})
+        own = engine.defs.own_man
+        minutes = minutes or own.short.usual
+        self.marks = Marks(engine, me, minutes if plays == "full" else own.marks.moments)
         if plays == "full":
-            self._tell({"type": "halves", "minutes": minutes or engine.defs.own_man.short.usual})
+            self._tell({"type": "halves", "minutes": minutes})
 
     # --- time ----------------------------------------------------------------------------
 
@@ -92,6 +100,8 @@ class PlaySession(LiveSession):
         """Change the match between two ticks, and log it."""
         apply_command(self.engine, self.user_team, cmd)
         self.log.append((self.engine.tick_count, cmd))
+        if cmd.get("did") or cmd.get("type") != "pad":
+            self.foreseen = -1  # it'll go another way now
 
     def _hands(self, on: bool) -> None:
         own = self.engine.own
@@ -205,8 +215,7 @@ class PlaySession(LiveSession):
         """He's being played: is there more to come of it?"""
         e, rules = self.engine, self.rules
         restart = e.restart
-        self._goes(rules.dead if restart is not None and restart.taker != self.me
-                   and e.t < restart.ready_at - 1.0 else 1.0)
+        self._goes(rules.dead if restart is not None and e.t < restart.ready_at - 1.0 else 1.0)
         if self.plays == "full":
             if not e.active[self.me]:
                 self._ends()
@@ -238,9 +247,28 @@ class PlaySession(LiveSession):
 
     # --- what the player sees --------------------------------------------------------------
 
+    def update_message(self, pump: Pump, now: float) -> dict[str, Any]:
+        """What's new, and with it what's coming if he does no more than he's doing: a leg has to
+        be swung before the ball's kicked, and the match itself is hardly ahead of the picture."""
+        message = super().update_message(pump, now)
+        e = self.engine
+        if self.foreseen != e.tick_count or pump.frames:
+            self.foreseen = e.tick_count
+            message["coming"] = self._coming()
+        return message
+
+    def _coming(self) -> dict[str, Any]:
+        e = self.engine
+        if self.stage == "run_up" or e.t - self.anchor_sim > self.rules.foresees[1]:
+            return {"frames": [], "actions": []}  # the match is well ahead of the picture
+        play, dead = self.rules.foresees
+        frames, log = foresee(e, round((play if e.restart is None else dead) / DT))
+        return {"frames": frames, "actions": viewer_actions(log)}
+
     def state(self, now: float) -> dict[str, Any]:
         own = self.engine.own
         t = self.shown(now)
+        self.marks.note(t)
         return {**super().state(now), "mode": "full", "own": {
             "player": self.me, "stage": self.stage, "moment": self.moment, "plays": self.plays,
             # real seconds until he's handed over
@@ -248,6 +276,8 @@ class PlaySession(LiveSession):
             "has_it": self.engine.owner == self.me,
             "ours": self.engine.possession_team() == self.user_team,
             "off": not bool(self.engine.active[self.me]),
+            "rating": self.marks.rating,
+            "said": self.marks.said,
             "called": own.call if own is not None else None,
             "fills": self.engine.defs.own_man.shots.full,
         }}

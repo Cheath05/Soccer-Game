@@ -27,6 +27,7 @@ export const MEN = 25 // the players, a referee and two assistants
 /** Heights are drawn a little larger than life, as the men are: a jump, the ball, the goal. */
 export const TALL = 1.2
 
+const HASTE = 2 // times as quick as usual, at the most, that a man goes about something he has only just heard of
 const MIX = 0.16 // seconds from one thing to the next
 const TURN = 9 // the fastest a man turns, radians a second
 const FRONT = 1.15 // how far round to the side of him the ball gets at his feet (radians)
@@ -156,6 +157,10 @@ export class Man {
   readonly from: Pose = pose.newPose()
   mix = 1
   key = -1
+  // the way he's going against the way he faces, as his legs have it: they take a moment to come round
+  goF = 1
+  goS = 0
+  low = 0 // how far down and ready a keeper is (0-1)
   readonly bones = new Skeleton()
 
   constructor(i: number) {
@@ -166,6 +171,7 @@ export class Man {
 
   /** Do ``g`` with an arm for ``time`` seconds. */
   sign(g: number, time: number, side = 1) {
+    if (this.gesture) this.key = -1 // from the one to the other
     this.gesture = g
     this.gestureFor = time
     this.gestureAt = 0
@@ -249,7 +255,7 @@ const c3 = new Float64Array(3)
 const spot = new Float64Array(3)
 const fell = new Float64Array(2)
 const other = pose.newPose()
-const m: Motion = { phase: 0, speed: 0, mf: 1, ms: 0, leanF: 0, leanS: 0, beat: 0 }
+const m: Motion & { dt: number } = { dt: 0, phase: 0, speed: 0, mf: 1, ms: 0, leanF: 0, leanS: 0, beat: 0 }
 
 const TUNNEL_Y = -3.4 // where a man sent off goes out of the picture, half way along the far side
 
@@ -493,6 +499,9 @@ export class Cast implements Roles {
       case 'miss':
         man?.sign(5, 1.7)
         break
+      case 'wants':
+        man?.sign(3, 0.9, man.look.left ? -1 : 1)
+        break
       default:
         break
     }
@@ -584,7 +593,9 @@ export class Cast implements Roles {
     for (let n = 0; n < list.length; n++) {
       const act = list[n]
       const k = act.own && isKick(act) && act.kind !== 'throw' ? kickTempo(tempo, s.rate) : tempo
-      const to = (s.pt - act.t) * k
+      let to = (s.pt - act.t) * k
+      if (act.a === -Infinity && to > act.from && to < 0 && !jump) act.haste = Math.min(HASTE, act.from / to)
+      if (to < 0) to *= act.haste
       if (jump || act.a === -Infinity) act.a = to
       else if (s.held > 0 && act.t < s.pt + 0.4) act.a += s.held // stopped on a goal: what was under way goes on
       else if (act.a >= 0) act.a += Math.max(0, s.dm) * k
@@ -1035,10 +1046,14 @@ export class Cast implements Roles {
     // his legs go round with the ground he covers, up to a point
     const going = Math.atan2(man.vy, man.vx)
     const rel = going - man.face
-    m.mf = man.pace > 0.05 ? Math.cos(rel) : 1
-    m.ms = man.pace > 0.05 ? Math.sin(rel) : 0
+    const round = s.fresh ? 1 : 1 - Math.exp(-s.dt / 0.07)
+    man.goF += ((man.pace > 0.05 ? Math.cos(rel) : 1) - man.goF) * round
+    man.goS += ((man.pace > 0.05 ? Math.sin(rel) : 0) - man.goS) * round
+    m.mf = man.goF
+    m.ms = man.goS
     m.speed = man.pace
     m.beat = man.beat
+    m.dt = s.dt
     m.leanF = man.leanF
     m.leanS = man.leanS
     const v = Math.hypot(man.vx, man.vy) / s.size
@@ -1111,22 +1126,23 @@ export class Cast implements Roles {
     const v = m.speed
     switch (man.doing) {
       case Do.dribble:
-        if (v > 0.5) pose.dribbling(p, m)
-        else pose.ready(p, m)
+        pose.dribbling(p, m)
         break
       case Do.jockey:
         pose.jockey(p, m, man.look.left ? -1 : 1, this.dead ? 0 : clamp((2.6 - Math.hypot(this.ball.x - man.x, this.ball.y - man.y)) / 0.8, 0, 1))
         break
       case Do.keeper: {
-        const near = this.dead ? this.threat(man) : clamp((46 - Math.hypot(this.ball.x - man.x, this.ball.y - man.y)) / 26, 0, 1)
-        if (v > 3.2) pose.moving(p, m)
-        else {
-          pose.keeperSet(p, m, near)
-          if (v < 1 && near < 0.6) {
-            pose.standing(other, m, man.look.habit)
-            pose.blend(p, other, (1 - near) * (1 - v), p)
-          }
+        const want = this.dead ? this.threat(man) : clamp((46 - Math.hypot(this.ball.x - man.x, this.ball.y - man.y)) / 26, 0, 1)
+        const near = (man.low += (want - man.low) * (man.mix === 0 ? 1 : Math.min(1, m.dt * 7)))
+        const off = smooth((v - 2.4) / 1.6) // running for it, he's a man like any other
+        if (off >= 1) {
+          pose.moving(p, m)
+          break
         }
+        pose.keeperSet(p, m, near)
+        const easy = (1 - near) * clamp(1 - v, 0, 1) * smooth((0.75 - near) / 0.3)
+        if (easy > 0) pose.blend(p, pose.standing(other, m, man.look.habit), easy, p)
+        if (off > 0) pose.blend(p, pose.moving(other, m), off, p)
         break
       }
       case Do.set:
@@ -1556,7 +1572,7 @@ export class Cast implements Roles {
 }
 
 /** Whether the ball is met in ``act`` (and not just gone for). */
-const touches = (act: Act) => !act.beaten && act.kind !== 'stumble' && act.kind !== 'fall' && act.kind !== 'tackle' && act.kind !== 'slide'
+const touches = (act: Act) => !act.beaten && act.kind !== 'stumble' && act.kind !== 'fall' && act.kind !== 'tackle' && act.kind !== 'slide' && act.kind !== 'feint'
 
 /** How far a colour is from both sides' shirts. */
 const clear = (c: string, kits: [Kit, Kit]) => Math.min(distance(c, kits[0].shirt), distance(c, kits[1].shirt), distance(c, kits[0].keeper.shirt) + 0.08, distance(c, kits[1].keeper.shirt) + 0.08)

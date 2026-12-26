@@ -6,7 +6,7 @@ import { sideOf } from './acts'
 import { Cast, type Scene } from './bodies'
 import { Broadcast, type Look } from './broadcast/broadcast'
 import { chanceClip, goalClip, type Clip } from './clips'
-import { cueOf, missOf, type Cue } from './cues'
+import { cueOf, feelOf, missOf, type Cue } from './cues'
 import { debugAt, drawDebug } from './debug'
 import { Fx } from './fx'
 import type { PlayerInfo, Snapshot } from './pitch'
@@ -180,7 +180,15 @@ export class Show {
       if (a.k === 'pen' && a.scored && this.shot) this.tv.goals.hit(a.x > 52.5 ? 1 : 0, this.shot.aim[0], this.shot.aim[1], 18)
       if (a.k === 'goal' && Math.abs(this.hitT - a.t) < 0.06) continue
       if (rate > 13 && (a.k === 'pass' || a.k === 'header' || a.k === 'claim' || a.k === 'duel')) continue
-      this.cue(cueOf(a, this.shot, mine), loud, a)
+      const cue = cueOf(a, this.shot, mine)
+      const { me } = this.look
+      if (me === null) this.cue(cue, loud, a)
+      else {
+        // it's his own part in it that's felt
+        const feel = feelOf(a, cue?.haptic ?? null, me)
+        if (cue) this.cue({ ...cue, haptic: feel }, loud, a)
+        else if (feel) this.onCue?.({ sounds: [], pop: null, shake: 0, haptic: feel, turf: 0, x: a.x, y: a.y }, loud)
+      }
     }
     // a shot gone past the goal
     const { calls } = this.cast.script

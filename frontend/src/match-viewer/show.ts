@@ -10,7 +10,8 @@ import { cueOf, feelOf, missOf, type Cue } from './cues'
 import { debugAt, drawDebug } from './debug'
 import { Fx } from './fx'
 import type { PlayerInfo, Snapshot } from './pitch'
-import type { Action, DebugSnapshot, GoalInfo, Kit, Venue } from './protocol'
+import { Legs } from './legs'
+import type { Action, DebugSnapshot, GoalInfo, Kit, OwnInfo, Venue } from './protocol'
 import { chance } from './rig/look'
 import { clamp, smooth } from './rig/pose'
 import type { ViewChoice } from './settings'
@@ -29,6 +30,7 @@ export interface Match {
   stopped: boolean // paused by the player: nothing moves
   over: boolean // the final whistle, or an instant result: nothing more is coming
   mine: number // the side the player manages
+  own?: OwnInfo | null // the man somebody's playing
 }
 
 export class Show {
@@ -39,7 +41,11 @@ export class Show {
   view: ViewChoice = 'broadcast'
   /** The engine's debug snapshots, when the overlay is on (tactical view only). */
   debug: DebugSnapshot[] | null = null
-  readonly look: Look = { names: false, radar: true, selected: null, me: null, calm: false }
+  readonly look: Look = { names: false, radar: true, selected: null, me: null, calm: false, aim: null, power: null }
+  /** The legs of the man somebody's playing (legs.ts), and how full his bar is (null: it isn't up). */
+  legs: Legs | null = null
+  power: number | null = null
+  private veil = 0 // how dark it still is after a cut to a set piece
   private readonly scene: Scene = { pt: 0, dm: 0, dt: 0, rate: 9, still: false, held: 0, size: 1.3, fresh: true, goal: null, holding: false }
   private readonly tape: Tape
   private now = 0
@@ -128,6 +134,13 @@ export class Show {
     s.fresh = time.fresh
     s.goal = time.goal
     s.holding = time.holding
+    const { legs } = this
+    cast.track.own = legs && match.own ? legs : null
+    if (legs && time.pt !== null) legs.step(s.pt, s.dm, s.fresh, match.own ?? null, this.engineHas)
+    if (legs && s.fresh) this.veil = 1
+    this.veil = Math.max(0, this.veil - dt * 4.5)
+    this.look.aim = legs && !s.still && !s.held ? (match.own?.aim ?? null) : null
+    this.look.power = this.power
     cast.step(s)
     if (!s.still) this.now += dt
     const moved = s.still ? 0 : dt
@@ -151,6 +164,8 @@ export class Show {
     this.lineup = match.lineup
     time.drawn()
   }
+
+  private readonly engineHas = (i: number, t: number, out: Float64Array) => this.cast.track.engine(i, t, out)
 
   /** Everything recorded since the last picture, as it's seen: its sounds, words and turf. */
   private hear(pt: number, match: Match) {
@@ -259,6 +274,10 @@ export class Show {
       this.tv.draw(ctx, this.cast, this.now, look)
       fx.drawTurf(ctx, this.tv.place)
       fx.draw(ctx, this.w, this.h, this.tv.place, look.calm)
+      if (this.veil > 0.01) {
+        ctx.fillStyle = `rgba(4,7,10,${(0.9 * smooth(this.veil)).toFixed(3)})`
+        ctx.fillRect(0, 0, this.w, this.h)
+      }
       return
     }
     this.board.draw(ctx, this.cast, look.names, look.selected)

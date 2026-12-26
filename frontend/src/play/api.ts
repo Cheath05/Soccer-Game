@@ -10,14 +10,17 @@ export interface PlayOptions {
   opponents: { id: number; name: string }[]
   halves: number[] // how long a half can be, in real minutes
   usual: number
+  tempo: Tempo // how fast the play goes by, unless he says
   under_way: boolean
 }
+export type Tempo = 'slow' | 'normal' | 'fast'
 
 export interface PlayChoice {
   player_id: number
   opponent_id: number
   plays: 'full' | 'moments'
   minutes: number
+  tempo: Tempo
 }
 
 const KEY = ['play']

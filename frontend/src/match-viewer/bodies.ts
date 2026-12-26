@@ -179,9 +179,9 @@ export class Man {
   }
 
   /** Move his velocity on from where he was: smoothed, so the engine's ten steps a second don't show. */
-  moved(px: number, py: number, dt: number, rate: number, size: number) {
+  moved(px: number, py: number, dt: number, rate: number, size: number, soft = 0.085) {
     if (dt <= 0) return
-    const k = 1 - Math.exp(-dt / 0.085)
+    const k = 1 - Math.exp(-dt / soft)
     const ux = (this.x - px) / dt
     const uy = (this.y - py) / dt
     this.vx += (ux - this.vx) * k
@@ -417,7 +417,7 @@ export class Cast implements Roles {
       this.place(man, s, k)
       if (jump) moved++
       if (jump) man.halt()
-      else man.moved(px, py, s.dt, s.rate, s.size)
+      else man.moved(px, py, s.dt, s.rate, s.size, this.his(i) ? 0.03 : undefined)
     }
     this.reset = moved > 11
     this.spread(s)
@@ -440,6 +440,11 @@ export class Cast implements Roles {
     this.ahead.ball(s.goal ? s.pt : Math.max(s.pt, Math.min(s.pt + 0.3 * s.rate, this.ahead.newest)), b3)
     ball.nx = b3[0]
     ball.ny = b3[1]
+  }
+
+  /** Is ``i`` moved by the picture, for somebody who's playing him? */
+  private his(i: number): boolean {
+    return this.track.own?.i === i
   }
 
   /** What he does once a shootout has been won: the engine runs the winners together. */
@@ -617,7 +622,7 @@ export class Cast implements Roles {
   workOut(act: Act, man: Man, s: Scene) {
     const { track } = this
     const { newest } = track
-    act.set = newest >= act.t + 0.2
+    act.set = newest >= act.t + 0.2 && !(this.his(act.p) && act.t > s.pt) // (he can still turn away)
     act.known = true
     track.man(act.p, Math.min(act.t, newest), at)
     const rx = at[0]
@@ -1021,7 +1026,8 @@ export class Cast implements Roles {
   /** Turn him toward ``want``, or the way his act has him: turning takes time. */
   private turn(man: Man, want: number, s: Scene, k: number) {
     const act = man.act
-    let most = TURN * (man.pace > 5 ? 0.7 : 1)
+    const his = this.his(man.i)
+    let most = TURN * (his ? 1.9 : man.pace > 5 ? 0.7 : 1)
     let to = want
     if (act && act.face !== null && man.a < (act.kind === 'dive' ? 1.1 : 0.3)) {
       to = act.face
@@ -1032,7 +1038,7 @@ export class Cast implements Roles {
       if (!isKick(act)) most = Math.min(most, act.kind === 'block' ? 11 : 18)
     } else if (act && (act.kind === 'fall' || act.kind === 'slide') && man.a < act.to - 0.4) to = man.face
     const gap = wrap(to - man.face)
-    const by = s.fresh ? gap : clamp(gap * Math.min(1, s.dt * 13), -most * s.dt, most * s.dt)
+    const by = s.fresh ? gap : clamp(gap * Math.min(1, s.dt * (his ? 24 : 13)), -most * s.dt, most * s.dt)
     man.face = wrap(man.face + by)
   }
 

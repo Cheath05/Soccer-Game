@@ -1,22 +1,43 @@
 # The one man somebody plays himself, on a controller (match/engine/own_man.py; docs/plans/player-career.md).
 # What he does is the player's to choose. His ratings say how well it comes off, as they do for everybody else.
 
+tempo:                      # x life the play goes by at: FC's own three speeds, and what it is unless he says
+  slow: 1.05
+  normal: 1.35
+  fast: 1.6
+  usual: normal
+# Real legs feel like ice under a stick: 1 s to turn a right angle at a sprint. While somebody's playing,
+# everybody on the pitch has more grip than life (x movement.yaml), so nobody's left behind for it.
+agile: {accelerates: 1.35, turns: 1.8, brakes: 1.4}
+legs:                       # his own, which the picture moves itself, sixty times a second (play/legs.ts)
+  grip: [24, 36]            # m/s^2 he can turn at, agility and balance 0 to 100...
+  brakes: [26, 38]          # ...stop at...
+  launch: [18, 27]          # ...and set off at, acceleration 0 to 100
+  fast: 0.62                # share of his grip at top speed...
+  fades: 0.3                # ...and of his acceleration
+  ball: 0.86                # share of all that with the ball at his feet
+  carries: [0.86, 0.96]     # share of his pace with it, dribbling 0 to 100
+  most: 1.4                 # m he's moved in a tick, at most, to catch up with where the picture has him
+  trusts: 0.6               # s the picture's word on where he is holds for
 moves:
   dead: 0.15                # the stick this near the middle is let go of
-  jogs: 0.62                # share of his top speed at full stick. R2 has him flat out
+  jogs: 0.72                # share of his top speed at full stick. R2 has him flat out
   jockeys: 0.45             # ...and with L2, face to face with a man or shielding the ball
   ahead: 9.0                # m ahead of himself he makes for
   helps: 70                 # degrees: a ball played to him is met for him, unless the stick says he's off elsewhere
+  receives: 125             # ...and off one played to him
 turns:
+  quick: 3.0                # x as quickly as anybody else turns with it
+  settles: 0.08             # s from getting it to being able to play it
   sees: 75                  # degrees either side of him he can play the ball without turning first...
-  waits: 0.45               # ...which he does for this long (s) at the most
+  waits: 0.12               # ...which he does for this long (s) at the most
 swings:                     # s from letting go of a button to his boot meeting the ball: his leg has to get there
-  pass: 0.2
-  through: 0.2
-  lob: 0.26
-  shoot: 0.28
-  tackle: 0.16              # ...and from pressing one to going in
-  slide: 0.22
+  pass: 0.15
+  through: 0.15
+  lob: 0.2
+  shoot: 0.22
+  tackle: 0.12              # ...and from pressing one to going in
+  slide: 0.18
 keeps: 0.6                  # s a button pressed before the ball gets to him is remembered: he plays it first time
 
 passes:
@@ -26,7 +47,11 @@ passes:
   short: 9                  # ...and otherwise the man about this far...
   long: 38                  # ...to this far off
   usual: 14                 # m: what a tap prefers
-  driven: 1.22              # x the pace of a driven one
+  arrives: [5.5, 0.2]       # m/s one along the ground gets to his man at: this, and this more a metre...
+  driven: 5.0               # ...and this more for a driven one
+  served: 0.45              # x how far those played to him do
+  ahead: 0.85               # share of his man's running they're played ahead by
+  strays: 0.3               # x how far they stray: he said where it's to go
   lob: [16, 42]             # m a lob goes for, by how long it's held
   furthest: 60
   crosses: [6, 40]          # m across the pitch a cross goes, by how long it's held
@@ -34,22 +59,36 @@ passes:
   through: [5, 15]          # m ahead of his man a through ball is played, by how long it's held
   leads: 0.55               # share of the way he's running (the rest is the way to goal)
 shots:
-  full: 0.9                 # s of holding it down that fill the bar
+  # Where the ball goes is where he aimed it, give or take what his finishing, the man on him and his
+  # balance make of it. Then it's a goal if nobody's in the way and the keeper can't get there.
+  full: 0.75                # s of holding it down that fill the bar
   assisted: 0.28            # the stick less far across than this, he goes for the side the keeper leaves
-  corner: 0.82              # ...this far towards the post
-  ideal: [0.28, 0.011]      # how full the bar should be: this, and this much more a metre out...
-  between: [0.35, 0.8]
-  spare: 0.16               # ...give or take this
-  over: 1.5                 # share of them that miss for each whole bar too much
-  under: 0.7                # ...and how much less often one scores for each whole bar too little
-  open: [0.6, 1.4]          # x how often it scores aimed straight at the keeper, and right away from him
-  corners: 0.16             # share that miss going for the very corner
-  pace: [0.8, 1.12]         # x the pace of a shot, by how full the bar is...
-  heights: [0.25, 2.15]     # ...and how high (m) it's meant to go
-  strays: 0.45              # m it's off where he meant, for an average finisher
-  finesse: {far: [11, 24], scores: 1.25, misses: 0.08, pace: 0.82, winds_up: 0.12}
-  chip: {off_his_line: 5.0, scores: 1.7, otherwise: 0.4, misses: 0.1, pace: 0.62, winds_up: 0.0}
-  power: {far: [18, 32], scores: 1.35, misses: 0.18, pace: 1.22, winds_up: 0.4}
+  corner: 0.8               # how far towards the post that is, and the stick hard over...
+  furthest: 0.93            # ...at most
+  heights: [0.25, 1.9]      # m it's meant to go: a tap along the ground, a full bar under the bar...
+  along: 0.5                # ...along the ground if it's lower than this (m)
+  curve: 1.4                # ...and most of the way there only near the top of it
+  over: {from: 0.9, by: 16} # held for longer than that, it goes over: m for each whole bar more
+  pace: [19.0, 10.0]        # m/s it's struck at: shot power 0, and so much more at 100...
+  harder: [0.88, 1.12]      # ...x this, by how full the bar is
+  strays: 0.42              # m either way it's off, for a finisher of 70 from 10 m...
+  skilled: 1.75             # ...x this less finishing / 100...
+  farther: 0.045            # ...and this share more for each metre further out
+  pressed: 0.7              # share more with a man right on him...
+  turned: 0.6               # ...and hit from square to the goal
+  first: 0.25               # ...and first time
+  blocks: {within: 0.45, near: 0.7, far: 9.0, chance: 0.75, high: 1.9}
+  keeper:                   # he gets to what's within his reach by the time it's there
+    stands: 0.75            # m he covers without moving...
+    reacts: [0.34, 0.2]     # ...s before he does, reflexes 0 to 100...
+    dives: [3.6, 5.6]       # ...and m/s across, diving 0 to 100
+    most: 3.0
+    height: 0.55            # a ball over his waist counts as so much further off for each m up
+    blurs: 0.28             # m: how sharply in reach turns into out of it
+    sure: 0.96
+  finesse: {strays: 0.75, pace: 0.86, winds_up: 0.06, bends: 0.45}   # bends: m further from the keeper than it looks
+  chip: {strays: 1.0, pace: 0.62, winds_up: 0.0, height: 2.05}
+  power: {strays: 1.25, pace: 1.22, winds_up: 0.25}
 
 tackles:
   reach: 1.9                # m he can get a foot in from, standing...
@@ -58,6 +97,7 @@ tackles:
   carries: 0.4              # s a slide takes him on for...
   grounded: 1.4             # s he's down after a slide that didn't win it
   contains: 1.6             # m from the man on the ball, goal-side, holding X takes him
+  expects: 0.35             # s of the other man's run he goes ahead of him by
 skill:
   lasts: 0.7                # s after a skill move that it can beat a man
   again: 1.6                # s before the next
@@ -66,11 +106,23 @@ skill:
 shield: 0.9                 # log odds holding the ball away from him is worth, for one as strong as they come
 
 calls:
-  lasts: 1.6                # s a call is heard for
-  hears: 0.15               # s before the man on the ball can act on it
-  pull: 1.6                 # how much more he fancies the ball that was called for (choosing.yaml, pulls)
+  lasts: 2.6                # s a call is heard for
+  hears: 0.1               # s before the man on the ball can act on it
+  pull: 7.0                 # how much more he fancies the ball that was called for (choosing.yaml, pulls):
+                            # he gives it unless it's hopeless
+  blocked: 1.3              # m: one of them this near the way to him, and it goes over the top
+  hopeless: 0.45            # less likely than this to get there, he keeps it...
+  looks: 0.3                # ...and looks again this often (s) while he's being called to
+  runs: 11                  # m ahead of him one in behind is played
   shoot: 1.2                # ...and a shot, told to have one
-  again: 1.0                # s between calls
+  again: 0.5                # s between calls
+touches:                    # nobody lets a ball he could reach go by
+  his: 1.25                 # m he gets a foot to it from...
+  gets: 0.97                # ...this often
+  cuts: [0.35, 0.95]        # one of theirs he has to be this near the way of (m): so near, always (gets)...
+  sees: 0.15                # ...and that long (s) after it's struck: not off the passer's own boot
+  theirs: [0.25, 0.6]      # one of the others this near its way (m) cuts it out: so near, always (gets)
+  often: 0.7
 helped:                     # R1: a team-mate goes to the ball
   trigger: 32
   pressers: 2
@@ -99,7 +151,9 @@ moments:                    # what of the match he's played in (match/live/play.
   run_up: 3.0               # s of play seen before it's handed over
   lead: 0.08                # s the engine keeps ahead of the picture while he's played...
   foresees: [1.2, 3.0]      # s of what's coming that the picture is told, in play and with the ball dead
-  dead: 8                   # ...and how much faster than life it goes while the ball's dead
+  # The ball dead, it's seen going out, and then the picture cuts to the moment before it's taken.
+  cut: {out: 0.9, foul: 1.5, goal: 0.3, run_in: 1.2, worth: 1.0}   # match s: seen of each, shown before it's
+                            # taken, and not worth cutting less than
   between: 110              # match seconds between two of them, at least
   attack: {from: 50, reach: 34}   # his side has it this far up the pitch (m), this near him...
   defend: {from: 42, reach: 16}   # ...or they have it this near our goal, and him

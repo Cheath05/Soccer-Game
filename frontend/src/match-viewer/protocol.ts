@@ -218,6 +218,34 @@ export interface OwnInfo {
   rating: number // his own, by each thing he does
   said: [n: number, what: string, points: number] | null // the last of them
   fills: number // seconds of holding a button that fill the bar
+  free: boolean // he goes where the stick says, and the picture moves him (legs.ts)
+  legs: LegsInfo | null
+  goto: { x: number; y: number; fast: boolean; held: boolean } | null // where he's helped to
+  aim: AimInfo | null
+}
+
+/** What his legs are good for (backend own_man.yaml `legs`): metres and match seconds. */
+export interface LegsInfo {
+  top: number
+  jogs: number // shares of that
+  jockeys: number
+  helps: number // degrees
+  grip: number
+  brakes: number
+  launch: number
+  fast: number
+  fades: number
+  ball: number
+  carries: number
+}
+
+/** Where the ball would go, if he let go of the button now. */
+export interface AimInfo {
+  kind: 'pass' | 'through' | 'cross' | 'shot'
+  to: number // whom it's for: -1 for a shot
+  at: [number, number]
+  high: boolean
+  z: number // how high a shot is to cross the line
 }
 
 /** A penalty shootout so far, as far as it has been seen. */

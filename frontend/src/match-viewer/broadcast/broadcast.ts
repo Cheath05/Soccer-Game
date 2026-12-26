@@ -5,9 +5,10 @@ import { sideOf } from '../acts'
 import { BallPicture } from '../ball'
 import { MEN, PLAYERS, REFEREE, TALL, type Cast } from '../bodies'
 import { PITCH_LENGTH, PITCH_WIDTH } from '../pitch'
-import type { Kit, Venue } from '../protocol'
+import type { AimInfo, Kit, Venue } from '../protocol'
 import { Labels } from '../labels'
 import { clamp, lerp, smooth } from '../rig/pose'
+import { Aim } from './aim'
 import { Bench, BENCHES } from './bench'
 import { Camera } from './camera'
 import { Goals } from './goals'
@@ -22,6 +23,8 @@ export interface Look {
   selected: number | null
   me: number | null // the man somebody's playing
   calm: boolean // reduced motion
+  aim: AimInfo | null // where his pass or shot would go...
+  power: number | null // ...and how full the bar is, while he's winding one up
 }
 
 /** The mark of the man somebody's playing. */
@@ -34,6 +37,7 @@ export class Broadcast {
   readonly sprites = new Sprites(MEN + BENCHES)
   readonly labels = new Labels()
   private readonly radar = new Radar()
+  private readonly aim = new Aim()
   readonly light: Light
   readonly ground: Ground
   private readonly ballPicture = new BallPicture()
@@ -120,10 +124,10 @@ export class Broadcast {
     // everyone's off to his place for a kick-off, or there: the whole pitch
     if (this.opens > 0) pace = Math.max(rate, 13)
     const me = look.me !== null && cast.men[look.me]?.on ? cast.men[look.me] : null
-    this.cam.sees = me && !star ? 26 + 1.45 * Math.abs(me.x - ball.x) : 0
+    this.cam.sees = me && !star ? 24 + 1.45 * Math.abs(me.x - ball.x) : 0
     if (me && !star && !held) {
       // him and the ball, from as near as has room for both: it isn't for the pace to say
-      const [x, y] = [(ball.x + me.x) / 2, (ball.y + me.y) / 2]
+      const [x, y] = [ball.x * 0.45 + me.x * 0.55, ball.y * 0.45 + me.y * 0.55]
       this.cam.step(dt, 1, x, y, x + (ball.nx - ball.x) / 2, y + (ball.ny - ball.y) / 2, 0, ahead * 0.5, cut, look.calm)
     } else if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, star.x, star.y - 1, 1, 0, fresh, look.calm)
     else this.cam.step(dt, held ? 1.5 : pace, ball.x, ball.y, ball.nx, ball.ny, near, ahead, cut, look.calm)
@@ -137,6 +141,7 @@ export class Broadcast {
       this.star = ball.man
       this.starFor = 0.8
     } else if (this.starFor <= 0) this.star = -1
+    this.aim.step(dt, look.aim, look.power !== null, cast)
     this.goals.step(dt)
     this.stadium?.step(dt, look.calm)
     this.bench?.step(dt, cast)
@@ -193,6 +198,7 @@ export class Broadcast {
     ctx.globalAlpha = 1
 
     this.selection(ctx, cast, look)
+    if (look.me !== null) this.aim.draw(ctx, cam, cast.men[look.me], cast, size, MINE)
     // --- the men, the ball and the goals, front to back of the stand
     let next = 0
     for (const at of GOAL_LINES) {
@@ -270,13 +276,29 @@ export class Broadcast {
     }
     // the man somebody's playing always has one, bigger and in a colour of its own
     const { me } = look
-    if (me !== null && cast.men[me]?.on) this.marker(ctx, this.px[me], me === on ? this.over(cast, me) - (small + 2) * 1.3 : this.over(cast, me), 7.5, MINE)
+    if (me !== null && cast.men[me]?.on) {
+      const y = me === on ? this.over(cast, me) - (small + 2) * 1.3 : this.over(cast, me)
+      this.marker(ctx, this.px[me], y, 7.5, MINE)
+      if (look.power !== null) this.bar(ctx, this.px[me], y - 24, look.power)
+    }
     // the nearest to us first: a name that would lie over another is left out
     for (let n = MEN; n >= 0; n--) {
       const i = this.order[n]
       if (i >= PLAYERS || i === on || !cast.men[i].on) continue
       if (look.names || i === look.selected) this.name(ctx, cast, i, small, false)
     }
+  }
+
+  /** How full the bar is, over his head where he's being looked at. */
+  private bar(ctx: CanvasRenderingContext2D, x: number, y: number, full: number) {
+    ctx.fillStyle = 'rgba(8,14,12,0.82)'
+    ctx.beginPath()
+    ctx.roundRect(x - 31, y - 4.5, 62, 9, 4.5)
+    ctx.fill()
+    ctx.fillStyle = full > 0.9 ? '#ff5d4a' : full > 0.6 ? '#ffc93c' : '#35d07f'
+    ctx.beginPath()
+    ctx.roundRect(x - 29, y - 2.5, Math.max(5, 58 * full), 5, 2.5)
+    ctx.fill()
   }
 
   /** An arrow pointing down at (``x``, ``y``), ``s`` half as wide as it is. */

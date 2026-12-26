@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from footsim.defs.positions import PositionGroup
-from footsim.match.engine import actions
+from footsim.match.engine import actions, own_man
 from footsim.match.engine.pitch import LENGTH, MID_Y, WIDTH, clamp, in_box, norm
 from footsim.match.engine.state import TAKER_REACH, Restart
 
@@ -99,7 +99,9 @@ def pick_taker(eng: "MatchEngine", restart: Restart) -> int | None:
     idx = [int(i) for i in eng.team_indices(restart.team)]
     if not idx:
         return None
-    outfield = [i for i in idx if eng.group[i] is not PositionGroup.GK] or idx
+    # (whoever somebody's playing has better to do: own_man.py)
+    outfield = [i for i in idx if eng.group[i] is not PositionGroup.GK
+                and not own_man.playing(eng, i)] or idx
     spot = np.array(restart.spot)
 
     def nearest(pool: list[int]) -> int:

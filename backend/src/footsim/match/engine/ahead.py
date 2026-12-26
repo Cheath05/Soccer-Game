@@ -11,6 +11,7 @@ import copy
 from collections import deque
 from typing import TYPE_CHECKING, Any
 
+from footsim.match.engine import own_man
 from footsim.match.engine.log import EngineEvent
 
 if TYPE_CHECKING:
@@ -34,6 +35,19 @@ def foresee(eng: "MatchEngine", ticks: int) -> tuple[list[list[float]], list[Eng
             break
         twin.step()
     return list(twin.frames), twin.log
+
+
+def next_taken(eng: "MatchEngine", most: float = 180.0) -> float:
+    """When the restart that play is waiting for will be taken (or the period will end), with
+    whoever's being played left to himself till then: a match time."""
+    twin = _twin(eng)
+    twin.record, twin.hold_at_breaks = False, True
+    if twin.own is not None and twin.own.on:
+        own_man.hands(twin, False)
+    until = eng.t + most
+    while twin.restart is not None and twin.t < until and not (twin.finished or twin.at_break):
+        twin.step()
+    return twin.t
 
 
 def _twin(eng: "MatchEngine") -> "MatchEngine":

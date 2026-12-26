@@ -167,6 +167,7 @@ class MatchEngine:
         self.rates = movement.Rates.of(defs.movement)
         # Each player's running limits, from his ratings (movement.load), and what running has
         # taken out of him: wind comes and goes within a minute, stamina goes over the match.
+        self.agile = (1.0, 1.0, 1.0)  # x how sharply everybody sets off, turns and stops
         self.max_speed = np.zeros(n)
         self.accel = np.zeros(n)
         self.stops = np.zeros(n)  # the most his pace can drop in a tick (below 0: it's a drop)
@@ -286,6 +287,7 @@ class MatchEngine:
         # Played in short halves (own_man.short_halves): how much faster than the play the clock
         # goes with the ball in play, how much livelier everybody is for it (0 to 1), and the
         # football seconds gone by.
+        self.tempo = 1.0  # x life it's seen at (own_man.quicken)
         self.clock_rate = 1.0
         self.lively = 0.0
         self.gone = 0.0
@@ -679,7 +681,11 @@ class MatchEngine:
     # --- movement -----------------------------------------------------------------------
 
     def _move_players(self) -> None:
+        own = self.own
+        was = self.pos[own.i].copy() if own is not None and own.on else None
         movement.move(self)
+        if was is not None:
+            own_man.follows(self, was)
 
     # --- ball ---------------------------------------------------------------------------
 

@@ -7,15 +7,52 @@ from footsim.defs.common import DefModel
 Range = tuple[float, float]
 
 
+class TempoDef(DefModel):
+    """x life the play goes by at."""
+
+    slow: float = Field(gt=0)
+    normal: float = Field(gt=0)
+    fast: float = Field(gt=0)
+    usual: str = Field(pattern="^(slow|normal|fast)$")
+
+    def of(self, name: str) -> float:
+        return {"slow": self.slow, "normal": self.normal, "fast": self.fast}[name]
+
+
+class AgileDef(DefModel):
+    """x movement.yaml for everybody, while a match is being played by somebody."""
+
+    accelerates: float = Field(ge=1)
+    turns: float = Field(ge=1)
+    brakes: float = Field(ge=1)
+
+
+class LegsDef(DefModel):
+    """His own legs, as the picture moves them (m/s^2, ratings 0 to 100)."""
+
+    grip: Range
+    brakes: Range
+    launch: Range
+    fast: float = Field(gt=0, le=1)
+    fades: float = Field(gt=0, le=1)
+    ball: float = Field(gt=0, le=1)
+    carries: Range
+    most: float = Field(gt=0)
+    trusts: float = Field(gt=0)
+
+
 class OwnMovesDef(DefModel):
     dead: float = Field(ge=0, lt=1)  # the stick this near the middle is let go of
     jogs: float = Field(gt=0, le=1)  # share of his top speed at full stick
     jockeys: float = Field(gt=0, le=1)  # ...and with L2
     ahead: float = Field(gt=0)  # m ahead of himself he makes for
+    receives: float = Field(ge=0, le=180)  # ...and one played to him
     helps: float = Field(ge=0, le=180)  # degrees off the ball coming to him that he still meets it
 
 
 class OwnTurnsDef(DefModel):
+    quick: float = Field(ge=1)
+    settles: float = Field(ge=0)
     sees: float = Field(gt=0, le=180)  # degrees either side he can play it without turning
     waits: float = Field(ge=0)  # s he turns for at most
 
@@ -42,7 +79,11 @@ class OwnPassesDef(DefModel):
     short: float = Field(gt=0)
     long: float = Field(gt=0)
     usual: float = Field(gt=0)
-    driven: float = Field(ge=1)
+    arrives: Range  # m/s, and so much more a metre
+    driven: float = Field(ge=0)
+    strays: float = Field(ge=0, le=1)
+    served: float = Field(ge=0, lt=1)
+    ahead: float = Field(ge=0, le=1)
     lob: Range
     furthest: float = Field(gt=0)
     crosses: Range  # m across the pitch, by how long it's held
@@ -51,42 +92,61 @@ class OwnPassesDef(DefModel):
     leads: float = Field(ge=0, le=1)
 
 
-class FinesseDef(DefModel):
-    """A shot with a modifier held: from between ``far`` m it scores ``scores`` times as often."""
+class StruckDef(DefModel):
+    """A shot with a modifier held."""
 
-    far: Range
-    scores: float = Field(gt=0)
-    misses: float = Field(ge=0, le=1)  # more of them off target
+    strays: float = Field(gt=0)
     pace: float = Field(gt=0)
     winds_up: float = Field(ge=0)  # s before he strikes it
+    bends: float = Field(default=0.0, ge=0)  # m further from the keeper
+    height: float | None = None  # m it's meant to go, however long it's held
 
 
-class ChipDef(DefModel):
-    off_his_line: float = Field(ge=0)  # m a keeper has to be off it...
-    scores: float = Field(gt=0)  # ...for a chip to score this much more often
-    otherwise: float = Field(gt=0)
-    misses: float = Field(ge=0, le=1)
-    pace: float = Field(gt=0)
-    winds_up: float = Field(ge=0)
+class OverDef(DefModel):
+    from_: float = Field(alias="from", gt=0, le=1)
+    by: float = Field(ge=0)
+
+
+class ShotBlocksDef(DefModel):
+    within: float = Field(ge=0)  # m from its way a man gets something on it...
+    near: float = Field(ge=0)  # ...from this far off it...
+    far: float = Field(gt=0)  # ...to this
+    chance: float = Field(ge=0, le=1)
+    high: float = Field(gt=0)  # m up it's over him
+
+
+class OwnKeeperDef(DefModel):
+    stands: float = Field(ge=0)
+    reacts: Range
+    dives: Range
+    most: float = Field(gt=0)
+    height: float = Field(ge=0)
+    blurs: float = Field(gt=0)
+    sure: float = Field(gt=0, le=1)
 
 
 class OwnShotsDef(DefModel):
     full: float = Field(gt=0)  # s of holding it that fill the bar
     assisted: float = Field(ge=0, le=1)
     corner: float = Field(gt=0, le=1)
-    ideal: Range  # how full the bar should be: from this, and so much more a metre out...
-    between: Range
-    spare: float = Field(ge=0)  # ...give or take this
-    over: float = Field(ge=0)
-    under: float = Field(ge=0)
-    open: Range  # x how often it scores aimed at the keeper, and away from him
-    corners: float = Field(ge=0, le=1)
-    pace: Range  # x its pace, by how full the bar is...
-    heights: Range  # ...and how high (m) it's meant to go
-    strays: float = Field(ge=0)  # m
-    finesse: FinesseDef
-    chip: ChipDef
-    power: FinesseDef
+    furthest: float = Field(gt=0, le=1)
+    heights: Range
+    along: float = Field(ge=0)
+    curve: float = Field(gt=0)
+    over: OverDef
+    pace: Range
+    harder: Range
+    strays: float = Field(ge=0)
+    skilled: float = Field(ge=1)
+    farther: float = Field(ge=0)
+    pressed: float = Field(ge=0)
+    turned: float = Field(ge=0)
+    first: float = Field(ge=0)
+    blocks: ShotBlocksDef
+    keeper: OwnKeeperDef
+    finesse: StruckDef
+    chip: StruckDef
+    power: StruckDef
 
 
 class OwnTacklesDef(DefModel):
@@ -96,6 +156,7 @@ class OwnTacklesDef(DefModel):
     carries: float = Field(ge=0)
     grounded: float = Field(ge=0)
     contains: float = Field(gt=0)
+    expects: float = Field(ge=0)
 
 
 class OwnSkillDef(DefModel):
@@ -109,8 +170,33 @@ class OwnCallsDef(DefModel):
     lasts: float = Field(gt=0)
     hears: float = Field(ge=0)
     pull: float = Field(ge=0)
+    blocked: float = Field(ge=0)
+    hopeless: float = Field(ge=0, le=1)
+    looks: float = Field(gt=0)
+    runs: float = Field(gt=0)
     shoot: float = Field(ge=0)
     again: float = Field(ge=0)
+
+
+class TouchesDef(DefModel):
+    """How near a ball going by has to be for somebody to get to it (m), and how often he does."""
+
+    his: float = Field(gt=0)
+    gets: float = Field(gt=0, le=1)
+    cuts: Range
+    sees: float = Field(ge=0)
+    theirs: Range
+    often: float = Field(gt=0, le=1)
+
+
+class CutDef(DefModel):
+    """Match seconds seen of the ball going out, a foul or a goal; and before it's taken."""
+
+    out: float = Field(ge=0)
+    foul: float = Field(ge=0)
+    goal: float = Field(ge=0)
+    run_in: float = Field(gt=0)
+    worth: float = Field(ge=0)
 
 
 class HelpedDef(DefModel):
@@ -156,7 +242,7 @@ class MomentsDef(DefModel):
     run_up: float = Field(gt=0)
     lead: float = Field(gt=0)
     foresees: Range
-    dead: float = Field(ge=1)
+    cut: CutDef
     between: float = Field(ge=0)
     attack: NearDef
     defend: NearDef
@@ -183,6 +269,9 @@ class ShortDef(DefModel):
 
 
 class OwnManDef(DefModel):
+    tempo: TempoDef
+    agile: AgileDef
+    legs: LegsDef
     moves: OwnMovesDef
     turns: OwnTurnsDef
     swings: OwnSwingsDef
@@ -193,6 +282,7 @@ class OwnManDef(DefModel):
     skill: OwnSkillDef
     shield: float = Field(ge=0)
     calls: OwnCallsDef
+    touches: TouchesDef
     helped: HelpedDef
     marks: MarksDef
     moments: MomentsDef

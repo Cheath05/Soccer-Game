@@ -95,6 +95,8 @@ const height = (a: Action) => (a.k === 'save' ? a.z : 0)
 
 export class Track {
   readonly tape: Tape
+  /** Somebody who's moved by the picture itself (legs.ts): his index, and where he is. */
+  own: { i: number; where: (t: number, out: Float64Array) => boolean } | null = null
   private at = 0 // the frame last found: the next one asked for is nearly always close by
 
   constructor(tape: Tape) {
@@ -230,6 +232,13 @@ export class Track {
   /** Where player ``i`` is at ``t``, into ``out`` (x, y). He's put straight there after a jump (a
    * restart, a substitution) instead of sliding across the pitch. */
   man(i: number, t: number, out: Float64Array) {
+    const { own } = this
+    if (own && own.i === i && own.where(t, out)) return
+    this.engine(i, t, out)
+  }
+
+  /** Where the engine has him, whoever moves him. */
+  engine(i: number, t: number, out: Float64Array) {
     const f = this.tape.frames
     const k = this.index(t)
     const a = f[k]

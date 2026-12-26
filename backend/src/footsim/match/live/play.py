@@ -1,11 +1,14 @@
 """A match somebody plays in, as one man, on a controller (match/engine/own_man.py).
 
-It's a watched match (LiveSession) that goes by in real time while he's being played, with the
-engine only a tick or so ahead of the picture, so that what's pressed shows at once. In ``moments``
-the match is played on unseen to where his side has something on near him, or he has something to
-stop. The last few seconds of that are shown, and then he's handed over; once it has come to
-something or nothing he plays on by himself, to the next one. ``full``: he's played from the first
-whistle to the last, in short halves: the play keeps its pace, and the clock runs faster.
+It's a watched match (LiveSession) that goes by at one steady pace while he's being played
+(``tempo``), with the engine only a tick or so ahead of the picture, so that what's pressed shows at
+once. He himself is moved by the picture (match-viewer/legs.ts), which says where he has got to. In
+``moments`` the match is played on unseen to where his side has something on near him, or he has
+something to stop. The last few seconds of that are shown, and then he's handed over; once it has
+come to something or nothing he plays on by himself, to the next one. ``full``: he's played from
+the first whistle to the last, in short halves: the play keeps its pace, and the clock runs faster.
+Nobody waits for a dead ball: it's seen going out, and then the picture cuts to just before it's
+taken.
 
 What was pressed is logged with the tick it was taken in at, like any other command, so the match
 can be played again exactly (session.replay). It's a trial: nothing here goes into the career."""
@@ -14,7 +17,8 @@ import math
 from typing import Any
 
 from footsim.defs.match import PresentationDef
-from footsim.match.engine.ahead import foresee
+from footsim.match.engine import own_man
+from footsim.match.engine.ahead import foresee, next_taken
 from footsim.match.engine.engine import MatchEngine
 from footsim.match.engine.movement import DT
 from footsim.match.engine.pitch import norm
@@ -38,8 +42,8 @@ MODES = ("full", "moments")
 class PlaySession(LiveSession):
     def __init__(self, engine: MatchEngine, world: World, presentation: PresentationDef,
                  user_team: int, me: int, plays: str = "full",
-                 venue: dict[str, Any] | None = None, minutes: float | None = None
-                 ) -> None:
+                 venue: dict[str, Any] | None = None, minutes: float | None = None,
+                 tempo: str | None = None) -> None:
         if plays not in MODES:
             raise ValueError(f"plays must be one of {MODES}")
         super().__init__(engine, world, presentation, user_team, venue)
@@ -52,9 +56,14 @@ class PlaySession(LiveSession):
         self.over_at = 0.0  # ...when what's on is over...
         self.last_over = -math.inf  # ...and when the last one was
         self.lost_at: float | None = None  # since when the other side has had it
-        self.even = Pace([(engine.t, 1.0)])
+        self.dead = -1.0  # when the restart that's being waited for was awarded...
+        self.cut_at: float | None = None  # ...and when the picture has seen enough of it
+        tempo = tempo or engine.defs.own_man.tempo.usual
+        self.tempo = engine.defs.own_man.tempo.of(tempo)
+        self.even = Pace([(engine.t, self.tempo)])
         self.foreseen = -1  # the tick it was last looked ahead from (-1: to be done again)
         self._tell({"type": "own", "player": me})
+        self._tell({"type": "tempo", "name": tempo})
         own = engine.defs.own_man
         minutes = minutes or own.short.usual
         self.marks = Marks(engine, me, minutes if plays == "full" else own.marks.moments)
@@ -75,11 +84,6 @@ class PlaySession(LiveSession):
     def ready(self) -> float:
         return self.engine.t
 
-    def _goes(self, rate: float) -> None:
-        """The match goes by at ``rate`` from the moment on screen."""
-        if self.even.rates[-1] != rate:
-            self.even = Pace([(self.anchor_sim, rate)])
-
     # --- commands --------------------------------------------------------------------------
 
     def apply(self, cmd: Command, now: float) -> str | None:
@@ -93,7 +97,7 @@ class PlaySession(LiveSession):
                 return str(exc)
             return None
         if kind in ("speed", "gentle", "mode"):
-            return None  # it goes by in real time
+            return None  # it goes by at the pace it was set up with
         return super().apply(cmd, now)
 
     def _tell(self, cmd: Command) -> None:
@@ -110,7 +114,8 @@ class PlaySession(LiveSession):
 
     def _kick_off(self, now: float) -> None:
         super()._kick_off(now)
-        self.even = Pace([(self.engine.t, 1.0)])
+        self.even = Pace([(self.engine.t, self.tempo)])
+        self.dead, self.cut_at = -1.0, None
         self.stage, self.lost_at = "seek", None
 
     def finish(self) -> None:
@@ -131,6 +136,8 @@ class PlaySession(LiveSession):
             self._seek(now)
             if self.stage == "seek" and not self._stopped:
                 return Pump([])  # not there yet: on with it at the next update
+        if self.stage == "on" and self.cut_at is not None and self.anchor_sim >= self.cut_at - EPS:
+            self._cut(now)
         t = self.anchor_sim
         if self.stage == "run_up" and t >= self.engine.t - self.rules.lead - EPS:
             self._starts()
@@ -152,7 +159,24 @@ class PlaySession(LiveSession):
 
     def _lead(self) -> float:
         """How far ahead of the picture the engine goes, in match seconds."""
-        return self.rules.lead * self.even.rates[-1]
+        return self.rules.lead * self.tempo
+
+    def _cut(self, now: float) -> None:
+        """The ball's dead and that has been seen: on to the moment before it's taken. He takes up
+        his place by himself meanwhile."""
+        e, rules = self.engine, self.rules.cut
+        self.cut_at = None
+        if e.restart is None or self._stopped:
+            return
+        start = next_taken(e) - rules.run_in
+        if start - e.t < rules.worth:
+            return
+        self._hands(False)
+        while not self._stopped and e.t < start - EPS:
+            self._step()
+        self._jump(max(self.anchor_sim, e.t - self._lead()), now)
+        if not self._stopped:
+            self._starts()
 
     def _starts(self) -> None:
         """Hands on."""
@@ -187,12 +211,11 @@ class PlaySession(LiveSession):
                 self.tape.popleft()
             self.scenes.fold(e.t - run_up - 2)
             return
-        self.even = Pace([(self.anchor_sim, 1.0)])
         if start > self.anchor_sim + EPS:
             self._jump(start, now)
         else:
             self.anchor_wall = now
-        self.even = Pace([(self.anchor_sim, 1.0)])
+        self.even = Pace([(self.anchor_sim, self.tempo)])
 
     def _worth(self) -> bool:
         """Is there something on for him now?"""
@@ -215,10 +238,14 @@ class PlaySession(LiveSession):
         """He's being played: is there more to come of it?"""
         e, rules = self.engine, self.rules
         restart = e.restart
-        self._goes(rules.dead if restart is not None and e.t < restart.ready_at - 1.0 else 1.0)
         if self.plays == "full":
             if not e.active[self.me]:
                 self._ends()
+            elif restart is not None and self.dead != restart.awarded_at:
+                self.dead = restart.awarded_at
+                self.cut_at = e.t + (
+                    rules.cut.goal if restart.kind == "kickoff" else rules.cut.foul
+                    if restart.kind in ("free_kick", "penalty") else rules.cut.out)
             return
         lasted = e.t - self.began
         if not e.active[self.me] or restart is not None:
@@ -243,7 +270,7 @@ class PlaySession(LiveSession):
     def _ends(self) -> None:
         self.stage = "after"
         self.over_at = self.engine.t + self.rules.lingers
-        self._goes(1.0)
+        self.cut_at = None
 
     # --- what the player sees --------------------------------------------------------------
 
@@ -272,7 +299,8 @@ class PlaySession(LiveSession):
         return {**super().state(now), "mode": "full", "own": {
             "player": self.me, "stage": self.stage, "moment": self.moment, "plays": self.plays,
             # real seconds until he's handed over
-            "starts_in": round(max(0.0, self.engine.t - t), 1) if self.stage == "run_up" else 0,
+            "starts_in": round(max(0.0, self.engine.t - t) / self.tempo, 1)
+            if self.stage == "run_up" else 0,
             "has_it": self.engine.owner == self.me,
             "ours": self.engine.possession_team() == self.user_team,
             "off": not bool(self.engine.active[self.me]),
@@ -280,4 +308,21 @@ class PlaySession(LiveSession):
             "said": self.marks.said,
             "called": own.call if own is not None else None,
             "fills": self.engine.defs.own_man.shots.full,
+            **self._feels(),
         }}
+
+    def _feels(self) -> dict[str, Any]:
+        """What the picture needs to move him by itself, and to show where the ball would go."""
+        e = self.engine
+        own = e.own
+        if own is None or self.stage != "on" or not own.on:
+            return {"free": False, "legs": None, "goto": None, "aim": None}
+        aim = own_man.aims(e)
+        return {
+            "free": own_man.free(e), "legs": own_man.legs(e),
+            "goto": None if own.goto is None else {
+                "x": round(own.goto[0], 2), "y": round(own.goto[1], 2), "fast": own.goto[2],
+                "held": own.contains},
+            "aim": None if aim is None else {
+                "kind": aim.kind, "to": aim.to, "high": aim.high, "z": round(aim.z, 2),
+                "at": [round(v, 2) for v in e.to_pitch(self.user_team, *aim.spot)]}}

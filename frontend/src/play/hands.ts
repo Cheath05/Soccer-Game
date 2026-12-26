@@ -16,6 +16,8 @@ export interface PadMessage {
   l2: boolean
   r1: boolean
   did: Did[]
+  /** Where the picture has him, and which way he's going (match-viewer/legs.ts): when, where, how fast. */
+  me?: [t: number, x: number, y: number, vx: number, vy: number]
 }
 
 const STRIKES: [Button, Strike][] = [['cross', 'pass'], ['triangle', 'through'], ['square', 'lob'], ['circle', 'shoot']]
@@ -43,8 +45,9 @@ export class Hands {
   private sentAt = -Infinity
   private flicked = false
 
-  /** Take in how it stands at ``now`` (milliseconds): what there is to tell the server, if anything. */
-  feel(raw: Raw, now: number): PadMessage | null {
+  /** Take in how it stands at ``now`` (milliseconds): what there is to tell the server, if anything.
+   * ``runs``: he's on the move, and it has to be told where he is all the time. */
+  feel(raw: Raw, now: number, runs = false): PadMessage | null {
     const [l1, r1] = [isDown(raw, 'l1'), isDown(raw, 'r1')]
     const did: Did[] = []
     for (const [button, what] of STRIKES) {
@@ -72,7 +75,7 @@ export class Hands {
     const { sent } = this
     const pressed = did.length > 0 || !sent || sent.sprint !== message.sprint || sent.l1 !== l1 || sent.l2 !== message.l2 || sent.r1 !== r1
     const moved = !sent || Math.hypot(sent.x - x, sent.y - y) > MOVED || (x === 0 && y === 0 && (sent.x !== 0 || sent.y !== 0))
-    if (!pressed && !(moved && now - this.sentAt >= EVERY)) return null
+    if (!pressed && !((moved || runs) && now - this.sentAt >= EVERY)) return null
     this.sent = message
     this.sentAt = now
     return message

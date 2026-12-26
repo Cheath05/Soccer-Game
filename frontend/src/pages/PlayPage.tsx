@@ -22,6 +22,7 @@ export default function PlayPage() {
   const them = opponents.find((o) => o.id === picked.opponent_id) ?? opponents[0]
   const plays = picked.plays ?? 'full'
   const minutes = halves.includes(picked.minutes ?? 0) ? picked.minutes! : data.usual
+  const tempo = picked.tempo ?? data.tempo
   const open = (n: number) => void navigate({ to: '/play/match', search: { n } })
   const label = (m: (typeof men)[number]) => `${m.position} · ${m.name} (${m.rating})`
 
@@ -83,7 +84,7 @@ export default function PlayPage() {
           {plays === 'full' && (
             <Select
               label="Half length"
-              description="Real minutes with the ball in play. With the stoppages, allow about half as long again"
+              description="Real minutes with the ball in play. Throw-ins, corners and the rest are cut short"
               allowDeselect={false}
               maw={300}
               data={halves.map((m) => ({ value: String(m), label: `${m} minutes` }))}
@@ -91,6 +92,21 @@ export default function PlayPage() {
               onChange={(v) => setPicked({ ...picked, minutes: Number(v) })}
             />
           )}
+          <div>
+            <Text size="sm" fw={500} mb={4}>
+              Game speed
+            </Text>
+            <SegmentedControl
+              aria-label="Game speed"
+              value={tempo}
+              onChange={(v) => setPicked({ ...picked, tempo: v as typeof tempo })}
+              data={[
+                { value: 'slow', label: 'Slow' },
+                { value: 'normal', label: 'Normal' },
+                { value: 'fast', label: 'Fast' },
+              ]}
+            />
+          </div>
           <Text size="sm" c={pad ? 'teal' : 'dimmed'} role="status">
             {pad ? `${padName(pad)} connected.` : 'No controller yet. Connect it over Bluetooth in your device’s settings, then press any button on it. A keyboard works too.'}
           </Text>
@@ -100,7 +116,7 @@ export default function PlayPage() {
             color="teal"
             loading={start.isPending}
             disabled={!him || !them}
-            onClick={() => him && them && start.mutate({ player_id: him.player_id, opponent_id: them.id, plays, minutes }, { onSuccess: ({ seed }) => open(seed) })}
+            onClick={() => him && them && start.mutate({ player_id: him.player_id, opponent_id: them.id, plays, minutes, tempo }, { onSuccess: ({ seed }) => open(seed) })}
           >
             Play
           </Button>

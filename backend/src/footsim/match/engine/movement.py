@@ -73,16 +73,24 @@ def _between(pair: tuple[float, float], rating: float) -> float:
     return pair[0] + (pair[1] - pair[0]) * rating / 100
 
 
+def runs(eng: "MatchEngine", i: int) -> None:
+    """How fast player ``i`` is and how sharply he can set off, stop and turn, from his ratings.
+    (``agile``: x life, for a match somebody plays in. own_man.quicken)"""
+    m = eng.defs.movement
+    accelerates, turns, brakes = eng.agile
+    agility, balance = eng.a(i, "agility"), eng.a(i, "balance")
+    eng.max_speed[i] = m.speed.at(eng.a(i, "sprint_speed"))
+    eng.accel[i] = accelerates * m.acceleration.at(eng.a(i, "acceleration"))
+    brake = brakes * m.braking.at(agility)
+    eng.stops[i] = -brake * DT
+    eng.eases[i] = 2 * m.gaits.ease * brake
+    eng.turn[i] = turns * m.turning.at(0.6 * agility + 0.4 * balance)
+
+
 def load(eng: "MatchEngine", i: int) -> None:
     """Player ``i``'s limits, from his ratings. A player coming on is fresh."""
     m = eng.defs.movement
-    agility, balance = eng.a(i, "agility"), eng.a(i, "balance")
-    eng.max_speed[i] = m.speed.at(eng.a(i, "sprint_speed"))
-    eng.accel[i] = m.acceleration.at(eng.a(i, "acceleration"))
-    brake = m.braking.at(agility)
-    eng.stops[i] = -brake * DT
-    eng.eases[i] = 2 * m.gaits.ease * brake
-    eng.turn[i] = m.turning.at(0.6 * agility + 0.4 * balance)
+    runs(eng, i)
     stamina = eng.a(i, "stamina")
     eng.wind[i] = 1.0
     eng.wind_out[i] = 1.0 / _between(m.wind.lasts, stamina)

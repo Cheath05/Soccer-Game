@@ -269,7 +269,11 @@ def test_holding_x_gets_him_goal_side(engine: MatchEngine) -> None:
     engine.pos[THEIRS] = 60.0, 40.0
     _gives(engine, THEIRS)
     engine.decide_at = engine.t + 99
-    _press(engine, ("pass", "down", 0.0), ticks=35)
+    engine.tackle_ready[:] = math.inf  # nobody goes in
+    own_man.take(engine, {"did": [["pass", "down", 0.0, False, False]]})
+    for _ in range(45):
+        engine.vel[THEIRS] = 0.0
+        engine.step()
     assert engine.pos[ME, 0] < engine.pos[THEIRS, 0]
     assert math.dist(engine.pos[ME], engine.pos[THEIRS]) < 3
 
@@ -287,7 +291,7 @@ def test_the_man_on_the_ball_hears_him_call(world: World) -> None:
             got += e.pass_info is not None and e.pass_info.receiver == ME
         return got
 
-    assert gets_it("pass") > gets_it(None) + 5
+    assert gets_it("pass") >= 30 > gets_it(None) + 5
 
 
 def test_a_call_in_behind_sets_him_off(engine: MatchEngine) -> None:
@@ -335,16 +339,119 @@ def _played(world: World, plays: str, seconds: float) -> tuple[PlaySession, floa
     return s, now
 
 
-def test_nobody_waits_out_his_own_restart(world: World) -> None:
+def test_a_dead_ball_is_cut_short_and_never_hurried(world: World) -> None:
     e = _match(world, 3, record=True)
     s = PlaySession(e, world, world.defs.presentation, 0, ME, "full")
     s.init_message(("A", "B"), 0.0)
     s.apply({"type": "resume"}, 0.0)
-    while e.restart is None or e.t > e.restart.ready_at - 3:
-        e.step()
-    e.restart.taker = ME  # there's nothing for the player to do till it's taken
-    s._watch()
-    assert s.even.rates[-1] == s.rules.dead
+    now, dead, waits, cuts = 0.0, 0.0, [], 0
+    while now < 150 and not e.at_break:
+        s.apply({"type": "pad", "x": 1.0, "y": 0.0, "did": []}, now)
+        message = s.update_message(s.pump(now), now)
+        assert message["play_rate"] == s.tempo  # it goes by at one pace, whatever happens
+        cuts += message["highlight"]
+        if e.restart is not None:
+            dead += 0.05
+        elif dead:
+            waits.append(dead)
+            dead = 0.0
+        now += 0.05
+    assert len(waits) > 5 and cuts > 3
+    assert float(np.median(waits)) < 3.5 and max(waits) < 7  # (a goal's celebrated)
+    assert e.own is not None and e.own.on
+
+
+def test_he_goes_where_the_picture_has_him(engine: MatchEngine) -> None:
+    for k in range(10):  # across the pitch at 7 m/s, with the picture a little behind the match
+        t = engine.t - 0.12
+        own_man.take(engine, {"x": 0.0, "y": 1.0, "me": [t, 70.0, 34 + 7 * (t - 99.9), 0.0, 7.0]})
+        engine.step()
+        assert k == 0 or engine.pos[ME, 1] == pytest.approx(34 + 7 * (engine.t - 99.9), abs=0.05)
+    # a word nobody has heard from for a while isn't gone by, and neither is one that's nonsense
+    own_man.take(engine, {"x": 0.0, "y": 0.0, "me": [engine.t - 5, 10.0, 10.0, 0.0, 0.0]})
+    before = engine.pos[ME].copy()
+    engine.step()
+    assert math.dist(engine.pos[ME], before) < 1
+    own_man.take(engine, {"x": 0.0, "y": 0.0, "me": [engine.t, 10.0, 10.0, 0.0, 0.0]})
+    before = engine.pos[ME].copy()
+    engine.step()
+    assert math.dist(engine.pos[ME], before) <= engine.defs.own_man.legs.most + 1e-6
+
+
+def test_what_he_is_shown_is_what_is_played(engine: MatchEngine) -> None:
+    engine.pos[MATE], engine.pos[7] = (70.0, 48.0), (84.0, 34.0)
+    _gives(engine, ME)
+    own_man.take(engine, {"x": 0.0, "y": 1.0, "did": []})
+    engine.step()
+    aim = own_man.aims(engine)
+    assert aim is not None and aim.kind == "pass" and aim.to == MATE
+    _press(engine, *_taps("pass"), ticks=6, x=0.0, y=1.0)
+    info = engine.pass_info
+    assert info is not None and info.receiver == aim.to and info.intended is not None
+    assert math.dist(info.intended, engine.to_pitch(0, *aim.spot)) < 2.5  # (he has run on since)
+    # and a shot, while its button's down
+    _gives(engine, ME)
+    _press(engine, ("shoot", "down", 0.0), ticks=2, x=1.0, y=0.6)
+    aim = own_man.aims(engine)
+    assert aim is not None and aim.kind == "shot" and aim.spot[1] > MID_Y
+
+
+def _shots(world: World, held: float, x: float = 88.0) -> list[dict[str, Any]]:
+    shots = []
+    for seed in range(60):
+        e = _match(world, seed)
+        e.restart, e.t, e.own = None, 100.0, OwnMan(ME, on=True)
+        e.pos[:] = [[20.0, 3.0 + 2.5 * k] for k in range(22)]
+        e.pos[11], e.pos[ME] = (LENGTH - 1, MID_Y), (x, MID_Y)
+        _gives(e, ME)
+        e.facing = 0.0
+        _press(e, *_taps("shoot", held), ticks=8, x=1.0, y=0.4)
+        shots.append(next(l for l in e.log if l.kind == "shot").data)
+    return shots
+
+
+def test_a_tap_keeps_it_down_and_a_full_bar_puts_it_over(world: World) -> None:
+    assert max(shot["aim"][1] for shot in _shots(world, 0.06)) < 1.2
+    assert max(shot["aim"][1] for shot in _shots(world, 0.5)) < 2.44
+    over = [shot["aim"][1] > 2.44 for shot in _shots(world, 1.0)]
+    assert sum(over) > 45
+
+
+def test_a_man_in_the_way_blocks_it_and_a_keeper_out_of_reach_does_not_save_it(
+        world: World) -> None:
+    def outcomes(**at: tuple[float, float]) -> list[str]:
+        result = []
+        for seed in range(40):
+            e = _match(world, seed)
+            e.restart, e.t, e.own = None, 100.0, OwnMan(ME, on=True)
+            e.pos[:] = [[20.0, 3.0 + 2.5 * k] for k in range(22)]
+            e.pos[ME], e.pos[11] = (90.0, MID_Y), at.get("keeper", (LENGTH - 1, MID_Y))
+            e.pos[THEIRS] = at.get("man", (20.0, 60.0))
+            _gives(e, ME)
+            want = own_man.Strike("shoot", 0.3, False, False, 1.0, 0.9, e.t, e.t)
+            result.append(own_man._strikes(e, ME, 0, want, False).outcome)
+        return result
+
+    assert outcomes(keeper=(LENGTH - 1, MID_Y - 8)).count("goal") > 28  # the other side's open
+    assert outcomes(keeper=(LENGTH - 1, MID_Y + 3)).count("goal") < 15  # he's standing there
+    assert outcomes(man=(93.0, MID_Y + 0.7)).count("blocked") > 20
+
+
+def test_he_takes_any_ball_he_can_reach(engine: MatchEngine) -> None:
+    got = 0
+    for k in range(20):
+        engine.pass_info, engine.state, engine.owner = None, "loose", -1
+        engine.loose_at, engine.t = engine.t, engine.t + 0.1  # it has only just come loose
+        engine.pos[ME] = 70.0, 34.0
+        engine.ball[:], engine.ball_v[:] = (66.0, 34.9), (12.0, 0.0)
+        engine.ball_z = engine.ball_vz = 0.0
+        for _ in range(8):
+            engine.step()
+            if engine.owner == ME:
+                break
+        got += engine.owner == ME
+        assert k < 20
+    assert got >= 18
 
 
 def test_moments_are_handed_over_after_a_run_up(world: World) -> None:

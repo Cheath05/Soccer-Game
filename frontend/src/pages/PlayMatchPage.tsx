@@ -10,6 +10,7 @@ import StatsPanel from '../match-viewer/StatsPanel'
 import { SoundButton } from '../match-viewer/WatchOptions'
 import { coverPage } from '../match-viewer/cover'
 import { haptic } from '../match-viewer/haptics'
+import { Legs } from '../match-viewer/legs'
 import type { PlayerStatus } from '../match-viewer/protocol'
 import { setSettings, useSettings } from '../match-viewer/settings'
 import type { GoalView } from '../match-viewer/timeline'
@@ -17,7 +18,7 @@ import { useLiveMatch } from '../match-viewer/useLiveMatch'
 import { lastChoice, useStartPlaying, type PlayChoice } from '../play/api'
 import { ButtonGuide, Hints } from '../play/Buttons'
 import { isDown, type Raw, REST } from '../play/controller'
-import { Hands } from '../play/hands'
+import { Hands, stick } from '../play/hands'
 import { useController } from '../play/useController'
 
 const CALLS = { pass: 'Calling for a pass', through: 'Calling for one in behind', lob: 'Calling for a cross', shoot: 'Telling him to shoot' }
@@ -40,8 +41,8 @@ function Playing({ n }: { n: number }) {
   const { vibration } = useSettings()
   const picture = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const bar = useRef<HTMLDivElement>(null)
   const working = useRef<Hands | null>(null)
+  const [legs] = useState(() => new Legs())
   const held = useRef<{ raw: Raw; on: boolean; pushed: number; menu: string | null; since: number }>({ raw: REST, on: false, pushed: 0, menu: null, since: 0 })
   useEffect(coverPage, [])
 
@@ -63,13 +64,10 @@ function Playing({ n }: { n: number }) {
     was.on = on
     if (on) {
       hands.fills = state.own!.fills
-      const message = hands.feel(raw, now)
-      if (message) tell(message)
-    }
-    const power = on ? hands.power(now) : null
-    if (bar.current) {
-      bar.current.style.transform = `scaleX(${power?.share ?? 0})`
-      bar.current.parentElement!.toggleAttribute('data-on', !!power)
+      const [x, y] = stick(raw.x, raw.y)
+      legs.take({ x, y, sprint: isDown(raw, 'r2'), slow: isDown(raw, 'l2') })
+      const message = hands.feel(raw, now, legs.on)
+      if (message) tell({ ...message, me: legs.report() ?? undefined })
     }
     // the menus: up and down, and Cross for the one that's lit
     const open = menu.current
@@ -93,6 +91,7 @@ function Playing({ n }: { n: number }) {
     else if (down('options')) buttons[0]?.click()
   }, true)
   const keys = !pad
+  const power = useCallback(() => (held.current.on ? (working.current?.power(performance.now())?.share ?? null) : null), [])
 
   // Nobody's looking, or nobody has hold of it: the match waits.
   useEffect(() => {
@@ -201,7 +200,7 @@ function Playing({ n }: { n: number }) {
       </div>
       <div className="fs-live-main">
         <div className="fs-live-picture" ref={picture}>
-          <MatchView match={match} fixture={n} view="broadcast" debug={false} upright={false} selected={null} me={me} onSelect={noop} onGoalView={setGoalView} heightFor={() => picture.current?.clientHeight ?? 400} replay={null} onReplayOver={noop} onClip={noop} />
+          <MatchView match={match} fixture={n} view="broadcast" debug={false} upright={false} selected={null} me={me} legs={legs} power={power} onSelect={noop} onGoalView={setGoalView} heightFor={() => picture.current?.clientHeight ?? 400} replay={null} onReplayOver={noop} onClip={noop} />
           <GoalBanner goal={over ? null : goal} live={live} />
           <LineNotice link={link} again={again} />
           {live && own && !card && (
@@ -218,9 +217,6 @@ function Playing({ n }: { n: number }) {
           )}
           {him && !card && !goal && (
             <div className="fs-play-him">
-              <div className="fs-play-power">
-                <div ref={bar} />
-              </div>
               <Text span fw={700}>
                 {him.short_name}
               </Text>

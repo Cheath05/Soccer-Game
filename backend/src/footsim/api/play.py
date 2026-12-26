@@ -3,7 +3,7 @@ about (match/live/play.py; docs/plans/player-career.md). The page asks who can b
 starts one here; the match itself goes over the WebSocket in api/live.py."""
 
 import secrets
-from typing import Literal
+from typing import Literal, cast
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -45,6 +45,7 @@ class PlayOptionsOut(BaseModel):
     opponents: list[OpponentOut]  # who his side plays this season, the next of them first
     halves: list[int]  # how long a half can be, in real minutes...
     usual: int  # ...and is, unless he says otherwise
+    tempo: Literal["slow", "normal", "fast"]  # how fast the play goes by, unless he says
     under_way: bool  # one was started and hasn't been finished
 
 
@@ -53,6 +54,7 @@ class PlayIn(BaseModel):
     opponent_id: int
     plays: Literal["full", "moments"] = "full"
     minutes: int | None = None  # a half of a full match takes this many
+    tempo: Literal["slow", "normal", "fast"] | None = None
 
 
 class PlayOut(BaseModel):
@@ -91,6 +93,8 @@ def play_options(session: Session) -> PlayOptionsOut:
     return PlayOptionsOut(club=OpponentOut(id=mine, name=sheet.name), men=men,
                           opponents=[OpponentOut(id=r.id, name=r.name) for r in rows],
                           halves=short.halves, usual=short.usual,
+                          tempo=cast(Literal["slow", "normal", "fast"],
+                                     world.defs.own_man.tempo.usual),
                           under_way=session.trial is not None)
 
 
@@ -125,7 +129,7 @@ def start_playing(body: PlayIn, session: Session) -> PlayOut:
     me = next(i for i, sp in enumerate(engine.players) if sp.player_id == body.player_id)
     playback = PlaySession(engine, world, world.defs.presentation, 0, me, body.plays,
                            venue_of(world.defs.presentation.venue, clubs[mine], False),
-                           body.minutes)
+                           body.minutes, body.tempo)
     session.trial = LiveMatch(playback, 0, meta.current_date,
                               (clubs[mine].name, clubs[body.opponent_id].name), session,
                               session.generation, trial=True)

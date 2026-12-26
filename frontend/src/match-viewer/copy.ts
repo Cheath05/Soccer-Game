@@ -109,8 +109,9 @@ export class LiveCopy {
     }
     this.state = next
     this.play(msg, init)
-    const { t: _, clock, holding, ...rest } = always(msg)
-    const says = JSON.stringify([rest, holding?.t, clock.period, clock.state, clock.added])
+    const { t: _, clock, holding, own, ...rest } = always(msg)
+    // (his legs and his aim are the picture's, and change all the time)
+    const says = JSON.stringify([rest, own && { ...own, legs: 0, goto: 0, aim: 0, free: 0 }, holding?.t, clock.period, clock.state, clock.added])
     if (says !== this.told) changed = true
     this.told = says
     return changed

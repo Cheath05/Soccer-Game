@@ -517,7 +517,8 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
     elif isinstance(payload, PassOption):
         start_pass(eng, i, payload.receiver, payload.target, payload.lofted,
                    "throw" if mode == "throw" else kind, pressure, payload.estimate,
-                   payload.seconds, first=first)
+                   payload.seconds, first=first,
+                   **own_man.served(eng, payload.receiver, payload.target, payload.lofted))
     elif isinstance(payload, CarryOption):
         if payload.target != (float(bx), float(by)):  # shielding isn't a carry
             eng.emit("carry", team, i, urgent=payload.urgent, xa=round(float(bx), 1),
@@ -1162,7 +1163,10 @@ def estimate(eng: "MatchEngine", i: int, team: int, receivers: list[int], kinds:
 
 def start_pass(eng: "MatchEngine", i: int, j: int, target: tuple[float, float], lofted: bool,
                kind: str, pressure: float = 0.0, estimate: float = 1.0,
-               seconds: float | None = None, first: bool = False) -> None:
+               seconds: float | None = None, first: bool = False, strays: float = 1.0,
+               arrives: float | None = None) -> None:
+    """Player ``i`` plays it to ``j``. ``strays``: x how far off it goes, and ``arrives``: how fast
+    it's to get there (m/s), for somebody who has aimed it himself (own_man.py)."""
     team = int(eng.team_of[i])
     bx, by = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
     tx, ty = target
@@ -1173,7 +1177,9 @@ def start_pass(eng: "MatchEngine", i: int, j: int, target: tuple[float, float], 
         eng, team, skill, pressure, fatigue, distance, lofted, eng.a(i, "composure"),
         first_touch=eng.a(i, "first_touch") if first else None,
         still=eng.taking_restart not in (None, "throw_in"))
-    if eng.rng.random() < mishits(eng, skill, pressure, eng.a(i, "composure"), lofted):
+    spread, length_spread = strays * spread, strays * length_spread
+    if strays == 1.0 and eng.rng.random() < mishits(
+            eng, skill, pressure, eng.a(i, "composure"), lofted):
         spread *= eng.defs.passing.execution.mishits.worse
         length_spread *= eng.defs.passing.execution.mishits.worse
     angle_error = eng.rng.normal(0, spread)
@@ -1189,7 +1195,8 @@ def start_pass(eng: "MatchEngine", i: int, j: int, target: tuple[float, float], 
         way, up = direction * reach / flight, 9.81 * flight / 2
     else:
         # One for a man to run on to is weighted to get there when he does.
-        arrive = _hits_it(eng, i, team, (bx, by), (tx, ty), distance)
+        arrive = arrives if arrives is not None else _hits_it(
+            eng, i, team, (bx, by), (tx, ty), distance)
         struck = (math.sqrt(arrive**2 + 2 * eng.roll_friction * reach) if seconds is None
                   else reach / seconds + eng.roll_friction * seconds / 2)
         way, up = direction * min(struck, eng.defs.passing.pace.hardest), 0.0
@@ -1368,10 +1375,19 @@ def resolve_loose_or_pass(eng: "MatchEngine") -> None:
         if info.receiver >= 0 and _on_course(eng, info):  # his team-mates leave it for him
             others = eng.team_of == eng.team_of[info.passer]
             others[info.receiver] = False
+            if own_man.playing(eng, eng.own.i if eng.own is not None else -1):
+                others[eng.own.i] = False  # type: ignore[union-attr]  # (it's his to say)
             if not chase.going_in(eng, int(eng.team_of[info.passer])):  # but not into their own net
                 reach[others] = 0.0
     else:  # nobody can play a ball that has only just come off somebody
         reach[eng.t - eng.loose_at < eng.reads_loose] = 0.0
+    if eng.own is not None and eng.own.on and not over_heads:
+        me = eng.own.i
+        reach[me] = eng.defs.own_man.touches.his
+        if info is not None and eng.team_of[me] != eng.team_of[info.passer] \
+                and eng.t - info.at < eng.defs.own_man.touches.sees:
+            reach[me] = 0.0  # it's gone by him before he could move a foot
+        unread[me] = False
     # A player whose heavy touch has just got away from him can't touch it again yet.
     near = np.flatnonzero(eng.active & (path < reach) & (eng.touch_ready <= eng.t))
     if len(near):
@@ -1426,6 +1442,8 @@ def resolve_loose_or_pass(eng: "MatchEngine") -> None:
                     p = 0.95
                 elif _comes_out_for(eng, c):
                     p = 1.0
+            p = max(p, own_man.reaches(eng, c, float(path[c])) * (info is not None or c == (
+                eng.own.i if eng.own is not None else -1)))
             if eng.rng.random() < max(floor if info is not None else 0.0, p):
                 if info is not None and not same and info.kind != "clearance" \
                         and not _keeps_it(eng, c, away):
@@ -1880,9 +1898,6 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
                      * math.exp(shooting.finishing * better - keep.per_ten * saves))
     if eng.lively and not penalty:
         p_goal = min(0.9, p_goal * own_man.eager(eng, eng.defs.own_man.short.scores))
-    if placed is not None:  # how he went about it
-        p_goal = min(0.95, p_goal * placed.scores) * (1 - placed.misses)
-        p_on *= 1 - placed.misses
     p_on = max(p_on, min(0.95, p_goal / 0.95))
     blockers, block_chance = chance.blockers, chance.block
     xg = float(xg)  # the chance's xG, as a real xG model rates it: before who shoots and saves
@@ -1895,9 +1910,13 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
         outcome = "saved"
     else:
         outcome = "off"
+    if placed is not None:  # he said where it's to go, and it has been seen what comes of it
+        outcome = placed.outcome
 
     # Where the ball goes (attacking frame, on the goal line).
-    if outcome == "off":
+    if placed is not None:
+        ty, tz = placed.y, placed.z
+    elif outcome == "off":
         if eng.rng.random() < 0.5:
             wide = GOAL_HALF + float(eng.rng.uniform(0.3, 3))
             ty = MID_Y + float(eng.rng.choice([-1, 1])) * wide
@@ -1916,11 +1935,9 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
             else:  # a saved shot is one he can reach: the same draw, placed in his window
                 low, high = window
                 ty = low + (ty - (MID_Y - GOAL_HALF + 0.3)) / (2 * GOAL_HALF - 0.6) * (high - low)
-    if placed is not None:
-        ty, tz = own_man.goes(eng, placed, outcome, _save_window(eng, team, keeper, bx, by), ty, tz)
     speed = 22.0 if penalty else (13.0 if header else 17.0 + 13.0 * eng.a(i, "shot_power") / 100)
     if placed is not None:
-        speed *= placed.pace
+        speed = placed.pace
     aim = np.array(eng.to_pitch(team, LENGTH + 0.02, ty))  # (just over the line)
     direction = aim - eng.ball
     travel = max(float(norm(direction)), 0.5)
@@ -1930,6 +1947,8 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
     eng.ball_z = 0.5 if header else 0.1
     # As the ball flies, tick by tick (engine._ball_tick), so that it crosses the line at tz.
     eng.ball_vz = (tz - eng.ball_z) / flight + 0.5 * 9.81 * (flight - TICK)
+    if placed is not None and tz < eng.defs.own_man.shots.along:  # along the ground
+        eng.ball_z = eng.ball_vz = 0.0
     resolve = travel
     if outcome == "saved" and keeper is not None:
         kx, ky = eng.to_att(team, float(eng.pos[keeper, 0]), float(eng.pos[keeper, 1]))
@@ -1943,6 +1962,8 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
     elif outcome == "blocked":
         resolve = float(eng.rng.uniform(min(1.5, travel / 2), max(min(8.0, travel), 1.5)))
         resolve = min(resolve, max(0.3, travel - 1.5))  # blocked in front of the goal line
+        if placed is not None:
+            resolve = placed.at
     eng.owner = -1
     eng.state = "shot"
     eng.last_touch = i

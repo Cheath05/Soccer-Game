@@ -498,9 +498,6 @@ a.fs-result:hover, .fs-todo:hover { background: var(--fs-surface-2); }
 @media (prefers-reduced-motion: reduce) { .fs-play-said { animation-name: fs-play-said-still; } }
 @keyframes fs-play-said-still { 0%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 @keyframes fs-play-said { 0% { opacity: 0; transform: translate(-50%, 8px); } 10%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
-.fs-play-power { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; height: 10px; border-radius: 99px; overflow: hidden; background: rgba(10, 17, 27, 0.78); opacity: 0; }
-.fs-play-power[data-on] { opacity: 1; }
-.fs-play-power > div { height: 100%; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, #35d07f 0%, #e8ff3c 45%, #ff5d4a 90%); }
 .fs-play-energy { grid-column: 1 / -1; height: 4px; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, 0.22); }
 .fs-play-energy > div { height: 100%; background: #35d07f; }
 .fs-play-energy[data-low] > div { background: #ff9c3a; }

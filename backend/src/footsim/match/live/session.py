@@ -86,6 +86,8 @@ def apply_command(engine: MatchEngine, team: int, cmd: Command) -> None:
         engine.set_ai_manager(team, bool(cmd.get("value")))
     elif kind == "start_period":
         engine.start_next_period()
+    elif kind == "tempo":  # so many times life
+        own_man.quicken(engine, engine.defs.own_man.tempo.of(str(cmd["name"])))
     elif kind == "halves":  # in short ones, as many real minutes long
         own_man.short_halves(engine, float(cmd["minutes"]))
     elif kind == "own":  # somebody has come to play this man himself (match/live/play.py)...

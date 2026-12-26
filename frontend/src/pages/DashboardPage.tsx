@@ -106,6 +106,11 @@ function NextMatch({ career, nation }: { career: Career; nation: boolean }) {
               Set up the team
             </Button>
           )}
+          <Text size="sm" ta="center">
+            <Link to="/play" className="fs-accent">
+              Play a match as one of your players
+            </Link>
+          </Text>
         </Stack>
       ) : (
         <Text mt="xs" c="dimmed">

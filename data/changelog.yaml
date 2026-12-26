@@ -27,6 +27,16 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.285"
+  date: "2026-12-26"
+  title: "Try it: play a match as one of your own players"
+  changes:
+    - "A first trial of playing the match yourself. Pick one of your outfield players and an opponent, and play him with a controller: Schedule, then Play as a player, or the link on Home. It works in club, college and national team careers."
+    - "The controls are FC 27's own on a PS5 controller: pass, through ball, cross and shoot with a power bar, finesse shots, chips and power shots, skill moves, shielding, tackles, and calling for the ball. A keyboard works too."
+    - "Full match has halves of 3 to 20 real minutes, with the clock running fast to fit the 45. Your moments skips to the chances you're in, and the ones you have to stop."
+    - "His own ratings decide how well things come off, and a live match rating says how he's doing."
+    - "It's a friendly: nothing in your career changes. Goalkeepers can't be played yet."
+
 - version: "1.283"
   date: "2026-12-25"
   title: "Players move more like real ones"

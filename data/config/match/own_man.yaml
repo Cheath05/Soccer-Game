@@ -22,6 +22,8 @@ passes:
   driven: 1.22              # x the pace of a driven one
   lob: [16, 42]             # m a lob goes for, by how long it's held
   furthest: 60
+  crosses: [6, 40]          # m across the pitch a cross goes, by how long it's held
+  offside: 0.8              # how much an offside man counts against (as much as `wide` or `far`)
   through: [5, 15]          # m ahead of his man a through ball is played, by how long it's held
   leads: 0.55               # share of the way he's running (the rest is the way to goal)
 shots:
@@ -35,6 +37,8 @@ shots:
   under: 0.7                # ...and how much less often one scores for each whole bar too little
   open: [0.6, 1.4]          # x how often it scores aimed straight at the keeper, and right away from him
   corners: 0.16             # share that miss going for the very corner
+  pace: [0.8, 1.12]         # x the pace of a shot, by how full the bar is...
+  heights: [0.25, 2.15]     # ...and how high (m) it's meant to go
   strays: 0.45              # m it's off where he meant, for an average finisher
   finesse: {far: [11, 24], scores: 1.25, misses: 0.08, pace: 0.82, winds_up: 0.12}
   chip: {off_his_line: 5.0, scores: 1.7, otherwise: 0.4, misses: 0.1, pace: 0.62, winds_up: 0.0}
@@ -64,7 +68,7 @@ helped:                     # R1: a team-mate goes to the ball
   pressers: 2
 moments:                    # what of the match he's played in (match/live/play.py)
   run_up: 3.0               # s of play seen before it's handed over
-  lead: 0.12                # s the engine keeps ahead of the picture while he's played...
+  lead: 0.08                # s the engine keeps ahead of the picture while he's played...
   dead: 8                   # ...and how much faster than life it goes while the ball's dead
   between: 110              # match seconds between two of them, at least
   attack: {from: 50, reach: 34}   # his side has it this far up the pitch (m), this near him...
@@ -87,4 +91,5 @@ short:
   shoots: 1.6               # ...and a shot
   runs: 7                   # x how readily they set off on runs
   marks: 0.35               # x how close their markers get to them
+  tires: 0.6                # x how fast the man somebody plays gets tired: he's on the go all match, as nobody is in a real one
   scores: 1.9               # x how often a shot goes in

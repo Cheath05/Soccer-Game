@@ -45,7 +45,8 @@ cp "$ROOT/mac/Footsim/Info.plist" "$APP/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$VERSION" "$APP/Contents/Info.plist"
 
-xcrun swiftc -O -target arm64-apple-macos14.0 "$ROOT/mac/Footsim/main.swift" -o "$APP/Contents/MacOS/Footsim"
+xcrun swiftc -O -target arm64-apple-macos14.0 "$ROOT/mac/Footsim/main.swift" \
+    "$ROOT/ios/Footsim/Pad.swift" -o "$APP/Contents/MacOS/Footsim"
 codesign --force --sign - "$APP"  # signed for this Mac only
 codesign --verify --strict "$APP"
 echo "built: $APP (v$VERSION, $(du -sh "$APP" | cut -f1 | tr -d ' '))"

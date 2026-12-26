@@ -30,6 +30,8 @@ class OwnPassesDef(DefModel):
     driven: float = Field(ge=1)
     lob: Range
     furthest: float = Field(gt=0)
+    crosses: Range  # m across the pitch, by how long it's held
+    offside: float = Field(ge=0)
     through: Range  # m ahead of his man, by how long it's held
     leads: float = Field(ge=0, le=1)
 
@@ -64,6 +66,8 @@ class OwnShotsDef(DefModel):
     under: float = Field(ge=0)
     open: Range  # x how often it scores aimed at the keeper, and away from him
     corners: float = Field(ge=0, le=1)
+    pace: Range  # x its pace, by how full the bar is...
+    heights: Range  # ...and how high (m) it's meant to go
     strays: float = Field(ge=0)  # m
     finesse: FinesseDef
     chip: ChipDef
@@ -133,6 +137,7 @@ class ShortDef(DefModel):
     runs: float = Field(ge=1)
     marks: float = Field(ge=0, le=1)  # share of the way to his man a marker goes
     scores: float = Field(ge=1)
+    tires: float = Field(gt=0, le=1)
 
 
 class OwnManDef(DefModel):

@@ -5,6 +5,8 @@ It's for this Mac only: it holds the EA FC world, so it's never shared or upload
 
 - **The window** (`Footsim/main.swift`): one web view on the game's own pages, a menu (zoom,
   reload, full screen, Show Saves in Finder), and the server as a child process.
+- **The controller** (`ios/Footsim/Pad.swift`, the same file as the phone's): read by the app and handed to
+  the page while a match is played as one man.
 - **The server** (`Footsim/serve.py`): the phone's (`footsim.phone.main`) on 127.0.0.1:47641 or the
   next free port, behind a key made at each launch that only this window has. It stops when the
   app does, however that happens: its standard input is a pipe the app holds.

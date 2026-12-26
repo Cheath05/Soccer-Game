@@ -249,4 +249,5 @@ class PlaySession(LiveSession):
             "ours": self.engine.possession_team() == self.user_team,
             "off": not bool(self.engine.active[self.me]),
             "called": own.call if own is not None else None,
+            "fills": self.engine.defs.own_man.shots.full,
         }}

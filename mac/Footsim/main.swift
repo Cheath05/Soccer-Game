@@ -122,7 +122,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = []
+        let pad = Pad(for: config)
         web = WKWebView(frame: window.contentView!.bounds, configuration: config)
+        pad.feeds(web)
         web.autoresizingMask = [.width, .height]
         web.navigationDelegate = self
         web.uiDelegate = self

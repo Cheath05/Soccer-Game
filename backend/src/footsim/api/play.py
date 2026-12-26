@@ -42,7 +42,7 @@ class OpponentOut(BaseModel):
 class PlayOptionsOut(BaseModel):
     club: OpponentOut
     men: list[ManOut]
-    opponents: list[OpponentOut]  # the clubs of his own league, and the next one he plays first
+    opponents: list[OpponentOut]  # who his side plays this season, the next of them first
     halves: list[int]  # how long a half can be, in real minutes...
     usual: int  # ...and is, unless he says otherwise
     under_way: bool  # one was started and hasn't been finished
@@ -80,6 +80,10 @@ def play_options(session: Session) -> PlayOptionsOut:
             "WHERE :c IN (f.home_club_id, f.away_club_id) AND f.season_id = :s "
             "GROUP BY c.id, c.name ORDER BY next IS NULL, next, c.name"),
             {"c": mine, "s": meta.season_id}).all()
+        if not rows:  # a country between its windows: the best of the others
+            rows = conn.execute(text(
+                "SELECT c.id, c.name FROM national_team n JOIN club c ON c.id = n.club_id "
+                "WHERE c.id != :c ORDER BY n.elo DESC LIMIT 40"), {"c": mine}).all()
     men = [ManOut(player_id=sp.player_id, name=sp.player.name, number=sp.number,
                   position=sp.position, rating=round(sp.rating), starts=sp.slot is not None)
            for sp in [*sheet.starters, *sheet.bench] if sp.group is not PositionGroup.GK]

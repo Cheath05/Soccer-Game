@@ -39,7 +39,7 @@ export class Show {
   view: ViewChoice = 'broadcast'
   /** The engine's debug snapshots, when the overlay is on (tactical view only). */
   debug: DebugSnapshot[] | null = null
-  readonly look: Look = { names: false, radar: true, selected: null, calm: false }
+  readonly look: Look = { names: false, radar: true, selected: null, me: null, calm: false }
   private readonly scene: Scene = { pt: 0, dm: 0, dt: 0, rate: 9, still: false, held: 0, size: 1.3, fresh: true, goal: null, holding: false }
   private readonly tape: Tape
   private now = 0

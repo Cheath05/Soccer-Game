@@ -16,6 +16,13 @@
 ## Continuation checkpoint (update at every checkpoint)
 
 - **Branch:** `phase-1-match-believability`.
+- **26 Dec, v1.285: play a match as one of your own players, a trial** (the user's go-ahead of 26 Dec, for the trial only; branch `player-control`; design in `player-career.md`; `match/engine/own_man.py`, `match/live/play.py`, `api/play.py`, `own_man.yaml`, `frontend/src/play/`, `Play{,Match}Page.tsx`, `ios/Footsim/Pad.swift`, `e2e/play.mjs`). One outfield player, FC 27's default PS5 buttons, a full match in halves of 3 to 20 real minutes (3 unless changed) or only his moments. A friendly: nothing is written to the save.
+  - **Know this:** v1.284 is a WIP commit of the engine half, with no page. Matches nobody plays are the same as before to the last number (the golden values stand). The engine runs 0.08 s ahead of the picture while he's played: a stick starts to show after about 0.14 s, and at 0.05 the picture ran out of frames.
+  - **Measured,** computer against computer: 3-minute halves have 1.3 goals and 9 shots, 6 have 2.5 and 13, 10 have 2.4 and 18, 20 have 2.5 and 23 (16 to 24 matches each: a rough guide). Always sprinting, his energy is about a third at 75 minutes.
+  - **Passed:** CHECKS
+  - **Not tried:** a real PS5 controller, on any device: the browser runs use a pretend one. How it feels is the user's to say.
+  - **Next:** the user's verdict on the trial. The rest of the player career (`player-career.md`) needs their go-ahead. Ask before installing on their iPhone, iPad and Mac.
+  - **Calibration:** `just calibrate-engine --n 200 --division ENG4`. **Play-test** on :8765 with temporary saves; :8000 still runs an older version.
 - **25 Dec, v1.283: men who move as real ones do** (what the user said yes to on 25 Dec; branch `natural-movement`; `match/engine/{behaviours,attack,defence,duels}.py`, `shape.yaml` `minds` `sure` `room`, `attack.yaml` `space`, `defending.yaml`, `duels.yaml` `slides`). Write-up with what real tracking has and what's left: `calibration/20261225-natural-movement.md`.
   - **Measured,** 1,000 matches each on seed 73: Premier League 2.78 goals, 25.7 shots, 42/26/32%; League Two 2.45, 21.9, 41/30/30%. Team-mates on top of each other 122 a match to 42 (real 39), runs straight back 960 to 603 (real 97), sliding tackles 37 to 13.
   - **Passed:** all 166 backend jobs on two machines, ruff, mypy, a match watched in the browser (e2e `live`).

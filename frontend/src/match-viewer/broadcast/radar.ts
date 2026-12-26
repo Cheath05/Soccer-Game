@@ -79,7 +79,8 @@ export class Radar {
     this.seen += Math.max(-dt * 5, Math.min(dt * 4, want - this.seen))
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: Camera, cast: Cast, selected: number | null, dpr: number) {
+  /** ``mine``: the colour of the man who's selected, if he's somebody's to play. */
+  draw(ctx: CanvasRenderingContext2D, cam: Camera, cast: Cast, selected: number | null, dpr: number, mine: string | null = null) {
     if (this.seen <= 0) return
     this.fit(cam.w, dpr)
     const x = this.right ? cam.w - this.w - 14 : 14
@@ -109,7 +110,7 @@ export class Radar {
       // the visitors' have a white rim, for anyone who can't tell the two colours apart
       ctx.lineWidth = i < HOME ? 0.8 : 1.2
       ctx.strokeStyle = i < HOME ? INK : '#ffffff'
-      ctx.fillStyle = cast.dots[i]
+      ctx.fillStyle = (i === selected && mine) || cast.dots[i]
       ctx.beginPath()
       ctx.arc(x + man.x * s, y + man.y * s, i === selected ? r * 1.6 : r, 0, Math.PI * 2)
       ctx.fill()

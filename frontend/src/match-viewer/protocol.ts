@@ -9,6 +9,7 @@ export interface ClockInfo {
   state: 'playing' | 'break' | 'finished'
   added: number | null
   elapsed: number
+  rate?: number // football seconds a second of play: more than 1 in short halves (play/)
 }
 
 export interface FeedItem {
@@ -195,7 +196,22 @@ export interface LiveState {
   status: Status
   pens: [number, number] | null // a shoot-out's score, once it's over
   shootout: ShootoutInfo | null // ...and how it stands meanwhile
+  own: OwnInfo | null // somebody plays this one as one of his men
   nextPeriod: number | null // at a break: the period to come (clock.ts SHOOTOUT)
+}
+
+/** The man somebody plays himself (backend/src/footsim/match/live/play.py), and how it is for him. */
+export interface OwnInfo {
+  player: number // his index
+  stage: 'seek' | 'run_up' | 'on' | 'after' // 'on': he's the player's to play
+  moment: number // which one it is
+  plays: 'full' | 'moments'
+  starts_in: number // real seconds until he's handed over
+  has_it: boolean
+  ours: boolean // his side has the ball
+  off: boolean
+  called: 'pass' | 'through' | 'lob' | 'shoot' | null // what he's calling for
+  fills: number // seconds of holding a button that fill the bar
 }
 
 /** A penalty shootout so far, as far as it has been seen. */

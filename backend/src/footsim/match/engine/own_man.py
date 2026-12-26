@@ -470,7 +470,8 @@ def _plays(eng: "MatchEngine", i: int, team: int, want: Strike, first: bool) -> 
             eng, j, float(pts[j, 0]), float(pts[j, 1]), None)) is not None]
         if crosses:
             # The longer it's held, the further across it goes.
-            across = 6.0 + 34.0 * want.held
+            near_side, far_side = rules.crosses
+            across = near_side + (far_side - near_side) * want.held
             j, spot = min(crosses, key=lambda c: abs(abs(c[1][1] - by) - across))
             actions.start_pass(eng, i, j, spot, True, "cross", pressure, first=first)
             return
@@ -486,7 +487,7 @@ def _plays(eng: "MatchEngine", i: int, team: int, want: Strike, first: bool) -> 
         off = math.degrees(math.acos(clamp(float(rel @ ahead) / far, -1.0, 1.0)))
         costs = off / rules.wide + abs(far - asks) / rules.far
         if pts[j, 0] > max(line, bx) + 0.3 and pts[j, 0] > LENGTH / 2:
-            costs += 0.8  # he's off, and only if there's nobody else
+            costs += rules.offside  # he's off, and only if there's nobody else
         if costs < least:
             best, least = j, costs
     if best < 0:
@@ -569,8 +570,10 @@ def _places(eng: "MatchEngine", i: int, team: int, want: Strike) -> Placed:
     under = max(0.0, ideal - rules.spare - want.held)
     misses += rules.over * over
     scores *= max(0.2, 1 - rules.under * under)
-    pace = clamp(0.8 + 0.4 * want.held, 0.8, 1.12)
-    z = 0.25 + 1.9 * clamp(want.held / max(high, 1e-6), 0.0, 1.0) ** 1.5
+    slow, fast = rules.pace
+    pace = slow + (fast - slow) * want.held
+    flat, top = rules.heights
+    z = flat + (top - flat) * clamp(want.held / max(high, 1e-6), 0.0, 1.0) ** 1.5
     if want.l1 and want.r1 or want.r1:
         kind = rules.power if want.l1 else rules.finesse
         near, far = kind.far
@@ -580,7 +583,7 @@ def _places(eng: "MatchEngine", i: int, team: int, want: Strike) -> Placed:
     elif want.l1:
         chip = rules.chip
         scores *= chip.scores if LENGTH - kx > chip.off_his_line else chip.otherwise
-        misses, pace, z = misses + chip.misses, pace * chip.pace, 1.9
+        misses, pace, z = misses + chip.misses, pace * chip.pace, 0.9 * top
     strays = rules.strays * (1.6 - eng.skill(i, "shot") / 100)
     y += float(eng.rng.normal(0, strays))
     z += float(eng.rng.normal(0, 0.5 * strays))

@@ -20,6 +20,8 @@ import {
   MatchReportPage,
   MatchdayPage,
   MlsRosterPage,
+  PlayMatchPage,
+  PlayPage,
   PlayerPage,
   PlayersPage,
   ProgramPage,
@@ -73,6 +75,14 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/matchday', component: MatchdayPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/match/$fixtureId', component: MatchReportPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/live/$fixtureId', component: LivePage }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/play', component: PlayPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/play/match',
+    component: PlayMatchPage,
+    // ?n= says which match it is: the light and the wear on the pitch go by it
+    validateSearch: (search: Record<string, unknown>): { n?: number } => (typeof search.n === 'number' ? { n: search.n } : {}),
+  }),
 ]
 
 export const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultErrorComponent: PageBroke })

@@ -1,4 +1,5 @@
 // The taps (Haptics, at the foot) are adapted from CFB Coach's GameViewController.swift.
+import GameController
 import UIKit
 import WebKit
 
@@ -35,7 +36,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         config.userContentController.addUserScript(
             WKUserScript(source: quiet, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         config.userContentController.add(Haptics(), name: "haptic")
+        let pad = Pad(for: config)
         webView = WKWebView(frame: view.bounds, configuration: config)
+        pad.feeds(webView)
+        if #available(iOS 18.0, *) {  // its buttons are the match's, not ways round the page
+            let ours = GCEventInteraction()
+            ours.handledEventTypes = .gamepad
+            webView.addInteraction(ours)
+        }
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
         webView.uiDelegate = self

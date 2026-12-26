@@ -24,6 +24,8 @@ interface Props {
   /** A phone held upright: the pitch from above stands on end. */
   upright: boolean
   selected: number | null
+  /** The man somebody's playing: he's marked, and the camera keeps him in the picture. */
+  me?: number | null
   onSelect: (index: number | null) => void
   onGoalView?: (view: GoalView) => void
   /** The broadcast picture's height for a width, and the most the pitch from above may take (CSS
@@ -47,18 +49,18 @@ const SETTLES = 700 // ...once a change to it has had time to show
  * all has to be painted sixty times a second. */
 const DOTS = 4e6
 
-export default function MatchView({ match, fixture, view, debug, upright, selected, onSelect, onGoalView, heightFor, replay, onReplayOver, onClip }: Props) {
+export default function MatchView({ match, fixture, view, debug, upright, selected, me = null, onSelect, onGoalView, heightFor, replay, onReplayOver, onClip }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const showRef = useRef<Show | null>(null)
   const { copy } = match
   const cut = match.link !== 'open' && match.link !== 'closed' // the line's gone: the match waits
   useMatchSound(match.live?.venue.size)
-  const props = useRef({ cut, view, debug, upright, selected, onGoalView, heightFor, replay, onReplayOver, onClip })
+  const props = useRef({ cut, view, debug, upright, selected, me, onGoalView, heightFor, replay, onReplayOver, onClip })
 
   useEffect(() => {
-    props.current = { cut, view, debug, upright, selected, onGoalView, heightFor, replay, onReplayOver, onClip }
-  }, [cut, view, debug, upright, selected, onGoalView, heightFor, replay, onReplayOver, onClip])
+    props.current = { cut, view, debug, upright, selected, me, onGoalView, heightFor, replay, onReplayOver, onClip }
+  }, [cut, view, debug, upright, selected, me, onGoalView, heightFor, replay, onReplayOver, onClip])
 
   useEffect(() => {
     const show = new Show(copy.tape, fixture)
@@ -99,7 +101,7 @@ export default function MatchView({ match, fixture, view, debug, upright, select
       const dpr = Math.min(3, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(DOTS / (width * height))))
       const settings = getSettings()
       const names = settings.names[wants.view]
-      const looks = `${width} ${height} ${dpr} ${wants.view} ${wants.upright} ${wants.debug} ${wants.selected} ${names} ${settings.radar} ${calm.matches} ${written}`
+      const looks = `${width} ${height} ${dpr} ${wants.view} ${wants.upright} ${wants.debug} ${wants.selected} ${wants.me} ${names} ${settings.radar} ${calm.matches} ${written}`
       if (looks !== looked) until = now + SETTLES
       looked = looks
 
@@ -135,6 +137,7 @@ export default function MatchView({ match, fixture, view, debug, upright, select
       on.look.names = names
       on.look.radar = settings.radar && !rerun
       on.look.selected = rerun ? null : wants.selected
+      on.look.me = rerun ? null : wants.me
       on.look.calm = calm.matches
       canvas.dataset.replay = rerun ? rerun.done.toFixed(2) : ''
       if (rerun) {

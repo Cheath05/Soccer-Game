@@ -19,7 +19,8 @@ export function formatClock(period: number, elapsed: number): string {
 /** What of a live match's state (protocol.ts LiveState) says how far it has got. */
 interface Standing {
   t: number
-  clock: { period: number; elapsed: number }
+  /** ``rate``: football seconds a second of play, when a match goes by in short halves. */
+  clock: { period: number; elapsed: number; rate?: number }
   atBreak: boolean
   finished: boolean
   pens: [number, number] | null
@@ -31,12 +32,12 @@ interface Standing {
 export const SHOOTOUT = 5
 
 /** What the scoreboard's clock says with the picture at match time ``playhead`` (null: not there yet). */
-export function clockText({ t, clock: { period, elapsed }, atBreak, finished, pens, nextPeriod }: Standing, playhead: number | null): string {
+export function clockText({ t, clock: { period, elapsed, rate = 1 }, atBreak, finished, pens, nextPeriod }: Standing, playhead: number | null): string {
   if (finished) return pens || period === SHOOTOUT ? 'Pens' : period > 2 ? 'AET' : 'FT'
   if (atBreak && nextPeriod === SHOOTOUT) return period > 2 ? 'AET' : 'FT'
   if (period === SHOOTOUT) return 'Pens'
   if (atBreak) return period === 1 ? 'HT' : mmss((PERIOD_START_MINUTE[period + 1] ?? 0) * 60)
-  return formatClock(period, elapsed + (playhead === null ? 0 : playhead - t))
+  return formatClock(period, elapsed + (playhead === null ? 0 : (playhead - t) * rate))
 }
 
 export function periodName({ clock: { period }, atBreak, finished, pens, nextPeriod }: Standing): string {

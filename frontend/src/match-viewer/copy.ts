@@ -29,6 +29,7 @@ function always(msg: Message) {
     atBreak: msg.at_break,
     restart: msg.restart,
     shootout: msg.shootout ?? null,
+    own: msg.own ?? null,
     nextPeriod: msg.next_period ?? null,
     pendingSubs: msg.pending_subs,
     subsLeft: msg.subs_left,

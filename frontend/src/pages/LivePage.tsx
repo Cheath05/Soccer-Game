@@ -22,6 +22,7 @@ import StatsPanel from '../match-viewer/StatsPanel'
 import SubsPanel from '../match-viewer/SubsPanel'
 import { clipText, type Clip, type Clips } from '../match-viewer/clips'
 import { periodName } from '../match-viewer/clock'
+import { coverPage } from '../match-viewer/cover'
 import { setSettings, useSettings, type ViewChoice } from '../match-viewer/settings'
 import type { GoalView } from '../match-viewer/timeline'
 import { useLiveMatch } from '../match-viewer/useLiveMatch'
@@ -29,7 +30,7 @@ import { useLiveMatch } from '../match-viewer/useLiveMatch'
 export default function LivePage() {
   const { fixtureId } = useParams({ from: '/live/$fixtureId' })
   const navigate = useNavigate()
-  const match = useLiveMatch(fixtureId)
+  const match = useLiveMatch(`/api/fixtures/${fixtureId}/live`)
   const { live, copy, link, error, notice, ended, send, again } = match
   const settings = useSettings()
   const [debug, setDebug] = useState(false)
@@ -51,13 +52,9 @@ export default function LivePage() {
   const [panel, setPanel] = useState(false) // full screen: the talk of the match, over the picture
   useEffect(() => {
     if (layout !== 'side') return
-    const { overflow } = document.body.style
-    document.body.style.overflow = 'hidden' // the page behind it stays put...
-    const behind = document.querySelectorAll('.mantine-AppShell-header, .mantine-AppShell-navbar, .mantine-AppShell-footer')
-    for (const part of behind) part.toggleAttribute('inert', true) // ...and out of the keyboard's way
+    const back = coverPage()
     return () => {
-      for (const part of behind) part.toggleAttribute('inert', false)
-      document.body.style.overflow = overflow
+      back()
       setPanel(false)
     }
   }, [layout])

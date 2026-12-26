@@ -263,3 +263,40 @@ def test_the_whole_match_goes_by_in_real_time(world: World) -> None:
     s, now = _played(world, "full", 30)
     assert s.stage == "on" and 28 < s.engine.t < now + 150
     assert s.state(now)["own"]["plays"] == "full"
+
+
+def test_short_halves_show_the_whole_match(world: World) -> None:
+    e = _match(world)
+    assert e.clock_rate == 1.0 and e.lively == 0.0  # nobody else's match is any different
+    own_man.short_halves(e, 3)
+    assert e.clock_rate == 15.0
+    e.run()
+    assert e.finished and e.clock.period == 2 and e.minute >= 90
+    assert 6 * 60 < e.t < 25 * 60  # six minutes of play, and the ball's time out of it
+    assert e.now_played >= 90 * 60  # but he has played the ninety
+
+
+def test_the_shorter_the_halves_the_livelier(world: World) -> None:
+    lively = []
+    for minutes in world.defs.own_man.short.halves:
+        e = _match(world)
+        own_man.short_halves(e, minutes)
+        assert e.clock_rate == 45 / minutes
+        lively.append(e.lively)
+    assert lively == sorted(lively, reverse=True) and lively[0] == 1.0 and lively[-1] < 0.3
+
+
+def test_his_own_man_has_the_legs_for_a_short_match(world: World) -> None:
+    left = []
+    for on in (True, False):
+        e = _match(world)
+        own_man.short_halves(e, 3)
+        e.own = OwnMan(ME)
+        e.restart = None
+        for k in range(300):
+            e.own.on = on  # the same running, with and without somebody's hands on him
+            e.vel[ME] = 7.0, 0.0
+            e.pos[ME] = 40.0 + 0.7 * (k % 20), 10.0
+            e.step()
+        left.append(float(e.stamina[ME]))
+    assert left[0] > left[1]

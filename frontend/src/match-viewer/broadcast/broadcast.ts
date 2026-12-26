@@ -20,9 +20,12 @@ export interface Look {
   names: boolean
   radar: boolean
   selected: number | null
+  me: number | null // the man somebody's playing
   calm: boolean // reduced motion
 }
 
+/** The mark of the man somebody's playing. */
+const MINE = '#e8ff3c'
 const BALL = 0.118 // the ball's radius (metres, at the men's size)
 
 export class Broadcast {
@@ -116,7 +119,13 @@ export class Broadcast {
     if (dead && (dead.kind === 'corner' || dead.kind === 'penalty' || dead.variant === 'dangerous_free_kick')) pace = Math.min(rate, 6)
     // everyone's off to his place for a kick-off, or there: the whole pitch
     if (this.opens > 0) pace = Math.max(rate, 13)
-    if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, star.x, star.y - 1, 1, 0, fresh, look.calm)
+    const me = look.me !== null && cast.men[look.me]?.on ? cast.men[look.me] : null
+    this.cam.sees = me && !star ? 26 + 1.45 * Math.abs(me.x - ball.x) : 0
+    if (me && !star && !held) {
+      // him and the ball, from as near as has room for both: it isn't for the pace to say
+      const [x, y] = [(ball.x + me.x) / 2, (ball.y + me.y) / 2]
+      this.cam.step(dt, 1, x, y, x + (ball.nx - ball.x) / 2, y + (ball.ny - ball.y) / 2, 0, ahead * 0.5, cut, look.calm)
+    } else if (star) this.cam.step(dt, 1.5, star.x, star.y - 1, star.x, star.y - 1, 1, 0, fresh, look.calm)
     else this.cam.step(dt, held ? 1.5 : pace, ball.x, ball.y, ball.nx, ball.ny, near, ahead, cut, look.calm)
     // out of the way of a goal's words, and of a shootout's board: there's nothing on it then
     this.radar.step(real, this.cam, look.radar && !held && !cast.script.turns.length, ball)
@@ -196,7 +205,7 @@ export class Broadcast {
     while (next <= MEN) this.one(ctx, cast, order[next++], dpr)
     if (stadium) for (const x of CORNERS) stadium.flag(ctx, cam, x, PITCH_WIDTH)
     this.names(ctx, cast, look)
-    this.radar.draw(ctx, cam, cast, look.selected, dpr)
+    this.radar.draw(ctx, cam, cast, look.me ?? look.selected, dpr, look.me === null ? null : MINE)
   }
 
   private one(ctx: CanvasRenderingContext2D, cast: Cast, i: number, dpr: number) {
@@ -237,10 +246,11 @@ export class Broadcast {
 
   /** A ring on the grass round the man whose card is open. */
   private selection(ctx: CanvasRenderingContext2D, cast: Cast, look: Look) {
-    if (look.selected === null || !cast.men[look.selected]?.on) return
-    const man = cast.men[look.selected]
+    const i = look.me ?? look.selected
+    if (i === null || !cast.men[i]?.on) return
+    const man = cast.men[i]
     const k = this.cam.k(man.y) * this.size
-    ctx.strokeStyle = 'rgba(255,255,255,0.95)'
+    ctx.strokeStyle = i === look.me ? MINE : 'rgba(255,255,255,0.95)'
     ctx.lineWidth = Math.max(1.5, 0.07 * k)
     ctx.beginPath()
     ctx.ellipse(this.px[man.i], this.py[man.i], 0.62 * k, 0.62 * k * this.cam.sin, 0, 0, Math.PI * 2)
@@ -256,19 +266,11 @@ export class Broadcast {
     if (on >= 0 && cast.men[on].on) {
       const top = this.name(ctx, cast, on, small + 2, true)
       // the marker, in the shirt's colour, over the name
-      const x = this.px[on]
-      const s = lerp(4.5, 3.6, cam.out)
-      ctx.fillStyle = cast.dots[on]
-      ctx.strokeStyle = 'rgba(8,14,12,0.8)'
-      ctx.lineWidth = 1.2
-      ctx.beginPath()
-      ctx.moveTo(x - s, top - s * 1.5)
-      ctx.lineTo(x + s, top - s * 1.5)
-      ctx.lineTo(x, top)
-      ctx.closePath()
-      ctx.stroke()
-      ctx.fill()
+      if (on !== look.me) this.marker(ctx, this.px[on], top, lerp(4.5, 3.6, cam.out), cast.dots[on])
     }
+    // the man somebody's playing always has one, bigger and in a colour of its own
+    const { me } = look
+    if (me !== null && cast.men[me]?.on) this.marker(ctx, this.px[me], me === on ? this.over(cast, me) - (small + 2) * 1.3 : this.over(cast, me), 7.5, MINE)
     // the nearest to us first: a name that would lie over another is left out
     for (let n = MEN; n >= 0; n--) {
       const i = this.order[n]
@@ -277,12 +279,32 @@ export class Broadcast {
     }
   }
 
+  /** An arrow pointing down at (``x``, ``y``), ``s`` half as wide as it is. */
+  private marker(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, colour: string) {
+    ctx.fillStyle = colour
+    ctx.strokeStyle = 'rgba(8,14,12,0.8)'
+    ctx.lineWidth = 1.2
+    ctx.beginPath()
+    ctx.moveTo(x - s, y - s * 1.5)
+    ctx.lineTo(x + s, y - s * 1.5)
+    ctx.lineTo(x, y)
+    ctx.closePath()
+    ctx.stroke()
+    ctx.fill()
+  }
+
+  /** Just over ``i``'s head, in the picture. */
+  private over(cast: Cast, i: number): number {
+    const man = cast.men[i]
+    const k = this.cam.k(man.y) * this.size
+    return this.py[i] - Math.max(1.55, 1.95 + man.up) * k * this.cam.cos - 1
+  }
+
   /** ``i``'s name over his head; returns the top of it. */
   private name(ctx: CanvasRenderingContext2D, cast: Cast, i: number, font: number, strong: boolean): number {
     const x = this.px[i]
     const man = cast.men[i]
-    const k = this.cam.k(man.y) * this.size
-    const y = this.py[i] - Math.max(1.55, 1.95 + man.up) * k * this.cam.cos - 1
+    const y = this.over(cast, i)
     const top = y - font * 1.3
     if (x < -40 || x > this.cam.w + 40) return top
     this.labels.put(ctx, man, x, y, font, strong, this.dpr)

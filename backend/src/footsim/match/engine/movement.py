@@ -180,5 +180,7 @@ def upkeep(eng: "MatchEngine") -> None:
     drain = LOOK * (rates.drains + rates.per_speed_sq * eng.pace**2) * eng.drain
     if eng.clock_rate != 1.0 and eng.restart is None:  # a short match tires them as a long one
         drain = drain * eng.clock_rate
+        if eng.own is not None and eng.own.on:  # somebody's own man is never still
+            drain[eng.own.i] *= eng.defs.own_man.short.tires
     eng.stamina = np.maximum(NONE, eng.stamina - drain * eng.pressing_costs() * eng.active)
     freshen(eng)

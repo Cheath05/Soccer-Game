@@ -17,11 +17,14 @@ export interface LiveMatch {
   notice: string | null // a command was refused
   ended: boolean
   send: (message: Message) => void
+  /** Tell it something that needs no answer, many times a second (play/). */
+  tell: (message: Message) => void
   /** Have the match back, after the line went or somebody else took it. */
   again: () => void
 }
 
-export function useLiveMatch(fixtureId: string): LiveMatch {
+/** ``path``: where the match is, on this server. */
+export function useLiveMatch(path: string): LiveMatch {
   const queryClient = useQueryClient()
   const [copy] = useState(() => new LiveCopy())
   const line = useRef<Link | null>(null)
@@ -39,6 +42,7 @@ export function useLiveMatch(fixtureId: string): LiveMatch {
   }, [notice])
 
   const send = useCallback((message: Message) => line.current?.send({ ...message, cmd_id: nextId.current++ }), [])
+  const tell = useCallback((message: Message) => line.current?.send(message), [])
   const again = useCallback(() => {
     setLink('lost')
     line.current?.open()
@@ -58,16 +62,16 @@ export function useLiveMatch(fixtureId: string): LiveMatch {
         void queryClient.invalidateQueries()
       }
     }
-    const tell = (state: LinkState) => {
+    const say = (state: LinkState) => {
       if (state !== 'open' && state !== 'closed') copy.stop()
       setLink(state)
     }
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
-    const it = new Link(`${protocol}://${window.location.host}/api/fixtures/${fixtureId}/live`, hear, tell)
+    const it = new Link(`${protocol}://${window.location.host}${path}`, hear, say)
     line.current = it
     it.open()
     return () => it.close()
-  }, [fixtureId, queryClient, copy])
+  }, [path, queryClient, copy])
 
-  return { live, copy, link, error, notice, ended, send, again }
+  return { live, copy, link, error, notice, ended, send, tell, again }
 }

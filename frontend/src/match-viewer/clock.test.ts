@@ -9,6 +9,7 @@ describe('the clock on the scoreboard', () => {
     expect(clockText(at(2, 60), 103.5)).toBe('46:03')
     expect(clockText(at(1, 2797), 99)).toBe('45:00 +01:36')
     expect(clockText(at(1, 60), null)).toBe('01:00')
+    expect(clockText({ ...at(1, 60), clock: { period: 1, elapsed: 60, rate: 15 } }, 102)).toBe('01:30') // in short halves
   })
 
   it('says which break it is, and how a match ended', () => {

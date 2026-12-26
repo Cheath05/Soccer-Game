@@ -1,6 +1,8 @@
 """Playing a match as one of your own players (api/play.py): who can be played, the match over the
 WebSocket, and that the career never hears of it. Needs the built world."""
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -66,6 +68,22 @@ def test_a_match_as_one_man(career: tuple[CareerSession, TestClient]) -> None:
     assert session.trial is None and _written(session) == before
     with client.websocket_connect("/api/play/live") as ws:
         assert "over" in ws.receive_json()["message"]
+
+
+@pytest.mark.parametrize("who", [{"college_program": "Indiana Hoosiers"},
+                                 {"nation_code": "USA"}])
+def test_every_kind_of_career_can(tmp_path: Path, who: dict[str, str]) -> None:
+    session = CareerSession(tmp_path / "saves", BASE_WORLD)
+    client = TestClient(create_app(session=session, frontend=None))
+    made = client.post("/api/saves/1/new", json={"manager_name": "Player", **who})
+    assert made.status_code == 200, made.text
+    found = client.get("/api/play").json()
+    assert len(found["men"]) >= 10 and found["opponents"], found["club"]
+    made = client.post("/api/play", json={"player_id": found["men"][0]["player_id"],
+                                          "opponent_id": found["opponents"][0]["id"]})
+    assert made.status_code == 200, made.text
+    with client.websocket_connect("/api/play/live") as ws:
+        assert ws.receive_json()["own"]["plays"] == "full"
 
 
 def test_what_cant_be_played(career: tuple[CareerSession, TestClient]) -> None:

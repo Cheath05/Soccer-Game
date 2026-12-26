@@ -59,6 +59,8 @@ export class Camera {
   out = 1
   /** Nearer still, for a replay (a share of the width). */
   tight = 1
+  /** At least this many metres across are in the picture. */
+  sees = 0
   shakeX = 0
   shakeY = 0
   private readonly ex = new Eased()
@@ -82,6 +84,7 @@ export class Camera {
     const now = fresh || !this.placed
     let out = smooth((rate - 3.4) / 9)
     if (calm) out = Math.max(0.55, out)
+    if (this.sees) out = clamp((this.sees - close * this.tight) / (wide - close * this.tight), out, 1)
     if (now) this.ez.set(near)
     else this.ez.to(near, 1.1, 2, dt)
     const nearest = close * this.tight * (1 - 0.15 * this.ez.v)

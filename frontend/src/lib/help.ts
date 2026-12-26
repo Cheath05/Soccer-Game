@@ -42,7 +42,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Home shows your next match and Needs you: what is waiting for an answer from you, such as bids, contracts running out, recruiting, and players who are injured, suspended or tired. Click one to go and deal with it. Below are the table around your team, your recent results (click one for its match report) and a summary of your finances or your program. Click a heading to open its page.',
       'The menu is made for the job you have. Pages that belong together share one entry, and are tabs along the top of the page.',
       [
-        'Club manager: Squad (with MLS roster, for an MLS club), Tactics, Transfers (with SuperDraft, for an MLS club), Schedule (Calendar and Fixtures), Competitions (League, Cups, Europe, International and College), Finances, and Club & history (your club’s page and the Hall of fame).',
+        'Club manager: Squad (with MLS roster, for an MLS club), Tactics, Transfers (with SuperDraft, for an MLS club), Schedule (Calendar, Fixtures and Play as a player), Competitions (League, Cups, Europe, International and College), Finances, and Club & history (your club’s page and the Hall of fame).',
         'College coach: Recruiting, Roster, Tactics, Program (Money & facilities, Team history, Hall of fame), Schedule, Conference (Tables, Results), Rankings & NCAAs (National rankings, NCAA tournament, All-Division, Draft pool) and World football (Leagues, Cups, Europe, International).',
         'National team: Squad, Tactics, Schedule, World Cup (with the Club World Cup) and World rankings.',
         'My country joins the menu when you manage a national team as well as a club or a program.',
@@ -162,6 +162,28 @@ export const HELP_TOPICS: HelpTopic[] = [
         'At full time, Match report shows the stats, the events and every player’s rating.',
       ],
       'Home advantage: playing at home is worth about a quarter of a goal a match, as in real football. The crowd unsettles the away side’s players when they are under pressure, so they choose and pass worse, and referees show away sides about a third of a yellow card more a match. Home sides win about 40% of matches, away sides about 30%. A neutral ground (a cup final) has none of it.',
+    ],
+  },
+  {
+    id: 'play',
+    title: 'Playing as one of your players',
+    summary: 'A match with a controller in your hands: the buttons, half length, full match or moments, FC 27 controls.',
+    blocks: [
+      'Schedule, then Play as a player (there is a link on Home too), lets you play one of your outfield players yourself, against anyone your side meets this season. It’s a friendly and a first trial: nothing in your career changes, and goalkeepers can’t be played yet.',
+      [
+        'Full match: you play from the first whistle to the last. Half length is how many real minutes a half takes with the ball in play, from 3 to 20; the clock runs fast so that it shows 45. The shorter the half, the livelier the play, so that there are still chances. Time with the ball out of play goes by quickly.',
+        'Your moments: the match skips to your side’s attacks near him, and to attacks he can stop. You see the few seconds before it, then he’s yours until it comes to something.',
+      ],
+      'Connect a controller over Bluetooth in your device’s settings, then press a button on it. The buttons are FC 27’s usual ones on a PS5 controller.',
+      [
+        'With the ball: left stick to move, R2 to sprint, Cross to pass (R1 with it: driven), Triangle for a through ball (L1 with it: lobbed), Square for a lob or a cross, Circle to shoot (R1: finesse, L1: chip, L1 and R1: power), the right stick for a skill move, L2 to shield the ball. Hold a button longer for more power, and let go to strike.',
+        'A team-mate has it: Cross calls for a pass, Triangle for one in behind, Square for a cross, and Circle tells him to shoot. He hears you, but he still picks what he thinks is best.',
+        'They have it: hold Cross to close the man down, Circle for a standing tackle, Square for a sliding one, L2 to jockey, and hold R1 to send a team-mate to the ball.',
+        'Hold L1 with the stick let go and he takes up his own position. Options pauses.',
+        'On a keyboard: WASD or the arrows to move, Shift to sprint, K for Cross, L for Circle, J for Square, I for Triangle, U and O for L1 and R1, H for L2, P for a skill move and Escape to pause.',
+      ],
+      'The yellow arrow and ring show who you are. The bar over his name is the power of your kick, the green one his energy, and the number his match rating. How well a pass, a shot or a tackle comes off depends on his ratings, as it does for everyone else.',
+      'Someone else takes the set pieces for now. If he’s taken off or sent off, the rest is played without you. If you put the device away, or the controller goes off, the match waits.',
     ],
   },
   {

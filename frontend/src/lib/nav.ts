@@ -71,6 +71,7 @@ const SCHEDULE: NavItem = {
   pages: [
     { to: '/calendar', label: 'Calendar' },
     { to: '/fixtures', label: 'Fixtures' },
+    { to: '/play', label: 'Play as a player' },
   ],
 }
 // The clubs' game, for a career outside it.

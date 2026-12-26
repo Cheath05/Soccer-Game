@@ -42,7 +42,7 @@ def test_a_match_as_one_man(career: tuple[CareerSession, TestClient]) -> None:
     sub = next(man for man in found["men"] if not man["starts"])
     made = client.post("/api/play", json={
         "player_id": sub["player_id"], "opponent_id": found["opponents"][0]["id"],
-        "plays": "moments"})
+        "plays": "moments", "tempo": "fast", "assist": {"passing": "semi"}})
     assert made.status_code == 200, made.text
     assert not session.busy  # the career isn't held up by it
     with client.websocket_connect("/api/play/live") as ws:
@@ -58,10 +58,13 @@ def test_a_match_as_one_man(career: tuple[CareerSession, TestClient]) -> None:
             if message["own"]["stage"] == "on":
                 break
         assert "on" in stages and session.trial.session.moment == 1
+        playing = session.trial.session
+        assert playing.tempo > 1.5 and playing.engine.own.help.passing == "semi"
+        ws.send_json({"type": "assist", "shooting": "manual"})
         ws.send_json({"type": "pad", "x": 1, "y": 0, "sprint": True, "did": []})
         ws.send_json({"type": "pad", "x": "nonsense", "y": 0, "cmd_id": 7})
         refused = next(m for m in (ws.receive_json() for _ in range(40)) if m["type"] == "error")
-        assert refused["cmd_id"] == 7
+        assert refused["cmd_id"] == 7 and playing.engine.own.help.shooting == "manual"
         ws.send_json({"type": "finish"})
         last = next(m for m in (ws.receive_json() for _ in range(40)) if m["type"] == "end")
         assert last["stats"]

@@ -33,7 +33,7 @@ const ON_THE_BALL: Row[] = [
   [['triangle'], 'Through ball'],
   [['L1', 'triangle'], 'Lobbed through ball'],
   [['square'], 'Lob or cross'],
-  [['circle'], 'Shoot. The longer you hold it, the harder and higher'],
+  [['circle'], 'Shoot. A tap stays low; hold it for harder and higher'],
   [['R1', 'circle'], 'Finesse shot'],
   [['L1', 'circle'], 'Chip'],
   [['L1', 'R1', 'circle'], 'Power shot'],
@@ -51,7 +51,7 @@ const THEIRS: Row[] = [
   [['cross'], 'Hold: close him down'],
   [['circle'], 'Standing tackle'],
   [['square'], 'Sliding tackle'],
-  [['L2'], 'Hold: jockey'],
+  [['L2'], 'Hold: jockey. On its own, stay goal-side of him'],
   [['R1'], 'Hold: a team-mate goes to the ball'],
   [['L1'], 'Hold: take up your position'],
 ]

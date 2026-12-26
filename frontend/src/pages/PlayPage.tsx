@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { ButtonGuide } from '../play/Buttons'
+import { ASSISTS, assists, HOW, keepAssists } from '../play/assists'
 import { lastChoice, usePlayOptions, useStartPlaying } from '../play/api'
 import { padName, useController } from '../play/useController'
 
@@ -13,6 +14,7 @@ export default function PlayPage() {
   const navigate = useNavigate()
   const pad = useController()
   const [picked, setPicked] = useState(lastChoice)
+  const [help, setHelp] = useState(assists)
   if (error) return <Alert color="red">{error.message}</Alert>
   if (!data) return null
   const { men, opponents, halves } = data
@@ -107,6 +109,29 @@ export default function PlayPage() {
               ]}
             />
           </div>
+          <Group align="flex-start" gap="lg">
+            {ASSISTS.map(({ what, label, choices, says }) => (
+              <div key={what} style={{ flex: '1 1 240px' }}>
+                <Text size="sm" fw={500} mb={4}>
+                  {label} help
+                </Text>
+                <SegmentedControl
+                  fullWidth
+                  aria-label={`${label} help`}
+                  value={help[what]}
+                  onChange={(v) => {
+                    const to = { ...help, [what]: v }
+                    setHelp(to)
+                    keepAssists(to)
+                  }}
+                  data={choices.map((c) => ({ value: c, label: HOW[c] }))}
+                />
+                <Text size="sm" c="dimmed" mt={4}>
+                  {says[help[what]]}
+                </Text>
+              </div>
+            ))}
+          </Group>
           <Text size="sm" c={pad ? 'teal' : 'dimmed'} role="status">
             {pad ? `${padName(pad)} connected.` : 'No controller yet. Connect it over Bluetooth in your device’s settings, then press any button on it. A keyboard works too.'}
           </Text>

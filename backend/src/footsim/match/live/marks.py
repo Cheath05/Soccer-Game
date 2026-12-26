@@ -62,8 +62,8 @@ class Marks:
                 elif d["outcome"] == "beaten":
                     if his:
                         self._says("Beaten", -r.missed)
-                    elif d["carrier"] == self.me:
-                        self._says("Past him", r.take_on)
+                    elif d["carrier"] == self.me and d.get("kind") != "tackle":
+                        self._says("Past him", r.take_on)  # he ran at him, and not only kept it
             case "lunge" if his and d["away"] < r.near:
                 self._says("Missed him", -r.missed)
             case "shot":

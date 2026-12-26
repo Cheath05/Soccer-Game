@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
 import { keep, recall } from '../lib/remembered'
+import { assists } from './assists'
 
 export interface PlayOptions {
   club: { id: number; name: string }
@@ -29,7 +30,7 @@ export const usePlayOptions = () => useQuery({ queryKey: KEY, queryFn: () => api
 export function useStartPlaying() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (choice: PlayChoice) => api.post<{ seed: number }>('/play', choice),
+    mutationFn: (choice: PlayChoice) => api.post<{ seed: number }>('/play', { ...choice, assist: assists() }),
     onSuccess: (_, choice) => {
       keep('play', 'device', choice)
       return client.invalidateQueries({ queryKey: KEY })

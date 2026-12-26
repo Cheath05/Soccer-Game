@@ -17,6 +17,7 @@ import type { GoalView } from '../match-viewer/timeline'
 import { useLiveMatch } from '../match-viewer/useLiveMatch'
 import { lastChoice, useStartPlaying, type PlayChoice } from '../play/api'
 import { ButtonGuide, Hints } from '../play/Buttons'
+import { ASSISTS, assists, HOW, keepAssists } from '../play/assists'
 import { isDown, type Raw, REST } from '../play/controller'
 import { Hands, stick } from '../play/hands'
 import { useController } from '../play/useController'
@@ -38,7 +39,8 @@ function Playing({ n }: { n: number }) {
   const start = useStartPlaying()
   const [goalView, setGoalView] = useState<GoalView>({ banner: null, unseenT: null })
   const [help, setHelp] = useState(false)
-  const { vibration } = useSettings()
+  const [helped, setHelped] = useState(assists)
+  const { vibration, guides, hints } = useSettings()
   const picture = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const working = useRef<Hands | null>(null)
@@ -170,6 +172,27 @@ function Playing({ n }: { n: number }) {
         {help ? 'Hide the buttons' : 'Show the buttons'}
       </Button>
       {help && <ButtonGuide keys={keys} />}
+      {ASSISTS.map(({ what, label, choices }) => (
+        <Button
+          key={what}
+          variant="default"
+          size="md"
+          onClick={() => {
+            const to = { ...helped, [what]: choices[(choices.indexOf(helped[what]) + 1) % choices.length] }
+            setHelped(to)
+            keepAssists(to)
+            send({ type: 'assist', ...to })
+          }}
+        >
+          {label} help: {HOW[helped[what]]}
+        </Button>
+      ))}
+      <Button variant="default" size="md" onClick={() => setSettings({ guides: !guides })}>
+        Aiming guides: {guides ? 'on' : 'off'}
+      </Button>
+      <Button variant="default" size="md" onClick={() => setSettings({ hints: !hints })}>
+        Button hints: {hints ? 'on' : 'off'}
+      </Button>
       {!keys && (
         <Button
           variant="default"
@@ -212,7 +235,7 @@ function Playing({ n }: { n: number }) {
               )}
               {own.called && !own.has_it && <div className="fs-play-word">{CALLS[own.called]}</div>}
               {own.off && <div className="fs-play-word">You’re off. The rest is played without you</div>}
-              {own.stage === 'on' && !live.restart && <Hints own={own} keys={keys} />}
+              {hints && own.stage === 'on' && !live.restart && <Hints own={own} keys={keys} />}
             </>
           )}
           {him && !card && !goal && (

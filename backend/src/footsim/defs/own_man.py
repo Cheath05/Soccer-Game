@@ -81,7 +81,6 @@ class OwnPassesDef(DefModel):
     usual: float = Field(gt=0)
     arrives: Range  # m/s, and so much more a metre
     driven: float = Field(ge=0)
-    strays: float = Field(ge=0, le=1)
     served: float = Field(ge=0, lt=1)
     ahead: float = Field(ge=0, le=1)
     lob: Range
@@ -130,6 +129,7 @@ class OwnShotsDef(DefModel):
     assisted: float = Field(ge=0, le=1)
     corner: float = Field(gt=0, le=1)
     furthest: float = Field(gt=0, le=1)
+    widest: float = Field(gt=0)
     heights: Range
     along: float = Field(ge=0)
     curve: float = Field(gt=0)
@@ -149,7 +149,13 @@ class OwnShotsDef(DefModel):
     power: StruckDef
 
 
+class DawdlesDef(DefModel):
+    more: float = Field(ge=0)
+    under: float = Field(gt=0)
+
+
 class OwnTacklesDef(DefModel):
+    dawdles: DawdlesDef
     reach: float = Field(gt=0)
     slides: float = Field(gt=0)
     misses: float = Field(ge=0)
@@ -268,7 +274,44 @@ class ShortDef(DefModel):
     tires: float = Field(gt=0, le=1)
 
 
+class PassHelpDef(DefModel):
+    manual: bool = False  # it goes just where he points
+    likely: float = Field(default=0.0, ge=0)
+    adapts: bool = False
+    away: float = Field(default=0.0, ge=0)
+    runs: list[float] = Field(default=[1.0], min_length=1)
+    lifts_from: float = Field(default=0.0, ge=0)
+    lifted: float = Field(default=0.0, ge=0)
+    sticks: float = Field(default=0.0, ge=0)
+    firms: float = Field(default=0.0, ge=0)
+    near: float = Field(default=1.0, gt=0)
+    strays: float = Field(ge=0, lt=1)
+
+
+class ShotHelpDef(DefModel):
+    manual: bool = False
+    finds: list[float] = []  # shares of the way to a post he looks for an opening at
+    points: float = Field(default=0.0, ge=0)
+    goes_over: bool = True
+    strays: float = Field(default=1.0, gt=0)
+
+
+class DefendHelpDef(DefModel):
+    steps: float = Field(default=0.0, ge=0)
+    waits: float = Field(default=0.0, ge=0)
+    jockeys: float = Field(default=0.0, ge=0)
+
+
+class AssistsDef(DefModel):
+    """How much he can be helped, by name."""
+
+    passing: dict[str, PassHelpDef]
+    shooting: dict[str, ShotHelpDef]
+    defending: dict[str, DefendHelpDef]
+
+
 class OwnManDef(DefModel):
+    assists: AssistsDef
     tempo: TempoDef
     agile: AgileDef
     legs: LegsDef

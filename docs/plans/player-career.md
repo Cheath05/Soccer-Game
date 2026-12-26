@@ -14,10 +14,20 @@ Later the same night: the controls are to be like FC 27's defaults on a PS5 cont
   the rest. A real match has a shot every two minutes of play, so six minutes of it would hold three. Everybody is
   livelier the shorter the halves are (`own_man.yaml` `short`): quicker on the ball, keener to go forward, shoot and run,
   looser marking, better finishing. Tiredness, substitutions and the managers go by the clock.
-  The ball dead, it all goes 8 times faster till a second before it's taken: 3-minute halves take 3.5 to 3.8 real ones.
+  The ball dead, the picture cuts to a second before it's taken (`play.py` `_cut`; at first it all went 8 times faster,
+  and the user didn't want that): a match of 3-minute halves takes about 6.6 real ones.
   AI against AI: 3-minute halves have 1.3 goals and 9 shots in about 7.5 real minutes, 6 have 2.5 and 13, 10 have 2.4 and 18.
 - **Moments** (the other choice). The match skips to the play he's in, shows the run-up, and hands over in real time.
   Between them the AI plays him. About 40 of them, ten minutes in all.
+- **Feel** (the user's verdict on v1.286: "very slow... like in on a ice rink and also stuck in mud"). His man is moved by the
+  page itself, 60 times a second (`match-viewer/legs.ts`), and the engine goes where the page says he is (`follows`; it's
+  logged with the pad, so a match can still be replayed). In a browser: 25 ms from the stick to his first step, 0.43 s to
+  full speed, 0.23 s to stop, 0.26 s to turn a right angle. The play goes at 1.35 times life (`tempo`), at one pace.
+- **Help** (the user, 26 Dec: "smart adaptive passing and assisted passing for me as well as shooting and other things";
+  `own_man.yaml` `assists`). With passes assisted, each ball that could be played near where he points is judged as the
+  computer's own players judge theirs (`actions.estimate`), and the likeliest counts for more. The same moments played all
+  three ways: passes completed 84% assisted, 79% semi, 65% manual; through balls 76, 73, 63; lobs and crosses 59, 48, 43;
+  shots scored 15, 12, 1. What's shown on the grass (`aims`) is worked out by the code that plays it.
 - **Engine** (`match/engine/own_man.py`, `own_man.yaml`): the pad is applied between two ticks and logged, so a match
   can be replayed. He runs where the stick says at the pace his ratings allow; passes, shots and tackles are his to
   choose, and his ratings say how well they come off. With nobody played, nothing changes (the reference values say so).

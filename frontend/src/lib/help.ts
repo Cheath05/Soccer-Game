@@ -171,17 +171,24 @@ export const HELP_TOPICS: HelpTopic[] = [
     blocks: [
       'Schedule, then Play as a player (there is a link on Home too), lets you play one of your outfield players yourself, against anyone your side meets this season. It’s a friendly and a first trial: nothing in your career changes, and goalkeepers can’t be played yet.',
       [
-        'Full match: you play from the first whistle to the last. Half length is how many real minutes a half takes with the ball in play, from 3 to 20; the clock runs fast so that it shows 45. The shorter the half, the livelier the play, so that there are still chances. Time with the ball out of play goes by quickly.',
+        'Full match: you play from the first whistle to the last. Half length is how many real minutes a half takes with the ball in play, from 3 to 20; the clock runs fast so that it shows 45. The shorter the half, the livelier the play, so that there are still chances. The play goes at one pace throughout: when the ball goes out, the picture cuts to it being taken. Game speed sets that pace: slow, normal or fast.',
         'Your moments: the match skips to your side’s attacks near him, and to attacks he can stop. You see the few seconds before it, then he’s yours until it comes to something.',
       ],
       'Connect a controller over Bluetooth in your device’s settings, then press a button on it. The buttons are FC 27’s usual ones on a PS5 controller.',
       [
-        'With the ball: left stick to move, R2 to sprint, Cross to pass (R1 with it: driven), Triangle for a through ball (L1 with it: lobbed), Square for a lob or a cross, Circle to shoot (R1: finesse, L1: chip, L1 and R1: power), the right stick for a skill move, L2 to shield the ball. Hold a button longer for more power, and let go to strike: his leg takes a moment to get to the ball, longer for a shot than a pass.',
-        'A team-mate has it: Cross calls for a pass, Triangle for one in behind, Square for a cross, and Circle tells him to shoot. He hears you, but he still picks what he thinks is best.',
-        'They have it: hold Cross to close the man down, Circle for a standing tackle, Square for a sliding one (miss, and he needs a moment to go again, or to get up), L2 to jockey, and hold R1 to send a team-mate to the ball.',
+        'With the ball: left stick to move, R2 to sprint, Cross to pass (R1 with it: driven), Triangle for a through ball (L1 with it: lobbed), Square for a lob or a cross, Circle to shoot (R1: finesse, L1: chip, L1 and R1: power), the right stick for a skill move, L2 to shield the ball. Hold a button longer for more power, and let go to strike. A tap of Circle keeps the shot low.',
+        'A team-mate has it: Cross calls for a pass, Triangle for one in behind, Square for a cross, and Circle tells him to shoot. He gives it to you as soon as there’s a way to get it there: if you’re marked or offside he keeps it and looks again, so move into space.',
+        'They have it: hold Cross to close the man down, Circle for a standing tackle, Square for a sliding one (miss, and he needs a moment to go again, or to get up), L2 to jockey (let go of the stick and he stays between his man and the goal), and hold R1 to send a team-mate to the ball.',
         'Hold L1 with the stick let go and he takes up his own position. Options pauses.',
         'On a keyboard: WASD or the arrows to move, Shift to sprint, K for Cross, L for Circle, J for Square, I for Triangle, U and O for L1 and R1, H for L2, P for a skill move and Escape to pause.',
       ],
+      'How much you’re helped is yours to choose, before the match or on the pause menu:',
+      [
+        'Passing. Assisted finds the best man near where you point, plays it ahead of him or to the side his marker isn’t, harder if someone’s close to its way, or over a man who’s in it. Semi goes to the man you point at. Manual goes exactly where you point, as far as you hold it.',
+        'Shooting. Assisted picks the best opening on the side you point to, and holding too long won’t send it over. Semi goes for the corner you point to, and a full bar goes over. Manual goes exactly where you point.',
+        'Defending. Assisted takes the last step for you when you press for a tackle a little too far away.',
+      ],
+      'The dashed line shows where the ball will go if you let go now: a white ring on the man it’s for, a yellow one where he’ll meet it, or a mark in the goal for a shot (red if it’s going over). Aiming guides and Button hints on the pause menu turn these off.',
       'The yellow arrow and ring show who you are. The bar over his name is the power of your kick, the green one his energy, and the number his match rating. How well a pass, a shot or a tackle comes off depends on his ratings, as it does for everyone else.',
       'Someone else takes the set pieces for now. If he’s taken off or sent off, the rest is played without you. If you put the device away, or the controller goes off, the match waits. The controller shakes for his own touches, tackles and knocks; Vibration, on the pause menu, turns that off. His rating goes up and down with each thing he does, and says what for: in short halves each one counts for more.',
     ],

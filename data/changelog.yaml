@@ -27,6 +27,19 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.288"
+  date: "2026-12-26"
+  title: "Playing as a player: quick, sharp, and helped"
+  changes:
+    - "Your player answers the stick at once. He's at full speed in under half a second, stops in a quarter of one, and turns sharply instead of sliding. Everyone on the pitch is nimbler to match, and the whole game is faster: choose slow, normal or fast."
+    - "The game never speeds up. When the ball goes out it cuts straight to the throw-in, corner or free kick."
+    - "Assisted passing: it finds the best man near where you point, leads him, plays to the side his marker isn't, or lifts it over someone in the way. Assisted shooting picks the best opening on your side of the goal. Assisted defending takes the last step into a tackle. Semi and manual are there too, before the match or on the pause menu."
+    - "A line on the grass shows where your pass, through ball or shot will go, with a ring on the man it's for. The power bar is over your player's head."
+    - "A tapped shot stays low, and shots go where you aim them: in if nobody's in the way and the keeper can't get there."
+    - "Call for the ball and you get it, as soon as there's a way to reach you. If you're marked or offside he keeps it and looks again."
+    - "Players no longer let a ball they could reach run past them, and you control any ball that comes to your feet."
+    - "Stand still on the ball and defenders come in for it."
+
 - version: "1.286"
   date: "2026-12-26"
   title: "Try it: play a match as one of your own players"

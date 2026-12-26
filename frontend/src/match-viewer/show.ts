@@ -45,6 +45,7 @@ export class Show {
   /** The legs of the man somebody's playing (legs.ts), and how full his bar is (null: it isn't up). */
   legs: Legs | null = null
   power: number | null = null
+  guides = true
   private veil = 0 // how dark it still is after a cut to a set piece
   private readonly scene: Scene = { pt: 0, dm: 0, dt: 0, rate: 9, still: false, held: 0, size: 1.3, fresh: true, goal: null, holding: false }
   private readonly tape: Tape
@@ -139,7 +140,7 @@ export class Show {
     if (legs && time.pt !== null) legs.step(s.pt, s.dm, s.fresh, match.own ?? null, this.engineHas)
     if (legs && s.fresh) this.veil = 1
     this.veil = Math.max(0, this.veil - dt * 4.5)
-    this.look.aim = legs && !s.still && !s.held ? (match.own?.aim ?? null) : null
+    this.look.aim = legs && this.guides && !s.still && !s.held ? (match.own?.aim ?? null) : null
     this.look.power = this.power
     cast.step(s)
     if (!s.still) this.now += dt

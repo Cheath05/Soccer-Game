@@ -18,7 +18,7 @@ doesn't count on him to press, mark or chase (``but_him``), and hears him call (
 While ``hands`` are off him, and in every match nobody plays in, he's like all the others."""
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -95,6 +95,15 @@ class Led:
     vy: float
 
 
+@dataclass(frozen=True)
+class Help:
+    """How much he's helped with each thing (own_man.yaml ``assists``)."""
+
+    passing: str
+    shooting: str
+    defending: str
+
+
 @dataclass
 class OwnMan:
     i: int
@@ -109,6 +118,7 @@ class OwnMan:
     held: dict[str, float] = field(default_factory=dict)  # strikes being wound up, since when
     led: Led | None = None
     goto: tuple[float, float, bool] | None = None  # where he's helped to, and whether flat out
+    taken_there: bool = False  # ...wherever the stick is
     contains: bool = False
     want: Strike | None = None
     call: str | None = None
@@ -120,6 +130,9 @@ class OwnMan:
     skill_at: float = -99.0
     goes_in: tuple[float, bool] | None = None  # when, and whether he goes to ground
     slid: tuple[float, float, float] | None = None  # when he went to ground, and which way
+    lunges: float = -1.0  # until when a tackle he's still a step short for waits for him
+    aimed: int = -1  # whom he has been shown his pass is for
+    help: Help = Help("assisted", "assisted", "assisted")
 
     @property
     def stick(self) -> float:
@@ -162,6 +175,17 @@ def take(eng: "MatchEngine", pad: dict[str, Any]) -> None:
                                 bool(l1), bool(r1)))
 
 
+def helps(eng: "MatchEngine", **how: str) -> None:
+    """How much he wants helping with some of it."""
+    if eng.own is None:
+        raise ValueError("nobody is being played in this match")
+    rules = eng.defs.own_man.assists
+    for what, much in how.items():
+        if much not in getattr(rules, what, {}):
+            raise ValueError(f"{what} can't be {much}")
+    eng.own.help = replace(eng.own.help, **how)
+
+
 def hands(eng: "MatchEngine", on: bool) -> None:
     """Somebody takes him over, or lets him play by himself again."""
     own = eng.own
@@ -169,7 +193,7 @@ def hands(eng: "MatchEngine", on: bool) -> None:
         raise ValueError("nobody is being played in this match")
     if on and not eng.active[own.i]:
         raise ValueError("he's off the pitch")
-    eng.own = OwnMan(own.i, on=on)
+    eng.own = OwnMan(own.i, on=on, help=own.help)
     eng.intent[own.i] = Intent.HOLD
     if eng.owner == own.i:
         eng.decide_at = math.inf if on else eng.t + 0.3
@@ -194,8 +218,12 @@ def before(eng: "MatchEngine") -> None:
     if own.want is not None and eng.t > own.want.until:
         own.want = None
     if own.goes_in is not None and eng.t >= own.goes_in[0] - 1e-6:
-        sliding, own.goes_in = own.goes_in[1], None
-        _goes_in(eng, own.i, sliding=sliding)
+        sliding = own.goes_in[1]
+        if sliding or not _steps_in(eng, own):
+            own.goes_in = None
+            _goes_in(eng, own.i, sliding=sliding)
+    if eng.owner != own.i and not own.held:
+        own.aimed = -1
     _calls(eng, own)
 
 
@@ -250,6 +278,18 @@ def _readies(eng: "MatchEngine", own: OwnMan, sliding: bool) -> None:
         return
     swings = eng.defs.own_man.swings
     own.goes_in = eng.t + (swings.slide if sliding else swings.tackle), sliding
+    own.lunges = eng.t + eng.defs.own_man.assists.defending[own.help.defending].waits
+
+
+def _steps_in(eng: "MatchEngine", own: OwnMan) -> bool:
+    """Is he a step short of the man on the ball? With help he goes that step before he puts his
+    foot in."""
+    help_, rules = eng.defs.own_man.assists.defending[own.help.defending], eng.defs.own_man.tackles
+    i = eng.owner
+    if (i < 0 or eng.team_of[i] == eng.team_of[own.i] or eng.in_hands or eng.t >= own.lunges
+            or eng.restart is not None):
+        return False
+    return rules.reach < float(norm(eng.pos[i] - eng.pos[own.i])) <= help_.steps
 
 
 def _goes_in(eng: "MatchEngine", k: int, sliding: bool) -> None:
@@ -374,12 +414,8 @@ def _for_him(eng: "MatchEngine", by: int, own: OwnMan
             return "cross", actions.PassOption(i, aim, True, 0.5)
     ways = [True] if own.call == "lob" and far > 12 else [False, True] if far > 12 else [False]
     spots = [_leads(eng, team, i, pts, ball, high) for high in ways]
-    target = np.array(spots)
-    opps = eng.team_indices(1 - team)
-    success = actions.estimate(
-        eng, by, team, [i] * len(ways), ["pass"] * len(ways), target,
-        np.maximum(norms(target - ball, axis=1), 1e-6), np.array(ways), ball, opps, opp_pts, pts,
-        _pressure(eng, by, team), None, False)
+    success = _likely(eng, by, team, [Aim("pass", i, spot, high) for spot, high in
+                                      zip(spots, ways, strict=True)], ball, pts)
     best = int(np.argmax(success))
     if success[best] < rules.calls.hopeless:
         return None
@@ -527,7 +563,7 @@ def steers(eng: "MatchEngine") -> None:
     """Where he's going, in place of where he'd have gone by himself."""
     own = eng.own
     assert own is not None
-    own.goto = None
+    own.goto, own.taken_there = None, False
     rules = eng.defs.own_man.moves
     i, team = own.i, int(eng.team_of[own.i])
     has_it = eng.owner == i
@@ -548,8 +584,16 @@ def steers(eng: "MatchEngine") -> None:
         eng.target[i], eng.urgent[i], eng.running[i] = meets, True, False
         own.goto = float(meets[0]), float(meets[1]), True
         return
-    if own.contains and eng.owner >= 0 and eng.team_of[eng.owner] != team:
-        _contains(eng, i, team)
+    steps = own.goes_in is not None and not own.goes_in[1] and _steps_in(eng, own)
+    if eng.owner >= 0 and eng.team_of[eng.owner] != team and restart is None and (
+            steps or own.contains or _jockeys(eng, own)):
+        if steps:  # straight at him
+            eng.target[i] = eng.pos[eng.owner] + (
+                eng.vel[eng.owner] * eng.defs.own_man.tackles.expects)
+            eng.urgent[i], eng.running[i], eng.settle[i] = True, False, False
+        else:
+            _contains(eng, i, team)
+        own.taken_there = True
         own.goto = float(eng.target[i, 0]), float(eng.target[i, 1]), bool(eng.urgent[i])
         return
     eng.running[i] = eng.settle[i] = False
@@ -566,6 +610,13 @@ def steers(eng: "MatchEngine") -> None:
         eng.carry_target = eng.target[i].copy() if own.stick else None
         eng.carry_urgent, eng.carry_effort = bool(eng.urgent[i]), float(eng.effort[i])
         eng.taking_on = own.stick > 0 and not own.l2
+
+
+def _jockeys(eng: "MatchEngine", own: OwnMan) -> bool:
+    """L2, with the stick let go of: helped, he stays goal-side of the man on the ball."""
+    near = eng.defs.own_man.assists.defending[own.help.defending].jockeys
+    return own.l2 and own.stick == 0 and float(
+        norm(eng.pos[eng.owner] - eng.pos[own.i])) < near
 
 
 def _in_behind(eng: "MatchEngine", i: int, team: int, own: OwnMan) -> None:
@@ -643,6 +694,8 @@ def on_the_ball(eng: "MatchEngine") -> None:
     if duels.contest(eng, i, opps, gaps) or duels.smother(eng, i):
         return
     want = own.want
+    aim = aims(eng)
+    own.aimed = aim.to if aim is not None else -1
     way = _way(eng, i, team, want) if want is not None else (
         math.atan2(own.y, own.x) if own.stick else None)
     for _ in range(round(eng.defs.own_man.turns.quick)):
@@ -682,8 +735,15 @@ def _plays(eng: "MatchEngine", i: int, team: int, want: Strike, first: bool) -> 
         eng.intent[aim.to], eng.until[aim.to] = Intent.IN_BEHIND, eng.t + aim.seconds + 1.0
     far = math.dist(aim.spot, eng.to_att(team, *eng.ball.tolist()))
     pace = rules.arrives[0] + rules.arrives[1] * far + (rules.driven if want.r1 else 0.0)
+    assert eng.own is not None
+    helps = eng.defs.own_man.assists.passing[eng.own.help.passing]
+    if helps.firms and not aim.high:  # one of them near its way: it's hit harder
+        pts = eng.att_points(team, eng.pos)
+        ball = np.array(eng.to_att(team, *eng.ball.tolist()))
+        gap = _in_the_way(ball, np.array(aim.spot), pts[eng.team_indices(1 - team)])
+        pace += helps.firms * clamp(1.0 - gap / helps.near, 0.0, 1.0)
     actions.start_pass(eng, i, aim.to, aim.spot, aim.high, aim.kind, _pressure(eng, i, team),
-                       seconds=aim.seconds, first=first, strays=rules.strays, arrives=pace)
+                       seconds=aim.seconds, first=first, strays=helps.strays, arrives=pace)
 
 
 def aims(eng: "MatchEngine") -> Aim | None:
@@ -705,8 +765,12 @@ def aims(eng: "MatchEngine") -> Aim | None:
 
 def _aims_at(eng: "MatchEngine", i: int, team: int, want: Strike) -> Aim | None:
     """The man he seems to mean, by where the stick points and how long the button's held, and
-    where the ball's to go."""
-    rules = eng.defs.own_man.passes
+    where the ball's to go. With help, the likelier a ball is to get there the more it counts, and
+    it's played whichever way is likeliest: to his feet, to the side of him his marker isn't, or
+    over the one in the way."""
+    own, rules = eng.own, eng.defs.own_man.passes
+    assert own is not None
+    helps = eng.defs.own_man.assists.passing[own.help.passing]
     pts = eng.att_points(team, eng.pos)
     bx, by = eng.to_att(team, *eng.ball.tolist())
     ball = np.array([bx, by])
@@ -714,40 +778,83 @@ def _aims_at(eng: "MatchEngine", i: int, team: int, want: Strike) -> Aim | None:
     ahead = np.array([math.cos(way), math.sin(way)]) * eng.attack_dir[team]
     opp_pts = pts[eng.team_indices(1 - team)]
     mates = [int(j) for j in eng.team_indices(team) if j != i]
-    lob = want.what == "lob"
-    crossing = eng.defs.passing.cross
-    if lob and abs(by - MID_Y) > crossing.wide and bx > crossing.start:
-        crosses = [(j, spot) for j in mates if (spot := actions.cross_to(
-            eng, j, float(pts[j, 0]), float(pts[j, 1]), None)) is not None]
-        if crosses:
-            # The longer it's held, the further across it goes.
-            near_side, far_side = rules.crosses
-            across = near_side + (far_side - near_side) * want.held
-            j, spot = min(crosses, key=lambda c: abs(abs(c[1][1] - by) - across))
-            return Aim("cross", j, (float(spot[0]), float(spot[1])), True)
-    line = offside_line(opp_pts, bx)
+    lob, through = want.what == "lob", want.what == "through"
     low, high = rules.lob if lob else (rules.short, rules.long)
     asks = low + (high - low) * want.held if lob or want.held >= rules.tap else rules.usual
-    best, least = -1, math.inf
-    for j in mates:
-        rel = pts[j] - ball
-        far = float(norm(rel))
-        if far < 2.5 or far > rules.furthest:
-            continue
-        off = math.degrees(math.acos(clamp(float(rel @ ahead) / far, -1.0, 1.0)))
-        costs = off / rules.wide + abs(far - asks) / rules.far
-        if pts[j, 0] > max(line, bx) + 0.3 and pts[j, 0] > LENGTH / 2:
-            costs += rules.offside  # he's off, and only if there's nobody else
-        if costs < least:
-            best, least = j, costs
-    if best < 0:
+    if helps.manual:  # where he points, as far as he held it: whoever's nearest can have it
+        spot = ball + ahead * asks
+        x = float(clamp(spot[0], 0.5, LENGTH - 0.5))
+        y = float(clamp(spot[1], 0.5, WIDTH - 0.5))
+        near = min(mates, key=lambda j: math.dist(pts[j], (x, y)), default=-1)
+        return None if near < 0 else Aim(
+            "through" if through else "pass", near, (x, y), lob or (through and want.l1))
+    balls: list[tuple[float, Aim]] = []  # what counts against each, but for how likely it is
+    crossing = eng.defs.passing.cross
+    if lob and abs(by - MID_Y) > crossing.wide and bx > crossing.start:
+        # The longer it's held, the further across it goes.
+        across = rules.crosses[0] + (rules.crosses[1] - rules.crosses[0]) * want.held
+        for j in mates:
+            at = actions.cross_to(eng, j, float(pts[j, 0]), float(pts[j, 1]), None)
+            if at is not None:
+                balls.append((abs(abs(at[1] - by) - across) / rules.far,
+                              Aim("cross", j, (float(at[0]), float(at[1])), True)))
+    if not balls:
+        line = offside_line(opp_pts, bx)
+        for j in mates:
+            rel = pts[j] - ball
+            far = float(norm(rel))
+            if far < 2.5 or far > rules.furthest:
+                continue
+            off = math.degrees(math.acos(clamp(float(rel @ ahead) / far, -1.0, 1.0)))
+            costs = off / rules.wide + abs(far - asks) / rules.far
+            if pts[j, 0] > max(line, bx) + 0.3 and pts[j, 0] > LENGTH / 2:
+                costs += rules.offside  # he's off, and only if there's nobody else
+            lifts = helps.adapts and far > helps.lifts_from
+            if through:
+                run = rules.through[0] + (rules.through[1] - rules.through[0]) * want.held
+                for share in helps.runs if helps.adapts else (1.0,):
+                    for up in ((True,) if want.l1 else (False, True) if lifts else (False,)):
+                        spot_, seconds = _run_on(eng, team, j, run * share, pts, ball, ahead, up)
+                        balls.append((costs + helps.lifted * (up and not want.l1), Aim(
+                            "through" if spot_[0] > line - 1.0 else "pass", j, spot_, up,
+                            seconds)))
+                continue
+            for up in (True,) if lob else (False, True) if lifts else (False,):
+                feet = _leads(eng, team, j, pts, ball, up)
+                cost = costs + helps.lifted * (up and not lob)
+                balls.append((cost, Aim("pass", j, feet, up)))
+                if helps.adapts:
+                    balls.append((cost, Aim("pass", j, _away(feet, opp_pts, helps.away), up)))
+    if not balls:
         return None
-    if want.what == "through":
-        near, far = rules.through
-        spot, seconds = _run_on(eng, team, best, near + (far - near) * want.held, pts, ball,
-                                ahead, want.l1)
-        return Aim("through" if spot[0] > line - 1.0 else "pass", best, spot, want.l1, seconds)
-    return Aim("pass", best, _leads(eng, team, best, pts, ball, lob), lob)
+    against = np.array([cost for cost, _ in balls])
+    if helps.likely:
+        against -= helps.likely * _likely(eng, i, team, [aim for _, aim in balls], ball, pts)
+    if own.aimed >= 0:  # the one he has been shown, unless another's clearly better
+        against -= helps.sticks * np.array([aim.to == own.aimed for _, aim in balls])
+    return balls[int(np.argmin(against))][1]
+
+
+def _likely(eng: "MatchEngine", i: int, team: int, balls: list[Aim], ball: np.ndarray,
+            pts: np.ndarray) -> np.ndarray:
+    """How likely each of these is to get to its man, as ``i`` would judge it (actions.estimate)."""
+    spots = np.array([aim.spot for aim in balls])
+    opps = eng.team_indices(1 - team)
+    return actions.estimate(
+        eng, i, team, [aim.to for aim in balls], [aim.kind for aim in balls], spots,
+        np.maximum(norms(spots - ball, axis=1), 1e-6), np.array([aim.high for aim in balls]),
+        ball, opps, pts[opps], pts, _pressure(eng, i, team), None, False)
+
+
+def _away(spot: tuple[float, float], opp_pts: np.ndarray, by: float) -> tuple[float, float]:
+    """``spot``, moved ``by`` m away from the nearest of them: the side of him his marker isn't."""
+    if not len(opp_pts):
+        return spot
+    rel = np.array(spot) - opp_pts
+    gaps = norms(rel, axis=1)
+    k = int(np.argmin(gaps))
+    x, y = np.array(spot) + rel[k] / max(float(gaps[k]), 1e-6) * by
+    return float(clamp(x, 0.5, LENGTH - 0.5)), float(clamp(y, 0.5, WIDTH - 0.5))
 
 
 def _leads(eng: "MatchEngine", team: int, j: int, pts: np.ndarray, ball: np.ndarray, high: bool
@@ -808,91 +915,152 @@ def _struck(eng: "MatchEngine", l1: bool, r1: bool) -> "StruckDef":
 
 
 def _meant(eng: "MatchEngine", i: int, team: int, want: Strike) -> tuple[float, float]:
-    """Where he means a shot to cross the line (attacking frame), by the stick and the bar."""
-    rules = eng.defs.own_man.shots
+    """Where he means a shot to cross the line (attacking frame), by the stick and the bar. With
+    help it's the best opening on the side he points to (either, if he doesn't say), and holding
+    it too long doesn't put it over."""
+    own, rules = eng.own, eng.defs.own_man.shots
+    assert own is not None
+    helps = eng.defs.own_man.assists.shooting[own.help.shooting]
     bx, by = eng.to_att(team, *eng.ball.tolist())
-    across = want.y * eng.attack_dir[team]
-    if abs(across) < rules.assisted:  # the side the keeper leaves
+    low, high = rules.heights
+    z = low + (high - low) * min(1.0, want.held / rules.over.from_) ** rules.curve
+    if helps.goes_over:
+        z += rules.over.by * max(0.0, want.held - rules.over.from_)
+    if want.l1 and not want.r1 and rules.chip.height is not None:
+        z = rules.chip.height
+    side = eng.attack_dir[team]
+    across = want.y * side
+    if helps.manual and (want.x or want.y):  # just where he points
+        out = want.x * side
+        y = by + across / max(out, 0.05) * (LENGTH - bx) if out > 0 else MID_Y + across * 99
+        return float(clamp(y, MID_Y - rules.widest, MID_Y + rules.widest)), z
+    said = abs(across) >= rules.assisted
+    if helps.finds:
+        sides = (math.copysign(1.0, across),) if said else (-1.0, 1.0)
+        spots = [side * share for side in sides for share in helps.finds]
+        best = max(spots, key=lambda share: _scores(
+            eng, i, team, want, MID_Y + share * GOAL_HALF, z)
+            - helps.points * abs(share - across) * said)
+        return MID_Y + best * GOAL_HALF, z
+    if said:
+        corner = math.copysign(min(rules.furthest, 0.4 + 0.6 * abs(across)), across)
+    else:  # the side the keeper leaves
         keeper = eng.keeper(1 - team)
         kx, ky = (eng.to_att(team, *eng.pos[keeper].tolist()) if keeper is not None
                   else (LENGTH, MID_Y))
         covers = by + (ky - by) * (LENGTH - bx) / (kx - bx) if kx > bx + 0.5 else MID_Y
         corner = (-1.0 if covers > MID_Y or (covers == MID_Y and by > MID_Y) else 1.0
                   ) * rules.corner
-    else:
-        corner = math.copysign(min(rules.furthest, 0.4 + 0.6 * abs(across)), across)
-    low, high = rules.heights
-    z = low + (high - low) * min(1.0, want.held / rules.over.from_) ** rules.curve
-    z += rules.over.by * max(0.0, want.held - rules.over.from_)
-    if want.l1 and not want.r1 and rules.chip.height is not None:
-        z = rules.chip.height
     return MID_Y + corner * GOAL_HALF, z
+
+
+def _how(eng: "MatchEngine", want: Strike) -> "StruckDef | None":
+    return _struck(eng, want.l1, want.r1) if want.l1 or want.r1 else None
+
+
+def _off_by(eng: "MatchEngine", i: int, team: int, want: Strike, first: bool) -> float:
+    """How far (m, one standard deviation) his shot strays: his finishing, how far out he is, a
+    man on him and his balance."""
+    own, rules = eng.own, eng.defs.own_man.shots
+    assert own is not None
+    how = _how(eng, want)
+    bx, by = eng.to_att(team, *eng.ball.tolist())
+    distance = math.hypot(LENGTH - bx, MID_Y - by)
+    kind = "long_shot" if distance > eng.defs.shooting.long else "first_time" if first else "shot"
+    turned = abs(actions.angle(_way(eng, i, team, want) - eng.facing)) / math.pi
+    return (rules.strays * (rules.skilled - eng.skill(i, kind) / 100)
+            * (1 + rules.farther * max(0.0, distance - 10.0))
+            * (1 + rules.pressed * _pressure(eng, i, team)) * (1 + rules.turned * turned)
+            * (1 + rules.first * first) * (how.strays if how else 1.0)
+            * eng.defs.own_man.assists.shooting[own.help.shooting].strays)
+
+
+def _hit_at(eng: "MatchEngine", i: int, want: Strike) -> float:
+    """How hard he hits it (m/s)."""
+    rules, how = eng.defs.own_man.shots, _how(eng, want)
+    low, high = rules.harder
+    return float((rules.pace[0] + rules.pace[1] * eng.a(i, "shot_power") / 100)
+                 * (low + (high - low) * want.held) * (how.pace if how else 1.0))
+
+
+def _in_its_way(eng: "MatchEngine", team: int, want: Strike, y: float, z: float) -> list[float]:
+    """How far along a shot to there (m) each man it could hit is."""
+    blocks = eng.defs.own_man.shots.blocks
+    ball = np.array(eng.to_att(team, *eng.ball.tolist()))
+    opps = eng.outfield_indices(1 - team)
+    if not len(opps):
+        return []
+    way = np.array([LENGTH, y]) - ball
+    travel = max(float(norm(way)), 0.5)
+    way /= travel
+    rel = eng.att_pos(team, opps) - ball
+    along = rel @ way
+    aside = np.abs(rel[:, 0] * way[1] - rel[:, 1] * way[0])
+    chipped = want.l1 and not want.r1
+    return sorted(
+        at for at, off in zip(along.tolist(), aside.tolist(), strict=True)
+        if blocks.near < at < min(blocks.far, travel - 1.0) and off < blocks.within
+        and max(z * at / travel, 2.5 * chipped) < blocks.high)
+
+
+def _saved(eng: "MatchEngine", i: int, team: int, want: Strike, y: float, z: float) -> float:
+    """How likely their keeper is to get across to one that's going in there by the time it goes
+    by him."""
+    keeper = eng.keeper(1 - team)
+    if keeper is None:
+        return 0.0
+    him, how = eng.defs.own_man.shots.keeper, _how(eng, want)
+    ball = np.array(eng.to_att(team, *eng.ball.tolist()))
+    way = np.array([LENGTH, y]) - ball
+    travel = max(float(norm(way)), 0.5)
+    way /= travel
+    rel = np.array(eng.to_att(team, *eng.pos[keeper].tolist())) - ball
+    along = min(float(rel @ way), travel)
+    if along <= 0:  # it's past him already
+        return 0.0
+    aside = abs(float(rel[0] * way[1] - rel[1] * way[0]))
+    up = z * along / travel
+    if want.l1 and not want.r1:  # dropping in behind him
+        up = max(up, 2.6 * math.sin(math.pi * min(1.0, along / travel)))
+    reacts = him.reacts[0] + (him.reacts[1] - him.reacts[0]) * eng.a(keeper, "gk_reflexes") / 100
+    dives = him.dives[0] + (him.dives[1] - him.dives[0]) * eng.a(keeper, "gk_diving") / 100
+    pace = _hit_at(eng, i, want)
+    reach = min(him.most, him.stands + dives * max(0.0, along / pace - reacts))
+    away = math.hypot(aside, him.height * max(0.0, up - 1.0)) + (how.bends if how else 0.0) \
+        * (aside > 0.8) + (9.0 if up > 2.5 else 0.0)
+    return float(him.sure / (1 + math.exp(-(reach - away) / him.blurs)))
+
+
+def _scores(eng: "MatchEngine", i: int, team: int, want: Strike, y: float, z: float) -> float:
+    """How likely one aimed there is to go in."""
+    off = max(_off_by(eng, i, team, want, eng.first_time), 1e-3) * math.sqrt(2)
+    inside = 0.5 * (math.erf((MID_Y + GOAL_HALF - y) / off)
+                    - math.erf((MID_Y - GOAL_HALF - y) / off))
+    clear = (1 - eng.defs.own_man.shots.blocks.chance) ** len(_in_its_way(eng, team, want, y, z))
+    return inside * clear * (1 - _saved(eng, i, team, want, y, z))
 
 
 def _strikes(eng: "MatchEngine", i: int, team: int, want: Strike, first: bool) -> Placed:
     """He hits it: where it really goes, and whether anybody stops it. It goes where he aimed, out
-    by as much as his finishing, how far out he is, a man on him and his balance make it; and it's
-    in if it's inside the posts and neither a defender nor the keeper can get to it."""
+    by as much as he strays; and it's in if it's inside the posts and neither a defender nor the
+    keeper can get to it."""
     rules, rng = eng.defs.own_man.shots, eng.rng
-    bx, by = eng.to_att(team, *eng.ball.tolist())
     aim_y, aim_z = _meant(eng, i, team, want)
-    how = _struck(eng, want.l1, want.r1) if want.l1 or want.r1 else None
-    distance = math.hypot(LENGTH - bx, MID_Y - by)
-    kind = "long_shot" if distance > eng.defs.shooting.long else "first_time" if first else "shot"
-    turned = abs(actions.angle(_way(eng, i, team, want) - eng.facing)) / math.pi
-    off = (rules.strays * (rules.skilled - eng.skill(i, kind) / 100)
-           * (1 + rules.farther * max(0.0, distance - 10.0))
-           * (1 + rules.pressed * _pressure(eng, i, team)) * (1 + rules.turned * turned)
-           * (1 + rules.first * first) * (how.strays if how else 1.0))
+    off = _off_by(eng, i, team, want, first)
     y = aim_y + float(rng.normal(0, off))
     z = max(0.12, aim_z + float(rng.normal(0, 0.45 * off)))
-    low, high = rules.harder
-    pace = ((rules.pace[0] + rules.pace[1] * eng.a(i, "shot_power") / 100)
-            * (low + (high - low) * want.held) * (how.pace if how else 1.0))
-    ball = np.array([bx, by])
-    way = np.array([LENGTH - bx, y - by])
-    travel = max(float(norm(way)), 0.5)
-    way /= travel
-    # Anybody it hits on its way?
-    blocks = rules.blocks
-    opps = eng.outfield_indices(1 - team)
-    if len(opps):
-        rel = eng.att_pos(team, opps) - ball
-        along = rel @ way
-        aside = np.abs(rel[:, 0] * way[1] - rel[:, 1] * way[0])
-        chipped = 0.0 if how is not rules.chip or want.r1 else 1.0
-        for k in np.argsort(along).tolist():
-            if (blocks.near < along[k] < min(blocks.far, travel - 1.0)
-                    and aside[k] < blocks.within
-                    and max(z * along[k] / travel, chipped * 2.5) < blocks.high
-                    and rng.random() < blocks.chance):
-                return Placed(y, z, pace, "blocked", float(along[k]))
+    pace = _hit_at(eng, i, want)
+    for at in _in_its_way(eng, team, want, y, z):
+        if rng.random() < rules.blocks.chance:
+            return Placed(y, z, pace, "blocked", at)
     if abs(y - MID_Y) > GOAL_HALF - 0.06 or z > GOAL_HEIGHT - 0.06:
         side = math.copysign(1.0, y - MID_Y)
         if z <= GOAL_HEIGHT:  # clear of the post, and not through it
             y = MID_Y + side * max(abs(y - MID_Y), GOAL_HALF + 0.25)
         return Placed(y, max(z, GOAL_HEIGHT + 0.25) if abs(y - MID_Y) < GOAL_HALF else z,
                       pace, "off")
-    keeper = eng.keeper(1 - team)
-    if keeper is None:
-        return Placed(y, z, pace, "goal")
-    # Can the keeper get across to it by the time it goes by him?
-    him = rules.keeper
-    rel = np.array(eng.to_att(team, *eng.pos[keeper].tolist())) - ball
-    along = float(clamp(float(rel @ way), 0.0, travel))
-    aside = abs(float(rel[0] * way[1] - rel[1] * way[0]))
-    if float(rel @ way) <= 0:  # it's past him already
-        return Placed(y, z, pace, "goal")
-    up = z * along / travel
-    if want.l1 and not want.r1:  # dropping in behind him
-        up = max(up, 2.6 * math.sin(math.pi * min(1.0, along / travel)))
-    reacts = him.reacts[0] + (him.reacts[1] - him.reacts[0]) * eng.a(keeper, "gk_reflexes") / 100
-    dives = him.dives[0] + (him.dives[1] - him.dives[0]) * eng.a(keeper, "gk_diving") / 100
-    reach = min(him.most, him.stands + dives * max(0.0, along / pace - reacts))
-    away = math.hypot(aside, him.height * max(0.0, up - 1.0)) + (how.bends if how else 0.0) \
-        * (aside > 0.8) + (9.0 if up > 2.5 else 0.0)
-    saved = him.sure / (1 + math.exp(-(reach - away) / him.blurs))
-    return Placed(y, z, pace, "saved" if rng.random() < saved else "goal")
+    saved = rng.random() < _saved(eng, i, team, want, y, z)
+    return Placed(y, z, pace, "saved" if saved else "goal")
 
 
 def fends(eng: "MatchEngine", i: int, take_on: bool) -> float:
@@ -908,6 +1076,12 @@ def fends(eng: "MatchEngine", i: int, take_on: bool) -> float:
     if own.l2 and not take_on:
         worth += rules.shield * eng.a(i, "strength") / 99
     return worth
+
+
+def dawdles(eng: "MatchEngine", i: int) -> float:
+    """x how readily they go in on him: he isn't left to stand on the ball."""
+    rules = eng.defs.own_man.tackles.dawdles
+    return 1 + rules.more * max(0.0, 1 - float(eng.pace[i]) / rules.under)
 
 
 def reaches(eng: "MatchEngine", i: int, away: float) -> float:

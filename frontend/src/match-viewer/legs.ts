@@ -23,6 +23,8 @@ const KEPT = 96 // pictures' worth of where he has been
 const AHEAD = 0.35 // match seconds that he's expected to keep on as he is
 const LOST = 4 // metres from where the match has him: something has gone wrong, and he goes over to it
 const OUT = 1.6 // metres outside the lines he can run
+const POSTS = 4.3 // metres either side of the middle that the goal takes up...
+const SHORT = 0.4 // ...and how far short of its line he pulls up
 const at = new Float64Array(2)
 
 export class Legs {
@@ -185,8 +187,12 @@ export class Legs {
     const s = clamp(side, -grip, grip)
     this.vx += a * ux - s * uy
     this.vy += a * uy + s * ux
-    this.x = clamp(this.x + this.vx * dt, -OUT, 105 + OUT)
     this.y = clamp(this.y + this.vy * dt, -OUT, 68 + OUT)
+    // the goals are in his way
+    const out = Math.abs(this.y - 34) < POSTS ? -SHORT : OUT
+    const x = this.x + this.vx * dt
+    this.x = clamp(x, -out, 105 + out)
+    if (this.x !== x) this.vx = 0
   }
 }
 

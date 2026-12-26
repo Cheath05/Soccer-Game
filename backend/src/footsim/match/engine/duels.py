@@ -88,6 +88,8 @@ def contest(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> b
         return False
     others = crowd(eng, gaps)
     rate = _tackle_rate(eng, k, i, eng.t - since) * (1 + p.crowd.tackles * others)
+    if own_man.playing(eng, i):
+        rate *= own_man.dawdles(eng, i)
     if eng.rng.random() >= rate * DT:
         return False
     return duel(eng, k, i, gap, others, take_on=False)

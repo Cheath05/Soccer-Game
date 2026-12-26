@@ -43,7 +43,7 @@ class PlaySession(LiveSession):
     def __init__(self, engine: MatchEngine, world: World, presentation: PresentationDef,
                  user_team: int, me: int, plays: str = "full",
                  venue: dict[str, Any] | None = None, minutes: float | None = None,
-                 tempo: str | None = None) -> None:
+                 tempo: str | None = None, assist: dict[str, str] | None = None) -> None:
         if plays not in MODES:
             raise ValueError(f"plays must be one of {MODES}")
         super().__init__(engine, world, presentation, user_team, venue)
@@ -64,6 +64,8 @@ class PlaySession(LiveSession):
         self.foreseen = -1  # the tick it was last looked ahead from (-1: to be done again)
         self._tell({"type": "own", "player": me})
         self._tell({"type": "tempo", "name": tempo})
+        if assist:
+            self._tell({"type": "assist", **assist})
         own = engine.defs.own_man
         minutes = minutes or own.short.usual
         self.marks = Marks(engine, me, minutes if plays == "full" else own.marks.moments)
@@ -94,6 +96,12 @@ class PlaySession(LiveSession):
             try:
                 self._tell({k: v for k, v in cmd.items() if k != "cmd_id"})
             except (ValueError, KeyError, TypeError) as exc:
+                return str(exc)
+            return None
+        if kind == "assist":
+            try:
+                self._tell({k: v for k, v in cmd.items() if k != "cmd_id"})
+            except (ValueError, TypeError) as exc:
                 return str(exc)
             return None
         if kind in ("speed", "gentle", "mode"):
@@ -322,7 +330,7 @@ class PlaySession(LiveSession):
             "free": own_man.free(e), "legs": own_man.legs(e),
             "goto": None if own.goto is None else {
                 "x": round(own.goto[0], 2), "y": round(own.goto[1], 2), "fast": own.goto[2],
-                "held": own.contains},
+                "held": own.taken_there},
             "aim": None if aim is None else {
                 "kind": aim.kind, "to": aim.to, "high": aim.high, "z": round(aim.z, 2),
                 "at": [round(v, 2) for v in e.to_pitch(self.user_team, *aim.spot)]}}

@@ -124,7 +124,10 @@ export class Broadcast {
     // everyone's off to his place for a kick-off, or there: the whole pitch
     if (this.opens > 0) pace = Math.max(rate, 13)
     const me = look.me !== null && cast.men[look.me]?.on ? cast.men[look.me] : null
-    this.cam.sees = me && !star ? 24 + 1.45 * Math.abs(me.x - ball.x) : 0
+    // somebody's playing him: no further out than has them both in it, and nearer on a screen with room
+    // above and below (a tablet), where he'd be small
+    this.cam.sees = me && !star ? 16 + 1.32 * Math.abs(me.x - ball.x) : 0
+    if (look.me !== null) this.cam.tight = lerp(1, 0.78, clamp((this.cam.h / this.cam.w - 0.5) / 0.2, 0, 1))
     if (me && !star && !held) {
       // him and the ball, from as near as has room for both: it isn't for the pace to say
       const [x, y] = [ball.x * 0.45 + me.x * 0.55, ball.y * 0.45 + me.y * 0.55]

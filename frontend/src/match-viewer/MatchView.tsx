@@ -145,6 +145,7 @@ export default function MatchView({ match, fixture, view, debug, upright, select
       on.look.calm = calm.matches
       on.legs = rerun ? null : wants.legs
       on.power = wants.power?.() ?? null
+      on.guides = settings.guides
       canvas.dataset.replay = rerun ? rerun.done.toFixed(2) : ''
       if (rerun) {
         // the match itself waits where it was

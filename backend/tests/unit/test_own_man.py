@@ -135,6 +135,7 @@ def _odds(world: World, held: float, x: float, finishing: float = 70, **pad: Any
         e.pos[:] = [[20.0, 3.0 + 2.5 * k] for k in range(22)]
         e.pos[11], e.pos[ME] = (LENGTH - 1, MID_Y), (x, MID_Y)
         e.attr[ME, ATTR_INDEX["finishing"]] = finishing
+        own_man.helps(e, shooting="semi")
         _gives(e, ME)
         e.facing = 0.0
         _press(e, *_taps("shoot", held), ticks=8, **pad)
@@ -396,25 +397,29 @@ def test_what_he_is_shown_is_what_is_played(engine: MatchEngine) -> None:
     assert aim is not None and aim.kind == "shot" and aim.spot[1] > MID_Y
 
 
-def _shots(world: World, held: float, x: float = 88.0) -> list[dict[str, Any]]:
+def _shots(world: World, held: float, x: float = 88.0, helped: str = "assisted"
+           ) -> list[dict[str, Any]]:
     shots = []
     for seed in range(60):
         e = _match(world, seed)
         e.restart, e.t, e.own = None, 100.0, OwnMan(ME, on=True)
         e.pos[:] = [[20.0, 3.0 + 2.5 * k] for k in range(22)]
         e.pos[11], e.pos[ME] = (LENGTH - 1, MID_Y), (x, MID_Y)
+        own_man.helps(e, shooting=helped)
         _gives(e, ME)
         e.facing = 0.0
         _press(e, *_taps("shoot", held), ticks=8, x=1.0, y=0.4)
-        shots.append(next(l for l in e.log if l.kind == "shot").data)
+        shots.append(next(entry for entry in e.log if entry.kind == "shot").data)
     return shots
 
 
 def test_a_tap_keeps_it_down_and_a_full_bar_puts_it_over(world: World) -> None:
     assert max(shot["aim"][1] for shot in _shots(world, 0.06)) < 1.2
     assert max(shot["aim"][1] for shot in _shots(world, 0.5)) < 2.44
-    over = [shot["aim"][1] > 2.44 for shot in _shots(world, 1.0)]
+    over = [shot["aim"][1] > 2.44 for shot in _shots(world, 1.0, helped="semi")]
     assert sum(over) > 45
+    over = [shot["aim"][1] > 2.44 for shot in _shots(world, 1.0)]
+    assert sum(over) < 15  # helped, it's only when he gets it wrong
 
 
 def test_a_man_in_the_way_blocks_it_and_a_keeper_out_of_reach_does_not_save_it(
@@ -428,7 +433,7 @@ def test_a_man_in_the_way_blocks_it_and_a_keeper_out_of_reach_does_not_save_it(
             e.pos[ME], e.pos[11] = (90.0, MID_Y), at.get("keeper", (LENGTH - 1, MID_Y))
             e.pos[THEIRS] = at.get("man", (20.0, 60.0))
             _gives(e, ME)
-            want = own_man.Strike("shoot", 0.3, False, False, 1.0, 0.9, e.t, e.t)
+            want = own_man.Strike("shoot", 0.3, False, False, 1.0, 0.7, e.t, e.t)
             result.append(own_man._strikes(e, ME, 0, want, False).outcome)
         return result
 
@@ -511,3 +516,122 @@ def test_his_own_man_has_the_legs_for_a_short_match(world: World) -> None:
             e.step()
         left.append(float(e.stamina[ME]))
     assert left[0] > left[1]
+
+
+def test_help_finds_the_man_who_can_be_found(engine: MatchEngine) -> None:
+    """Pointing between two: the free one, not the one with a man in the way."""
+    engine.pos[MATE], engine.pos[7] = (82.0, 42.0), (82.0, 26.0)
+    engine.pos[THEIRS], engine.pos[14] = (76.0, 38.0), (81.0, 41.0)
+    _gives(engine, ME)
+    own_man.take(engine, {"x": 1.0, "y": 0.1})
+    shown = {}
+    for much in ("assisted", "semi"):
+        own_man.helps(engine, passing=much)
+        aim = own_man.aims(engine)
+        assert aim is not None
+        shown[much] = aim.to
+    assert shown == {"assisted": 7, "semi": MATE}
+
+
+def test_help_goes_over_the_man_in_the_way_and_away_from_his_marker(engine: MatchEngine) -> None:
+    engine.pos[MATE] = 70.0, 56.0
+    _gives(engine, ME)
+    own_man.take(engine, {"x": 0.0, "y": 1.0})
+    engine.pos[THEIRS] = 71.5, 56.0
+    aim = own_man.aims(engine)
+    assert aim is not None and not aim.high and aim.spot[0] <= 70.0
+    engine.pos[THEIRS] = 70.0, 45.0
+    aim = own_man.aims(engine)
+    assert aim is not None and aim.to == MATE and aim.high
+    own_man.helps(engine, passing="semi")
+    aim = own_man.aims(engine)
+    assert aim is not None and not aim.high
+
+
+def test_by_hand_it_goes_just_where_he_points(engine: MatchEngine) -> None:
+    engine.pos[MATE] = 70.0, 56.0
+    _gives(engine, ME)
+    own_man.helps(engine, passing="manual", shooting="manual")
+    own_man.take(engine, {"x": 1.0, "y": 0.0})
+    aim = own_man.aims(engine)
+    assert aim is not None and aim.spot[1] == pytest.approx(34.0) and aim.spot[0] > 75
+    want = own_man.Strike("shoot", 0.3, False, False, 0.7, 0.7, engine.t, engine.t)
+    assert own_man._meant(engine, ME, 0, want)[0] > MID_Y + 6  # well wide, as he asked
+
+
+def test_help_with_a_shot_finds_the_opening(engine: MatchEngine) -> None:
+    engine.pos[ME] = 92.0, MID_Y
+    _gives(engine, ME)
+    want = own_man.Strike("shoot", 0.3, False, False, 1.0, 0.0, engine.t, engine.t)
+    for stands, side in ((MID_Y - 2.0, 1), (MID_Y + 2.0, -1)):
+        engine.pos[11] = LENGTH - 1, stands
+        assert (own_man._meant(engine, ME, 0, want)[0] - MID_Y) * side > 1.0
+
+
+def test_looking_changes_nothing(engine: MatchEngine) -> None:
+    _gives(engine, ME)
+    own_man.take(engine, {"x": 1.0, "y": 0.4, "did": [["shoot", "down", 0.0, False, False]]})
+    engine.step()
+    before = engine.rng.bit_generator.state
+    own_man.aims(engine)
+    assert engine.rng.bit_generator.state == before
+
+
+def test_a_tackle_pressed_a_step_too_soon_waits_for_him_to_take_it(engine: MatchEngine) -> None:
+    def goes_in(much: str) -> list[str]:
+        engine.log.clear()
+        engine.tackle_ready[:] = 0.0
+        engine.pos[ME], engine.pos[THEIRS] = (70.0, 34.0), (72.8, 34.0)
+        engine.vel[:] = 0.0
+        _gives(engine, THEIRS)
+        assert engine.own is not None
+        own_man.helps(engine, defending=much)
+        own_man.take(engine, {"did": [["shoot", "down", 0.0, False, False]]})
+        for _ in range(8):
+            if engine.owner == THEIRS:
+                engine.vel[THEIRS] = 0.0
+            engine.step()
+        return [entry.kind for entry in engine.log if entry.player == ME]
+
+    assert "lunge" in goes_in("manual")
+    assert "lunge" not in goes_in("assisted")
+
+
+def test_nobody_is_helped_in_a_way_there_isnt(engine: MatchEngine) -> None:
+    with pytest.raises(ValueError):
+        own_man.helps(engine, passing="magic")
+    with pytest.raises(ValueError):
+        own_man.helps(engine, cooking="semi")
+    own_man.helps(engine, passing="manual")
+    own_man.hands(engine, True)
+    assert engine.own is not None and engine.own.help.passing == "manual"  # he keeps it
+
+
+def test_where_the_picture_had_him_is_played_again_too(world: World) -> None:
+    e = _match(world, 3, record=True)
+    s = PlaySession(e, world, world.defs.presentation, 0, ME, "full", tempo="fast",
+                    assist={"passing": "semi"})
+    s.init_message(("A", "B"), 0.0)
+    s.apply({"type": "resume"}, 0.0)
+    now = 0.0
+    while now < 40:
+        t, here = s.shown(now), e.pos[ME]
+        pad: dict[str, Any] = {"type": "pad", "x": 0.6, "y": 0.8, "sprint": True, "did": []}
+        if own_man.free(e):
+            pad["me"] = [t, float(here[0]) + 0.3, float(here[1]) + 0.4, 5.0, 6.0]
+        if round(now, 2) % 2 == 0:
+            pad["did"] = [["pass", "down", 0.0, False, False], ["pass", "up", 0.2, False, False]]
+        s.apply(pad, now)
+        s.update_message(s.pump(now), now)
+        now = round(now + 0.05, 2)
+    s.finish()
+    again = _match(world, 3)
+    replay(again, 0, s.log)
+    assert again.log == s.engine.log and np.array_equal(again.pos, s.engine.pos)
+
+
+def test_he_is_not_left_to_stand_on_the_ball(engine: MatchEngine) -> None:
+    engine.pace[ME] = 0.0
+    standing = own_man.dawdles(engine, ME)
+    engine.pace[ME] = 6.0
+    assert standing > 2 and own_man.dawdles(engine, ME) == 1.0

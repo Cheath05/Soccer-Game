@@ -89,6 +89,28 @@ describe('his legs', () => {
     expect(away.x).toBeLessThan(49)
   })
 
+  it('pull up at the goal rather than run through the net', () => {
+    const at = (y: number) => {
+      const legs = ready()
+      legs.x = 100
+      legs.y = y
+      legs.take(RIGHT)
+      legs.step(legs.t + DM, 0, false, OWN, (_, __, out) => {
+        out[0] = 100
+        out[1] = y
+      })
+      legs.x = 100
+      legs.y = y
+      for (let i = 0; i < 60; i++) legs.step(legs.t + DM, DM, false, OWN, (_, __, out) => {
+        out[0] = legs.x
+        out[1] = legs.y
+      })
+      return legs.x
+    }
+    expect(at(34)).toBeLessThan(105)
+    expect(at(50)).toBeGreaterThan(105)
+  })
+
   it("leave him where the match has him when he isn't free, without a jump either way", () => {
     const legs = ready()
     legs.take(RIGHT)

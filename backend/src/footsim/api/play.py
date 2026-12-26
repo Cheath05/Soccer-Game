@@ -49,12 +49,21 @@ class PlayOptionsOut(BaseModel):
     under_way: bool  # one was started and hasn't been finished
 
 
+class AssistIn(BaseModel):
+    """How much he's helped (own_man.yaml ``assists``)."""
+
+    passing: Literal["assisted", "semi", "manual"] = "assisted"
+    shooting: Literal["assisted", "semi", "manual"] = "assisted"
+    defending: Literal["assisted", "manual"] = "assisted"
+
+
 class PlayIn(BaseModel):
     player_id: int
     opponent_id: int
     plays: Literal["full", "moments"] = "full"
     minutes: int | None = None  # a half of a full match takes this many
     tempo: Literal["slow", "normal", "fast"] | None = None
+    assist: AssistIn = AssistIn()
 
 
 class PlayOut(BaseModel):
@@ -129,7 +138,7 @@ def start_playing(body: PlayIn, session: Session) -> PlayOut:
     me = next(i for i, sp in enumerate(engine.players) if sp.player_id == body.player_id)
     playback = PlaySession(engine, world, world.defs.presentation, 0, me, body.plays,
                            venue_of(world.defs.presentation.venue, clubs[mine], False),
-                           body.minutes, body.tempo)
+                           body.minutes, body.tempo, body.assist.model_dump())
     session.trial = LiveMatch(playback, 0, meta.current_date,
                               (clubs[mine].name, clubs[body.opponent_id].name), session,
                               session.generation, trial=True)

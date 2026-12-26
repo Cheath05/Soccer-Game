@@ -40,6 +40,32 @@ swings:                     # s from letting go of a button to his boot meeting 
   slide: 0.18
 keeps: 0.6                  # s a button pressed before the ball gets to him is remembered: he plays it first time
 
+# How much he's helped, as he likes it: FC's own three. His ratings and what's in the way still decide
+# how it comes off.
+assists:
+  passing:
+    assisted:
+      likely: 1.3           # how much it counts that a ball will get there (as `wide` and `far` do below)
+      adapts: true          # it's played whichever way is likeliest: to his feet...
+      away: 1.1             # ...so far (m) to the side his marker isn't...
+      runs: [0.6, 1.0, 1.4] # ...a through ball so much shorter or longer than he asked...
+      lifts_from: 11        # ...or lifted over whoever's in the way, from this far (m)...
+      lifted: 0.3           # ...if that's so much better
+      sticks: 0.25          # the man he has been shown stays the one, unless another's this much better
+      firms: 3.0            # m/s harder with one of them right by its way...
+      near: 2.5             # ...down to nothing this far (m) from it
+      strays: 0.25          # x how far they stray
+    semi: {sticks: 0.1, strays: 0.4}
+    manual: {manual: true, strays: 0.4}
+  shooting:
+    assisted: {finds: [0.35, 0.5, 0.65, 0.78, 0.86], points: 0.12, goes_over: false, strays: 0.85}
+    semi: {}                # the corner he points to, and too much of the bar puts it over
+    manual: {manual: true}  # just where he points
+  defending:
+    assisted: {steps: 3.0, waits: 0.55, jockeys: 9.0}  # a tackle pressed a step (m) too soon waits so long
+                            # (s) for him to take it, and L2 alone keeps him goal-side of a man this near (m)
+    manual: {}
+
 passes:
   wide: 32                  # degrees off the stick that count as much against a man as...
   far: 16                   # ...this many metres further (or nearer) than the button was held for
@@ -51,7 +77,6 @@ passes:
   driven: 5.0               # ...and this more for a driven one
   served: 0.45              # x how far those played to him do
   ahead: 0.85               # share of his man's running they're played ahead by
-  strays: 0.3               # x how far they stray: he said where it's to go
   lob: [16, 42]             # m a lob goes for, by how long it's held
   furthest: 60
   crosses: [6, 40]          # m across the pitch a cross goes, by how long it's held
@@ -65,6 +90,7 @@ shots:
   assisted: 0.28            # the stick less far across than this, he goes for the side the keeper leaves
   corner: 0.8               # how far towards the post that is, and the stick hard over...
   furthest: 0.93            # ...at most
+  widest: 9.0               # m from the middle of the goal one he aims all by himself can go
   heights: [0.25, 1.9]      # m it's meant to go: a tap along the ground, a full bar under the bar...
   along: 0.5                # ...along the ground if it's lower than this (m)
   curve: 1.4                # ...and most of the way there only near the top of it
@@ -91,6 +117,8 @@ shots:
   power: {strays: 1.25, pace: 1.22, winds_up: 0.25}
 
 tackles:
+  dawdles: {more: 2.5, under: 3.0}   # standing still on the ball they go in on him so much more readily, and
+                            # no more than on anybody else at this pace (m/s)
   reach: 1.9                # m he can get a foot in from, standing...
   slides: 3.1               # ...and going to ground
   misses: 0.7               # s before he can go again when there was nobody there

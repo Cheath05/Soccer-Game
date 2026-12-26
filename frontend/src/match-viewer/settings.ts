@@ -20,6 +20,10 @@ export interface LiveSettings {
   sound: boolean
   volume: number // 0-100
   vibration: boolean
+  /** Where a pass or a shot would go is drawn on the grass, for whoever's playing. */
+  guides: boolean
+  /** What the four buttons do, in the corner. */
+  hints: boolean
 }
 
 const KEY = 'footsim.live'
@@ -33,6 +37,8 @@ export const DEFAULTS: LiveSettings = {
   sound: true,
   volume: 60,
   vibration: true,
+  guides: true,
+  hints: true,
 }
 
 const listeners = new Set<() => void>()
@@ -64,6 +70,8 @@ export function settingsFrom(stored: unknown): LiveSettings {
     sound: on(s.sound, DEFAULTS.sound),
     volume: typeof s.volume === 'number' && Number.isFinite(s.volume) ? Math.min(100, Math.max(0, s.volume)) : DEFAULTS.volume,
     vibration: on(s.vibration, DEFAULTS.vibration),
+    guides: on(s.guides, DEFAULTS.guides),
+    hints: on(s.hints, DEFAULTS.hints),
   }
 }
 

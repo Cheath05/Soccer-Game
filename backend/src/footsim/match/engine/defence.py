@@ -25,7 +25,7 @@ import numpy as np
 import numpy.typing as npt
 
 from footsim.defs.positions import PositionGroup
-from footsim.match.engine import chase
+from footsim.match.engine import chase, own_man
 from footsim.match.engine.attack import X_BACK, X_FRONT, phase_mix
 from footsim.match.engine.layout import Layout
 from footsim.match.engine.movement import run_distance
@@ -179,7 +179,8 @@ def _assign(eng: "MatchEngine", team: int, players: list[int], layout: Layout, p
     everyone = bx < LENGTH / 2 or eng.effect(team, "pressing").all_mark
     # The man going to the ball and whoever's covering him have their hands full.
     up = _stays_up(eng, team, layout)[1:]  # the first is a striker, who marks nobody anyway
-    takers = [k for k in layout.markers + (layout.forwards if everyone else [])
+    takers = [k for k in own_man.but_him(
+                  eng, players, layout.markers + (layout.forwards if everyone else []))
               if players[k] not in eng.shapes[team].busy and (bx >= LENGTH / 2 or k not in up)]
     if not takers or not len(opps):
         return
@@ -252,6 +253,8 @@ def _mark(eng: "MatchEngine", team: int, players: list[int], layout: Layout, tar
                        + marking.tracks * role.track_runners + marking.near_goal
                        * clamp((away - far) / (away - near), 0.0, 1.0),
                        0.0, marking.commitment_max)
+        if eng.lively:
+            weight *= own_man.eager(eng, eng.defs.own_man.short.marks)
         x, y = targets[k].tolist()
         x += weight * (spot_x - x)
         # The back line stays a line: a defender doesn't sink behind it after a man standing
@@ -313,7 +316,7 @@ def _press(eng: "MatchEngine", team: int, players: list[int], layout: Layout, ta
     shape = eng.shapes[team]
     trigger = press.trigger * (1 - eng.defs.shape.fatigue.press * eng.tiredness(team))
     pressers = press.pressers
-    outfield = layout.outfield
+    outfield = own_man.but_him(eng, players, layout.outfield)
     if not outfield:
         return []
     px, py = bx, by
@@ -351,7 +354,10 @@ def _press(eng: "MatchEngine", team: int, players: list[int], layout: Layout, ta
     if px < rules.danger:  # near our goal it's always engaged, with a second man covering
         trigger = max(trigger, rules.danger_within)
         pressers = max(pressers, rules.danger_men)
-    if pressers <= 0 or (px > press.starts and since >= press.hunt):
+    if own_man.helped(eng, team):
+        helps = eng.defs.own_man.helped
+        trigger, pressers = max(trigger, helps.trigger), max(pressers, helps.pressers)
+    elif pressers <= 0 or (px > press.starts and since >= press.hunt):
         shape.presser = -1  # too far from our goal: they hold their shape and let them have it
         return going
     point = np.array([px, py])

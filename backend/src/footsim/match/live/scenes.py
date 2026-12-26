@@ -113,6 +113,10 @@ class Scenes:
         """The match clock with the picture at ``t``. It only says it's a break (or the end)
         once the picture has got there."""
         start, period, state, announced = self.now["clock"]
+        e = self.engine
+        if e.clock_rate != 1.0:  # in short halves the engine is hardly ahead of the picture
+            return MatchClock(e.clock.rules, period, e.clock.elapsed,
+                              state if stopped else ClockState.PLAYING, announced)
         return MatchClock(self.engine.clock.rules, period, max(0.0, t - start),
                           state if stopped else ClockState.PLAYING, announced)
 

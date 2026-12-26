@@ -23,7 +23,7 @@ import numpy.typing as npt
 
 from footsim.defs.formations import Phase
 from footsim.defs.roles import RunType
-from footsim.match.engine import actions
+from footsim.match.engine import actions, own_man
 from footsim.match.engine.layout import RUN_TYPES, Layout
 from footsim.match.engine.pitch import (
     LENGTH,
@@ -354,6 +354,8 @@ def _send_runners(eng: "MatchEngine", team: int, players: list[int], layout: Lay
                   and eng.intent[players[k]] is not Intent.BOX)
     keenness = seconds * mentality.runs * (rules.counter if countering else 1.0) \
         * (rules.pressed if pressed else 1.0)
+    if eng.lively:
+        keenness *= own_man.eager(eng, eng.defs.own_man.short.runs)
     side = 1.0 if by >= MID_Y else -1.0
     wide = abs(by - MID_Y)
     rolls = eng.rng.random(len(players)).tolist()

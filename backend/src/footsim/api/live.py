@@ -28,6 +28,10 @@ match/live/pace.py).
     substitute's) | cancel_sub {out} (call off a substitution not yet made) | auto_subs {value} |
     assistant {value} (the AI manager adjusts the user's tactics) | start_period | finish.
     Any command may carry a cmd_id, echoed back in its ack.
+  A match somebody plays in as one man (api/play.py, match/live/play.py) is the same, with ``own``
+    in every message (how it stands with him: stage, starts_in, has_it...) and one more command:
+    pad {x, y, sprint, l1, l2, r1, did: [[button, down|up, held 0-1, l1, r1], ...]}, sent when
+    something on the controller has changed. The stick is in pitch coordinates.
 """
 
 import asyncio
@@ -67,6 +71,7 @@ class LiveMatch:
     names: tuple[str, str]
     career: CareerSession
     generation: int  # the career it belongs to (CareerSession.generation)
+    trial: bool = False  # played as one man, for its own sake (api/play.py): never recorded
     viewer: object | None = None  # whoever is watching it (a token for the connection)
     # Whatever touches the match runs one at a time, on whichever thread.
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -124,8 +129,8 @@ def _open(session: CareerSession, fixture_id: int) -> LiveMatch:
         names = {key: row.name for key, row in clubs.items()}
     user_team = 0 if fx.home_club_id in meta.user_teams else 1
     playback = LiveSession(engine, world, world.defs.presentation, user_team,
-                           _venue(world.defs.presentation.venue, clubs[fx.home_club_id],
-                                  bool(fx.neutral)))
+                           venue_of(world.defs.presentation.venue, clubs[fx.home_club_id],
+                                    bool(fx.neutral)))
     live = LiveMatch(playback, fixture_id, meta.current_date,
                      (names[fx.home_club_id], names[fx.away_club_id]), session, generation)
     with session.lock:
@@ -135,7 +140,7 @@ def _open(session: CareerSession, fixture_id: int) -> LiveMatch:
     return live
 
 
-def _venue(rules: VenueDef, home: Any, neutral: bool) -> dict[str, Any]:
+def venue_of(rules: VenueDef, home: Any, neutral: bool) -> dict[str, Any]:
     """The ground to draw: its name if it's known, and its size (0 a park, 1 the biggest) from
     its capacity or, as most clubs' isn't known, from the club's reputation. A neutral ground
     is a big one."""
@@ -148,6 +153,8 @@ def _venue(rules: VenueDef, home: Any, neutral: bool) -> dict[str, Any]:
 
 
 def _belongs(session: CareerSession, live: LiveMatch) -> bool:
+    if live.trial:
+        return session.trial is live
     return (session.generation == live.generation
             and session.live_matches.get(live.fixture_id) is live)
 
@@ -156,6 +163,11 @@ def _finish(session: CareerSession, live: LiveMatch) -> bool:
     """Play out the rest, record the result and autosave. False if the career has changed
     since the match started (another save was loaded), in which case nothing is written."""
     live.session.finish()
+    if live.trial:
+        with session.lock:
+            mine = _belongs(session, live)
+            session.trial = None if mine else session.trial
+        return mine
     report = live.session.engine.report()
     with session.lock:
         if not _belongs(session, live):
@@ -169,13 +181,29 @@ def _finish(session: CareerSession, live: LiveMatch) -> bool:
 
 @router.websocket("/api/fixtures/{fixture_id}/live")
 async def live_match(ws: WebSocket, fixture_id: int) -> None:
+    await _watch(ws, lambda session: _open(session, fixture_id))
+
+
+def _open_trial(session: CareerSession) -> LiveMatch:
+    if session.trial is None:
+        raise NotNow("that match is over: start another one")
+    live: LiveMatch = session.trial
+    return live
+
+
+@router.websocket("/api/play/live")
+async def trial_match(ws: WebSocket) -> None:
+    await _watch(ws, _open_trial)
+
+
+async def _watch(ws: WebSocket, opened: Callable[[CareerSession], LiveMatch]) -> None:
     session = await _session(ws)
     if session is None:
         await ws.close(code=4401)  # sign in first
         return
     await ws.accept()
     try:
-        live = await asyncio.to_thread(_open, session, fixture_id)
+        live = await asyncio.to_thread(opened, session)
     except Exception as exc:  # noqa: BLE001 - report any setup failure to the client
         if not isinstance(exc, NotNow):
             await asyncio.to_thread(note_error, session, "opening a match to watch", exc)
@@ -237,7 +265,7 @@ async def live_match(ws: WebSocket, fixture_id: int) -> None:
                     await ws.send_json({"type": "error", "message": (
                         "Another career was loaded, so this match was not recorded.")})
                     return
-                await ws.send_json({**playback.end_message(), "fixture_id": fixture_id})
+                await ws.send_json({**playback.end_message(), "fixture_id": live.fixture_id})
                 return
             await ws.send_json(await _guarded(live, lambda: playback.update_message(
                 playback.pump(loop.time()), loop.time())))

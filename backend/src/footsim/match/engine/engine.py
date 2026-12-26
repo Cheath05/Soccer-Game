@@ -33,6 +33,7 @@ from footsim.match.engine import (
     attack,
     behaviours,
     movement,
+    own_man,
     restarts,
     shootout,
 )
@@ -281,6 +282,13 @@ class MatchEngine:
         self.shape_debug: list[dict[str, Any]] = [{}, {}]
         self.decision_debug: dict[str, Any] | None = None
         self.managers = [ManagerAI(self, 0), ManagerAI(self, 1)]
+        self.own: own_man.OwnMan | None = None  # somebody plays this one himself
+        # Played in short halves (own_man.short_halves): how much faster than the play the clock
+        # goes with the ball in play, how much livelier everybody is for it (0 to 1), and the
+        # football seconds gone by.
+        self.clock_rate = 1.0
+        self.lively = 0.0
+        self.gone = 0.0
 
         self._kickoff(team=0, teleport=True)
 
@@ -472,7 +480,9 @@ class MatchEngine:
     @property
     def now_played(self) -> float:
         """Match seconds of play so far: a shootout isn't play."""
-        return self.t if self.played_to is None else self.played_to
+        if self.played_to is not None:
+            return self.played_to
+        return self.t if self.clock_rate == 1.0 else self.gone
 
     @property
     def at_break(self) -> bool:
@@ -506,6 +516,9 @@ class MatchEngine:
                 self._frame()
             self.tick_count += 1
             return
+        own = self.own
+        if own is not None and own.on:
+            own_man.before(self)
         live = self.restart is None and self.state != "dead"
         if self.restart is not None:
             self._restart_tick()
@@ -518,6 +531,8 @@ class MatchEngine:
             self.free_since = self.t
         if self.tick_count % TARGET_EVERY == 0:
             behaviours.update_targets(self)
+        if own is not None and own.on:
+            own_man.steers(self)
         self._move_players()
         if self.tick_count % movement.UPKEEP_EVERY == 0:
             movement.upkeep(self)
@@ -552,13 +567,15 @@ class MatchEngine:
     def _clock(self) -> None:
         self.t += DT
         clock = self.clock
-        clock.elapsed += DT
+        by = DT if self.restart is not None else DT * self.clock_rate
+        clock.elapsed += by
+        self.gone += by
         if clock.announced is None and clock.in_added_time:
             minutes = clock.announce()
             self.emit("added_time", None, period=clock.period, minutes=minutes)
             self._announce("added_time", None,
                            f"{minutes} minute{'' if minutes == 1 else 's'} of added time")
-        if clock.due_to_end() and (self._can_stop() or clock.overrun()):
+        if clock.due_to_end() and (self._can_stop() or clock.overrun(self.clock_rate)):
             self._end_period()
         if not self.finished and not self.at_break:
             for team in (0, 1):
@@ -571,7 +588,7 @@ class MatchEngine:
             leader = 0 if share[0] >= share[1] else 1
             name = self.sheets[leader].name
             self._announce("play", leader, f"{name} have had {share[leader]}% of the ball so far")
-        if self.minute >= 58 and self.t - self.last_sub_check >= 60:
+        if self.minute >= 58 and self.t - self.last_sub_check >= 60 / self.clock_rate:
             self.last_sub_check = self.t
             for team in (0, 1):
                 if self.auto_subs[team]:
@@ -602,7 +619,7 @@ class MatchEngine:
         self.minutes_played_end = 120 if self.extra_time else 90
         if needs_winner and self.decider and self.decider.penalties:
             self._announce("full_time", None, f"Full-time: {score}. It goes to penalties")
-            self.played_to = self.t
+            self.played_to = self.now_played
             self._break_before(SHOOTOUT)
             return
         self._finish(score)
@@ -1139,8 +1156,8 @@ class MatchEngine:
         # just gone off, choose again rather than leave it to whoever took his place.
         if self.restart is not None and self.restart.taker == idx:
             self.restart.taker = restarts.pick_taker(self, self.restart)
-        self.left[outgoing.player_id] = self.t
-        self.entered[entering.player_id] = self.t
+        self.left[outgoing.player_id] = self.now_played
+        self.entered[entering.player_id] = self.now_played
         self.lines[entering.player_id] = PlayerLine(entering.player_id,
                                                     self.sheets[team].club_id, started=False)
         self.record_event("sub", team, outgoing.player_id, entering.player_id)
@@ -1165,7 +1182,7 @@ class MatchEngine:
         self._announce("red", team, f"RED CARD! {sp.player.name} is sent off ({detail})")
         self.active[i] = False
         self._squad_changed()
-        self.left[sp.player_id] = self.t
+        self.left[sp.player_id] = self.now_played
         if self.owner == i:
             self.owner = -1
         self.lineup_version += 1

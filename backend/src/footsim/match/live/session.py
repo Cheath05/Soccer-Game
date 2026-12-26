@@ -34,6 +34,7 @@ from typing import Any
 import numpy as np
 
 from footsim.defs.match import PresentationDef
+from footsim.match.engine import own_man
 from footsim.match.engine.clock import MatchClock
 from footsim.match.engine.engine import MatchEngine
 from footsim.match.engine.pitch import LENGTH, MID_Y
@@ -85,6 +86,14 @@ def apply_command(engine: MatchEngine, team: int, cmd: Command) -> None:
         engine.set_ai_manager(team, bool(cmd.get("value")))
     elif kind == "start_period":
         engine.start_next_period()
+    elif kind == "halves":  # in short ones, as many real minutes long
+        own_man.short_halves(engine, float(cmd["minutes"]))
+    elif kind == "own":  # somebody has come to play this man himself (match/live/play.py)...
+        engine.own = own_man.OwnMan(int(cmd["player"]))
+    elif kind == "hands":  # ...takes him over, or lets him play on by himself...
+        own_man.hands(engine, bool(cmd["on"]))
+    elif kind == "pad":  # ...and this is what he pressed
+        own_man.take(engine, cmd)
     else:
         raise ValueError(f"unknown match command {kind!r}")
 
@@ -571,7 +580,9 @@ class LiveSession:
         return {"score": self.scenes.now["score"], "minute": clock.minute,
                 "period": clock.period, "t": round(t, 3), "server_time": round(now, 3),
                 "holding": hold.info if hold is not None else None, "hold_at": hold_at,
-                "clock": _clock(clock), "paused": self.paused, "speed": self.speed,
+                "clock": {**_clock(clock), "rate": (
+                    1.0 if e.restart is not None else e.clock_rate)},
+                "paused": self.paused, "speed": self.speed,
                 "rate": self.rate, "play_rate": round(self.play_rate(now), 3),
                 "pace": self.pace.between(t, max(t, self.ready)), "mode": self.mode,
                 "gentle": self.gentle,

@@ -56,6 +56,7 @@ from footsim.defs.match import (
 from footsim.defs.mls import MlsRulesDef
 from footsim.defs.nations import NationDef, NationsFile
 from footsim.defs.overall import OverallDef
+from footsim.defs.own_man import OwnManDef
 from footsim.defs.positions import AdjacencyDef, PositionDef, PositionGroup, PositionsFile
 from footsim.defs.reading import read_yaml
 from footsim.defs.reputation import ReputationDriftDef
@@ -98,6 +99,7 @@ class GameDefinitions:
     clock: ClockDef
     restarts: RestartsDef
     duels: DuelsDef
+    own_man: OwnManDef
     passing: PassingDef
     defending: DefendingDef
     shooting: ShootingDef
@@ -228,6 +230,7 @@ def load_definitions(root: Path | None = None) -> GameDefinitions:
         clock=_parse(ClockDef, root / "match" / "clock.yaml"),
         restarts=_parse(RestartsDef, root / "match" / "restarts.yaml"),
         duels=_parse(DuelsDef, root / "match" / "duels.yaml"),
+        own_man=_parse(OwnManDef, root / "match" / "own_man.yaml"),
         passing=_parse(PassingDef, root / "match" / "passing.yaml"),
         defending=_parse(DefendingDef, root / "match" / "defending.yaml"),
         shooting=_parse(ShootingDef, root / "match" / "shooting.yaml"),

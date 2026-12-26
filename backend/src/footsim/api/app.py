@@ -28,6 +28,7 @@ from footsim.api.live import router as live_router
 from footsim.api.manager import router as manager_router
 from footsim.api.market_overview import router as market_overview_router
 from footsim.api.mls import router as mls_router
+from footsim.api.play import router as play_router
 from footsim.api.program import router as program_router
 from footsim.api.recruiting import router as recruiting_router
 from footsim.api.results import router as results_router
@@ -108,6 +109,7 @@ def create_app(session: CareerSession | None = None, frontend: Path | None = FRO
     app.include_router(auth.router)
     app.include_router(router)
     app.include_router(live_router)
+    app.include_router(play_router)
     app.include_router(sim_router)
     app.include_router(transfers_router)
     app.include_router(training_router)

@@ -1,0 +1,265 @@
+"""The one man somebody plays himself (match/engine/own_man.py): each button does what it says, his
+ratings still decide how it comes off, and nobody else plays any differently for it."""
+
+import math
+from typing import Any
+
+import numpy as np
+import pytest
+
+from footsim.core.rng import derive_rng
+from footsim.domain.attributes import ATTR_INDEX
+from footsim.match.engine import own_man
+from footsim.match.engine.engine import MatchEngine
+from footsim.match.engine.own_man import OwnMan
+from footsim.match.engine.pitch import LENGTH, MID_Y
+from footsim.match.engine.state import Intent
+from footsim.match.live.play import PlaySession
+from footsim.match.live.session import replay
+from footsim.match.synthetic import synthetic_sheet
+from footsim.world.context import World, get_world
+
+ME, MATE, THEIRS = 9, 6, 13
+
+
+@pytest.fixture(scope="module")
+def world() -> World:
+    return get_world()
+
+
+def _match(world: World, seed: int = 1, record: bool = False) -> MatchEngine:
+    home = synthetic_sheet(world.defs, world.picker, 1, 70)
+    away = synthetic_sheet(world.defs, world.picker, 2, 70)
+    return MatchEngine(world.defs, home, away, derive_rng(seed, "own man"), record=record)
+
+
+@pytest.fixture
+def engine(world: World) -> MatchEngine:
+    """Our man in open play in the middle of their half, with everybody else a long way off."""
+    e = _match(world)
+    e.restart = None
+    e.t = 100.0
+    e.own = OwnMan(ME, on=True)
+    e.pos[:] = [[20.0, 3.0 + 2.5 * k] for k in range(22)]
+    e.pos[11] = LENGTH - 1, MID_Y  # their keeper
+    e.pos[ME] = 70.0, 34.0
+    return e
+
+
+def _gives(e: MatchEngine, i: int) -> None:
+    e.ball[:], e.ball_v[:] = e.pos[i], 0.0
+    e.state, e.owner, e.last_touch = "owned", i, i
+    e.start_possession(int(e.team_of[i]), "recovery")
+    e.act_from, e.decide_at = e.t, math.inf
+
+
+def _press(e: MatchEngine, *did: tuple[str, str, float], ticks: int = 1, **pad: Any) -> None:
+    l1, r1 = bool(pad.get("l1")), bool(pad.get("r1"))
+    own_man.take(e, {**pad, "did": [[*one, l1, r1] for one in did]})
+    for _ in range(ticks):
+        e.step()
+
+
+def _taps(what: str, held: float = 0.0) -> tuple[tuple[str, str, float], ...]:
+    return (what, "down", 0.0), (what, "up", held)
+
+
+def test_he_runs_where_the_stick_says(engine: MatchEngine) -> None:
+    _gives(engine, ME)
+    _press(engine, ticks=15, x=0.0, y=-1.0)
+    jogged = 34.0 - engine.pos[ME, 1]
+    assert jogged > 2 and abs(engine.pos[ME, 0] - 70) < 1 and engine.owner == ME
+    pace = float(engine.pace[ME])
+    _press(engine, ticks=15, x=0.0, y=-1.0, sprint=True)
+    assert engine.pace[ME] > 1.2 * pace  # R2
+    _press(engine, ticks=15)
+    assert engine.pace[ME] < 0.6 and engine.owner == ME  # let go: he stops, and keeps it
+
+
+def test_nothing_happens_to_it_until_he_says_so(engine: MatchEngine) -> None:
+    _gives(engine, ME)
+    _press(engine, ticks=60)
+    assert engine.owner == ME
+
+
+def test_a_pass_goes_to_the_man_the_stick_points_at(engine: MatchEngine) -> None:
+    engine.pos[MATE], engine.pos[7] = (70.0, 48.0), (84.0, 34.0)
+    _gives(engine, ME)
+    _press(engine, *_taps("pass"), ticks=8, x=0.0, y=1.0)
+    assert engine.pass_info is not None and engine.pass_info.receiver == MATE
+    assert not engine.pass_info.lofted and engine.ball_v[1] > 0
+
+
+def test_a_lob_goes_in_the_air(engine: MatchEngine) -> None:
+    engine.pos[MATE] = 70.0, 60.0
+    _gives(engine, ME)
+    _press(engine, *_taps("lob", 0.4), ticks=8, x=0.0, y=1.0)
+    assert engine.pass_info is not None and engine.pass_info.lofted
+
+
+def test_a_through_ball_goes_ahead_of_him(engine: MatchEngine) -> None:
+    engine.pos[MATE], engine.pos[THEIRS] = (78.0, 40.0), (84.0, 8.0)  # (who plays him on)
+    engine.vel[MATE] = 5.0, 0.0
+    _gives(engine, ME)
+    _press(engine, *_taps("through", 0.5), ticks=8, x=1.0, y=0.6)
+    info = engine.pass_info
+    assert info is not None and info.receiver == MATE and info.run_on
+    assert info.intended is not None and info.intended[0] > engine.pos[MATE, 0] + 2
+
+
+@pytest.mark.parametrize(("side", "wanted"), [(-1.0, -1), (1.0, 1)])
+def test_a_shot_goes_where_it_is_aimed(world: World, side: float, wanted: int) -> None:
+    went = []
+    for seed in range(30):
+        e = _match(world, seed)
+        e.restart, e.t, e.own = None, 100.0, OwnMan(ME, on=True)
+        e.pos[:] = [[20.0, 3.0 + 2.5 * k] for k in range(22)]
+        e.pos[11], e.pos[ME] = (LENGTH - 1, MID_Y), (90.0, MID_Y)
+        _gives(e, ME)
+        _press(e, *_taps("shoot", 0.4), ticks=8, x=0.5, y=side)
+        shot = next(x for x in e.log if x.kind == "shot")
+        if shot.data["outcome"] == "goal":
+            went.append((shot.data["aim"][0] - MID_Y) * wanted)
+    assert len(went) > 3 and float(np.mean(went)) > 1.5
+
+
+def _odds(world: World, held: float, x: float, finishing: float = 70, **pad: Any) -> float:
+    """How often he scores from ``x`` m up the pitch, with the bar that full."""
+    odds = []
+    for seed in range(200):
+        e = _match(world, 0)
+        e.rng = derive_rng(seed, "shots")
+        e.restart, e.t, e.own = None, 100.0, OwnMan(ME, on=True)
+        e.pos[:] = [[20.0, 3.0 + 2.5 * k] for k in range(22)]
+        e.pos[11], e.pos[ME] = (LENGTH - 1, MID_Y), (x, MID_Y)
+        e.attr[ME, ATTR_INDEX["finishing"]] = finishing
+        _gives(e, ME)
+        e.facing = 0.0
+        _press(e, *_taps("shoot", held), ticks=8, **pad)
+        odds.append(next(x for x in e.log if x.kind == "shot").data["outcome"] == "goal")
+        if len(odds) == 60 and not pad:
+            break
+    return float(np.mean(odds))
+
+
+def test_the_bar_and_his_finishing_matter(world: World) -> None:
+    good = _odds(world, 0.45, 90.0)
+    assert good > _odds(world, 1.0, 90.0) + 0.1  # over the top
+    assert _odds(world, 0.45, 90.0, finishing=95) > _odds(world, 0.45, 90.0, finishing=30)
+
+
+def test_he_wins_it_with_a_tackle_only_when_he_is_there(engine: MatchEngine) -> None:
+    engine.pos[THEIRS] = 60.0, 34.0
+    _gives(engine, THEIRS)
+    engine.decide_at = engine.t + 99
+    _press(engine, ("shoot", "down", 0.0))
+    assert engine.owner == THEIRS and engine.tackle_ready[ME] > engine.t  # ten metres off: a miss
+    engine.tackle_ready[ME] = 0.0
+    engine.pos[ME] = engine.pos[THEIRS] + [1.2, 0.0]
+    _press(engine, ("shoot", "down", 0.0))
+    duels = [e for e in engine.log if e.kind == "duel"]
+    assert len(duels) == 1 and duels[0].player == ME and not duels[0].data["sliding"]
+
+
+def test_square_goes_to_ground(engine: MatchEngine) -> None:
+    engine.pos[THEIRS] = 67.5, 34.0
+    _gives(engine, THEIRS)
+    engine.decide_at = engine.t + 99
+    _press(engine, ("lob", "down", 0.0))
+    assert next(e for e in engine.log if e.kind == "duel").data["sliding"]
+
+
+def test_nobody_tackles_for_him(engine: MatchEngine) -> None:
+    engine.pos[THEIRS] = 71.0, 34.0
+    _gives(engine, THEIRS)
+    engine.decide_at = engine.t + 99
+    engine.carry_target = None
+    _press(engine, ticks=40)
+    assert not [e for e in engine.log if e.kind == "duel" and e.player == ME]
+
+
+def test_holding_x_gets_him_goal_side(engine: MatchEngine) -> None:
+    engine.pos[THEIRS] = 60.0, 40.0
+    _gives(engine, THEIRS)
+    engine.decide_at = engine.t + 99
+    _press(engine, ("pass", "down", 0.0), ticks=35)
+    assert engine.pos[ME, 0] < engine.pos[THEIRS, 0]
+    assert math.dist(engine.pos[ME], engine.pos[THEIRS]) < 3
+
+
+def test_the_man_on_the_ball_hears_him_call(world: World) -> None:
+    def gets_it(call: str | None) -> int:
+        got = 0
+        for seed in range(40):
+            e = _match(world, seed)
+            e.restart, e.t, e.own = None, 100.0, OwnMan(ME, on=True)
+            e.pos[MATE], e.pos[ME], e.pos[8] = (55.0, 34.0), (66.0, 44.0), (66.0, 22.0)
+            _gives(e, MATE)
+            e.facing, e.decide_at = 0.0, e.t + 0.5
+            _press(e, *([(call, "down", 0.0)] if call else []), ticks=9)
+            got += e.pass_info is not None and e.pass_info.receiver == ME
+        return got
+
+    assert gets_it("pass") > gets_it(None) + 5
+
+
+def test_a_call_in_behind_sets_him_off(engine: MatchEngine) -> None:
+    _gives(engine, MATE)
+    engine.decide_at = engine.t + 9
+    _press(engine, ("through", "down", 0.0), ticks=1)
+    assert engine.intent[ME] is Intent.IN_BEHIND and engine.seen[(MATE, ME)][1]
+
+
+def test_a_stick_that_is_nowhere_is_refused(engine: MatchEngine) -> None:
+    with pytest.raises(ValueError, match="stick"):
+        own_man.take(engine, {"x": math.nan, "y": 0.0})
+
+
+def test_with_nobodys_hands_on_him_he_plays_as_he_would(world: World) -> None:
+    plain, his = _match(world), _match(world)
+    his.own = OwnMan(ME)
+    for e in (plain, his):
+        e.run(max_ticks=6000)
+    assert np.array_equal(plain.pos, his.pos) and plain.log == his.log
+
+
+def _played(world: World, plays: str, seconds: float) -> tuple[PlaySession, float]:
+    e = _match(world, 3, record=True)
+    s = PlaySession(e, world, world.defs.presentation, 0, ME, plays)
+    s.init_message(("A", "B"), 0.0)
+    s.apply({"type": "resume"}, 0.0)
+    now, shown = 0.0, 0.0
+    while now < seconds and not e.finished:
+        if s.stage == "on":
+            assert s.apply({"type": "pad", "x": math.cos(now), "y": math.sin(now),
+                            "sprint": True, "did": []}, now) is None
+        message = s.update_message(s.pump(now), now)
+        assert message["highlight"] or message["t"] >= shown - 1e-6  # it never goes back
+        # What's pressed shows at once: the engine is hardly ahead of the picture.
+        if s.stage == "on" and not message["holding"]:
+            assert e.t - message["t"] < 0.35 * max(1.0, s.even.rates[-1])
+        shown = message["t"]
+        now += 0.05
+    return s, now
+
+
+def test_moments_are_handed_over_after_a_run_up(world: World) -> None:
+    s, _ = _played(world, "moments", 90)
+    assert s.moment >= 3
+    hands = [cmd["on"] for _, cmd in s.log if cmd["type"] == "hands"]
+    assert hands[:4] == [True, False, True, False]
+    assert s.engine.t > 300  # five minutes gone by: what's between them isn't shown
+
+
+def test_a_match_he_has_played_can_be_played_again(world: World) -> None:
+    s, _ = _played(world, "moments", 60)
+    s.finish()
+    again = _match(world, 3)
+    replay(again, 0, s.log)
+    assert again.score == s.engine.score and again.log == s.engine.log
+
+
+def test_the_whole_match_goes_by_in_real_time(world: World) -> None:
+    s, now = _played(world, "full", 30)
+    assert s.stage == "on" and 28 < s.engine.t < now + 150
+    assert s.state(now)["own"]["plays"] == "full"

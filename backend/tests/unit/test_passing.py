@@ -507,7 +507,7 @@ def test_a_dead_ball_is_struck_truer_and_a_corner_kept_off_the_goal_line(world: 
     moving, dead = (actions.pass_error(engine, 0, 70.0, 0.0, 0.0, 30.0, True, 70.0, still=still)[0]
                     for still in (False, True))
     assert dead == pytest.approx(moving * world.defs.passing.execution.still)
-    spot = actions._cross_to(engine, 9, 104.0, 34.0, mode="corner")
+    spot = actions.cross_to(engine, 9, 104.0, 34.0, mode="corner")
     assert spot == (LENGTH - world.defs.passing.cross.corner_out, 34.0)
 
 

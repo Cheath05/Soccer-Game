@@ -178,5 +178,7 @@ def upkeep(eng: "MatchEngine") -> None:
     eng.wind = clip(eng.wind + LOOK * (easing * eng.wind_back - sprinting * eng.wind_out),
                     NONE, ONE)
     drain = LOOK * (rates.drains + rates.per_speed_sq * eng.pace**2) * eng.drain
+    if eng.clock_rate != 1.0 and eng.restart is None:  # a short match tires them as a long one
+        drain = drain * eng.clock_rate
     eng.stamina = np.maximum(NONE, eng.stamina - drain * eng.pressing_costs() * eng.active)
     freshen(eng)

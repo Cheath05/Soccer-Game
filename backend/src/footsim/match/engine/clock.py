@@ -77,10 +77,11 @@ class MatchClock:
         return (self.announced is not None
                 and self.elapsed >= self.regulation + 60 * self.announced)
 
-    def overrun(self) -> bool:
+    def overrun(self, rate: float = 1.0) -> bool:
+        """``rate``: how much faster than the play the clock is going."""
         return (self.announced is not None
                 and self.elapsed >= self.regulation + 60 * self.announced
-                + self.rules.max_overrun_seconds)
+                + self.rules.max_overrun_seconds * rate)
 
     def start_period(self, period: int) -> None:
         self.period = period

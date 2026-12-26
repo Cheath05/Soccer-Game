@@ -94,7 +94,7 @@ class ManagerAI:
         state = self._state(eng)
         if eng.t < self.next_review and state == self.last_state:
             return
-        self.next_review = eng.t + p.review_every
+        self.next_review = eng.t + p.review_every / eng.clock_rate
         self.last_state = state
         wanted = self.decide(eng)
         current = _complete(eng, eng.instructions[self.team])

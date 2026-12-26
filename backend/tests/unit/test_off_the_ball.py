@@ -229,7 +229,7 @@ def test_the_man_who_loses_a_duel_cant_win_it_straight_back(engine: MatchEngine)
     for seed in range(30):
         match = copy.deepcopy(engine)
         match.rng = derive_rng(seed, "duel")
-        duels._duel(match, tackler, carrier, 0.7, 0, False)
+        duels.duel(match, tackler, carrier, 0.7, 0, False)
         duel = next(e for e in match.log if e.kind == "duel")
         if duel.data["outcome"] == "won":
             won.append(match)

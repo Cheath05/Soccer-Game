@@ -1,0 +1,90 @@
+# The one man somebody plays himself, on a controller (match/engine/own_man.py; docs/plans/player-career.md).
+# What he does is the player's to choose. His ratings say how well it comes off, as they do for everybody else.
+
+moves:
+  dead: 0.15                # the stick this near the middle is let go of
+  jogs: 0.62                # share of his top speed at full stick. R2 has him flat out
+  jockeys: 0.45             # ...and with L2, face to face with a man or shielding the ball
+  ahead: 9.0                # m ahead of himself he makes for
+  helps: 70                 # degrees: a ball played to him is met for him, unless the stick says he's off elsewhere
+turns:
+  sees: 75                  # degrees either side of him he can play the ball without turning first...
+  waits: 0.45               # ...which he does for this long (s) at the most
+keeps: 0.6                  # s a button pressed before the ball gets to him is remembered: he plays it first time
+
+passes:
+  wide: 32                  # degrees off the stick that count as much against a man as...
+  far: 16                   # ...this many metres further (or nearer) than the button was held for
+  tap: 0.25                 # held for less than this (0 to 1), it's the nearest good one that way...
+  short: 9                  # ...and otherwise the man about this far...
+  long: 38                  # ...to this far off
+  usual: 14                 # m: what a tap prefers
+  driven: 1.22              # x the pace of a driven one
+  lob: [16, 42]             # m a lob goes for, by how long it's held
+  furthest: 60
+  through: [5, 15]          # m ahead of his man a through ball is played, by how long it's held
+  leads: 0.55               # share of the way he's running (the rest is the way to goal)
+shots:
+  full: 0.9                 # s of holding it down that fill the bar
+  assisted: 0.28            # the stick less far across than this, he goes for the side the keeper leaves
+  corner: 0.82              # ...this far towards the post
+  ideal: [0.28, 0.011]      # how full the bar should be: this, and this much more a metre out...
+  between: [0.35, 0.8]
+  spare: 0.16               # ...give or take this
+  over: 1.5                 # share of them that miss for each whole bar too much
+  under: 0.7                # ...and how much less often one scores for each whole bar too little
+  open: [0.6, 1.4]          # x how often it scores aimed straight at the keeper, and right away from him
+  corners: 0.16             # share that miss going for the very corner
+  strays: 0.45              # m it's off where he meant, for an average finisher
+  finesse: {far: [11, 24], scores: 1.25, misses: 0.08, pace: 0.82, winds_up: 0.12}
+  chip: {off_his_line: 5.0, scores: 1.7, otherwise: 0.4, misses: 0.1, pace: 0.62, winds_up: 0.0}
+  power: {far: [18, 32], scores: 1.35, misses: 0.18, pace: 1.22, winds_up: 0.4}
+
+tackles:
+  reach: 1.9                # m he can get a foot in from, standing...
+  slides: 3.1               # ...and going to ground
+  misses: 0.7               # s before he can go again when there was nobody there
+  grounded: 1.4             # s he's down after a slide that didn't win it
+  contains: 1.6             # m from the man on the ball, goal-side, holding X takes him
+skill:
+  lasts: 0.7                # s after a skill move that it can beat a man
+  again: 1.6                # s before the next
+  edge: 1.1                 # log odds it's worth to a man with skill 99, taking somebody on
+  slows: 0.75               # x his pace as he does it
+shield: 0.9                 # log odds holding the ball away from him is worth, for one as strong as they come
+
+calls:
+  lasts: 1.6                # s a call is heard for
+  hears: 0.15               # s before the man on the ball can act on it
+  pull: 1.6                 # how much more he fancies the ball that was called for (choosing.yaml, pulls)
+  shoot: 1.2                # ...and a shot, told to have one
+  again: 1.0                # s between calls
+helped:                     # R1: a team-mate goes to the ball
+  trigger: 32
+  pressers: 2
+moments:                    # what of the match he's played in (match/live/play.py)
+  run_up: 3.0               # s of play seen before it's handed over
+  lead: 0.12                # s the engine keeps ahead of the picture while he's played...
+  dead: 8                   # ...and how much faster than life it goes while the ball's dead
+  between: 110              # match seconds between two of them, at least
+  attack: {from: 50, reach: 34}   # his side has it this far up the pitch (m), this near him...
+  defend: {from: 42, reach: 16}   # ...or they have it this near our goal, and him
+  his: 38                   # ...or it's at his own feet, this far up
+  shortest: 6               # s one lasts at least, unless the ball goes dead
+  longest: 60               # ...and at most
+  lost: 4.5                 # s after the ball has gone over to the other side it's over
+  lingers: 1.4              # s it's still watched once it's over
+# A match in short halves, as in FC 27: the play goes at its natural pace and the clock runs faster, so
+# that 45 minutes go by in as many real ones as were asked for. (Not while the ball's dead.)
+# A real match has a shot every two minutes of play, so six minutes would hold three: everybody's
+# livelier for it, the more so the shorter the halves are.
+short:
+  halves: [3, 4, 5, 6, 7, 8, 9, 10, 15, 20]   # minutes. FC 27's own choices
+  usual: 3
+  full: 3                   # in halves this long they're as lively as they get, down to nothing at 45
+  holds: 0.35               # x how long a man takes over the ball
+  forward: 2.8              # how much more he fancies each 10 m forward (choosing.yaml, pulls)
+  shoots: 1.6               # ...and a shot
+  runs: 7                   # x how readily they set off on runs
+  marks: 0.35               # x how close their markers get to them
+  scores: 1.9               # x how often a shot goes in

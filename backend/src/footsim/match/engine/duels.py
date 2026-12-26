@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from footsim.match.engine import actions
+from footsim.match.engine import actions, own_man
 from footsim.match.engine.pitch import (
     LENGTH,
     MID_Y,
@@ -45,6 +45,8 @@ def contest(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> b
     p = eng.defs.duels
     if not len(opps):
         return False
+    if eng.own is not None and eng.own.on:  # somebody playing him says when he goes in
+        gaps = np.where(opps == eng.own.i, np.inf, gaps)
     nearest = int(np.argmin(gaps))
     k, gap = int(opps[nearest]), float(gaps[nearest])
     if gap > p.engage_radius or eng.t < eng.tackle_ready[k]:
@@ -71,7 +73,7 @@ def contest(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> b
                         * (1 + eng.role[i].on_ball.dribble_bias))
             if eng.taking_on or eng.rng.random() < appetite:
                 eng.taking_on = False
-                return _duel(eng, k, i, gap, crowd(eng, gaps), take_on=True)
+                return duel(eng, k, i, gap, crowd(eng, gaps), take_on=True)
             eng.carry_target = None  # checks: pulls up, and decides again
             eng.carry_urgent = False
             eng.carry_effort = 0.0
@@ -88,7 +90,7 @@ def contest(eng: "MatchEngine", i: int, opps: np.ndarray, gaps: np.ndarray) -> b
     rate = _tackle_rate(eng, k, i, eng.t - since) * (1 + p.crowd.tackles * others)
     if eng.rng.random() >= rate * DT:
         return False
-    return _duel(eng, k, i, gap, others, take_on=False)
+    return duel(eng, k, i, gap, others, take_on=False)
 
 
 def crowd(eng: "MatchEngine", gaps: np.ndarray) -> int:
@@ -203,7 +205,11 @@ def _foul_chance(eng: "MatchEngine", k: int, i: int, sliding: bool, from_behind:
     return float(foul * eng.venue_bias(defending, eng.defs.home_advantage.referee.foul))
 
 
-def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: bool) -> bool:
+def duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: bool,
+         sliding: bool | None = None) -> bool:
+    """Defender ``k`` goes in on the man on the ball, ``i``, ``gap`` m away, or is run at by him
+    (``take_on``). ``sliding``: whether he goes to ground, if it isn't left to him. True if play has
+    moved on."""
     p = eng.defs.duels
     team = int(eng.team_of[i])
     defending = 1 - team
@@ -214,8 +220,9 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
     # He stays on his feet unless he's stretching for it, and then mostly when he's chasing: one
     # who's better at it sliding than standing goes down more.
     down, up = eng.a(k, "sliding_tackle"), eng.a(k, "standing_tackle")
-    sliding = gap > slides.stretching and eng.rng.random() < (
-        slides.chasing if from_behind else slides.facing) * 2 * down / max(down + up, 1.0)
+    if sliding is None:
+        sliding = gap > slides.stretching and eng.rng.random() < (
+            slides.chasing if from_behind else slides.facing) * 2 * down / max(down + up, 1.0)
     kind = "take_on" if take_on else "tackle"
     if eng.rng.random() < _foul_chance(eng, k, i, sliding, from_behind):
         eng.emit("duel", defending, k, outcome="foul", carrier=i, xa=round(tackler_x, 1),
@@ -225,6 +232,7 @@ def _duel(eng: "MatchEngine", k: int, i: int, gap: float, others: int, take_on: 
     tackle = tackle_score(eng, k, sliding, near_own_goal=carrier_x < 35)
     dribble = dribble_score(eng, i)
     edge = (p.take_on_edge if take_on else p.tackle_edge) + p.crowd.edge * others
+    edge -= own_man.fends(eng, i, take_on)
     if eng.rng.random() < _sigmoid((tackle - dribble) / 12 + edge):
         eng.emit("duel", defending, k, outcome="won", carrier=i, xa=round(tackler_x, 1),
                  sliding=sliding, kind=kind)

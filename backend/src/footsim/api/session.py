@@ -69,6 +69,7 @@ class CareerSession:
         # when they started: loading or starting a career discards them, and ``generation``
         # lets a match that finishes afterwards see it no longer belongs to this career.
         self.live_matches: dict[int, Any] = {}
+        self.trial: Any = None  # a match being played as one man (api/play.py): not the career's
         self.generation = 0
         self.sim: Any = None  # the latest sim-to-date job (api/sim.py), running or finished
         # Worker processes for heavy simulation (api/workers.py); 0 runs it in the server.
@@ -235,6 +236,7 @@ class CareerSession:
         self._failed = None
         self.slot = None
         self.live_matches.clear()
+        self.trial = None
         self.sim = None
         self.generation += 1
 

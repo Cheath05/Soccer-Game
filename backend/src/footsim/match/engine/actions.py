@@ -20,7 +20,7 @@ import numpy as np
 from footsim.core.special import erf
 from footsim.defs.positions import PositionGroup
 from footsim.domain.attributes import ATTR_INDEX
-from footsim.match.engine import aerial, chase, duels, lanes, through
+from footsim.match.engine import aerial, chase, duels, lanes, own_man, through
 from footsim.match.engine.movement import run_distance
 from footsim.match.engine.pitch import (
     BOX_DEPTH,
@@ -150,6 +150,8 @@ def gain_possession(eng: "MatchEngine", i: int, delay: float | None = None,
     if how in ("pass", "interception", "recovery", "loose", "tackle") and not (
             eng.first_time or eng.in_hands):
         _takes_it_on(eng, i, team, delay)
+    if own_man.playing(eng, i):
+        own_man.gets_it(eng, i)
 
 
 def _holds(eng: "MatchEngine", team: int) -> float:
@@ -188,6 +190,8 @@ def _takes(eng: "MatchEngine", i: int, team: int, how: str) -> float:
     hold = tempo.hold
     if eng.turnover_at == eng.t and _counter_chance(eng, i):
         hold = min(hold, eng.defs.tactics.transition.counter_hold)  # win it and go
+    if eng.lively:
+        hold *= own_man.eager(eng, eng.defs.own_man.short.holds)
     varies = math.exp(rules.spread * float(eng.rng.normal()))
     return float(hold * varies + 0.35 * (1 - eng.a(i, "first_touch") / 100))
 
@@ -207,10 +211,10 @@ def _faces(eng: "MatchEngine", i: int, team: int, how: str) -> float:
         return facing
     least, most = eng.defs.duels.facing.opens
     opens = math.radians(least + (most - least) * eng.a(i, "first_touch") / 100)
-    return facing + clamp(_angle(goal - facing), -opens, opens)
+    return facing + clamp(angle(goal - facing), -opens, opens)
 
 
-def _angle(x: float) -> float:
+def angle(x: float) -> float:
     """An angle as the shorter way round, -pi to pi."""
     return (x + math.pi) % (2 * math.pi) - math.pi
 
@@ -232,30 +236,31 @@ def _at_his_back(eng: "MatchEngine", i: int, team: int, goal: float) -> int:
     if away[k] > eng.defs.duels.facing.tight:
         return -1
     side = math.atan2(float(rel[k, 1]), float(rel[k, 0]))
-    return int(opps[k]) if abs(_angle(side - goal)) < math.pi / 2 else -1
+    return int(opps[k]) if abs(angle(side - goal)) < math.pi / 2 else -1
 
 
-def _turn(eng: "MatchEngine", i: int, team: int) -> None:
-    """The man on the ball turns: the way he's running with it, or round to face goal if he's
-    standing over it, slowly with an opponent tight behind him and quicker the more agile he is
-    (and the stronger of the two)."""
+def turn(eng: "MatchEngine", i: int, team: int, way: float | None = None) -> None:
+    """The man on the ball turns: to face ``way`` if he's told to, or else the way he's running with
+    it, or round to face goal if he's standing over it, slowly with an opponent tight behind him and
+    quicker the more agile he is (and the stronger of the two)."""
     rules = eng.defs.duels.facing
     goal = _to_goal(eng, i, team)
     slow, quick = rules.round
     rate = math.pi / (slow + (quick - slow) * eng.a(i, "agility") / 100)
     if float(norm(eng.vel[i])) > eng.defs.choosing.on_the_run.faster:
-        way = math.atan2(float(eng.vel[i, 1]), float(eng.vel[i, 0]))
+        if way is None:
+            way = math.atan2(float(eng.vel[i, 1]), float(eng.vel[i, 0]))
         rate *= rules.running
     else:
-        way = goal
-        if abs(_angle(way - eng.facing)) > 0.01:
+        way = goal if way is None else way
+        if abs(angle(way - eng.facing)) > 0.01:
             behind = _at_his_back(eng, i, team, goal)
             if behind >= 0:
                 low, high = rules.held
                 stronger = (eng.a(i, "strength") - eng.a(behind, "strength")) / 100 + 0.5
                 rate *= low + (high - low) * clamp(stronger, 0.0, 1.0)
-    turn = _angle(way - eng.facing)
-    eng.facing = _angle(eng.facing + clamp(turn, -rate * TICK, rate * TICK))
+    by = angle(way - eng.facing)
+    eng.facing = angle(eng.facing + clamp(by, -rate * TICK, rate * TICK))
 
 
 def _takes_it_on(eng: "MatchEngine", i: int, team: int, seconds: float) -> None:
@@ -371,11 +376,14 @@ def _counter_chance(eng: "MatchEngine", i: int) -> bool:
 
 def owner_tick(eng: "MatchEngine") -> None:
     i = eng.owner
+    if own_man.playing(eng, i):
+        own_man.on_the_ball(eng)
+        return
     opps = eng.outfield_indices(1 - int(eng.team_of[i]))
     gaps = norms(eng.pos[opps] - eng.pos[i], axis=1)
     if not eng.in_hands and (duels.contest(eng, i, opps, gaps) or duels.smother(eng, i)):
         return
-    _turn(eng, i, int(eng.team_of[i]))
+    turn(eng, i, int(eng.team_of[i]))
     if eng.t >= eng.decide_at or (
             eng.t >= eng.act_from and not eng.taking_on and not eng.in_hands
             and _hurried(eng, i, opps, gaps)):
@@ -457,8 +465,8 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
     unit = _unit(eng, i, team)
     options: list[Option] = []
 
-    facing = eng.facing if eng.attack_dir[team] > 0 else _angle(eng.facing + math.pi)
-    faces_goal = abs(_angle(math.atan2(MID_Y - by, LENGTH - bx) - facing)) < math.radians(
+    facing = eng.facing if eng.attack_dir[team] > 0 else angle(eng.facing + math.pi)
+    faces_goal = abs(angle(math.atan2(MID_Y - by, LENGTH - bx) - facing)) < math.radians(
         eng.defs.duels.facing.shoots)
     away = math.hypot(LENGTH - bx, MID_Y - by)
     if (away < eng.defs.shooting.free_kick.furthest if mode == "free_kick"
@@ -474,7 +482,7 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
                            mode, unit, first)
     if mode is None:  # not one that's behind him
         sees = math.radians(eng.defs.duels.facing.passes)
-        passes = [o for o in passes if isinstance(o[2], PassOption) and abs(_angle(math.atan2(
+        passes = [o for o in passes if isinstance(o[2], PassOption) and abs(angle(math.atan2(
             o[2].target[1] - by, o[2].target[0] - bx) - facing)) < sees]
     options += passes
 
@@ -488,6 +496,9 @@ def decide(eng: "MatchEngine", i: int, mode: str | None = None, look: bool = Fal
 
     if not options:
         return
+    options = own_man.asked(eng, i, options)
+    if eng.lively:
+        options = own_man.livens(eng, i, options, bx)
     pulls = np.array([pull for pull, _, _ in options])
     weights = np.exp((pulls - pulls.max()) / _guesswork(eng, i, team, pressure))
     choice = options[int(eng.rng.choice(len(options), p=weights / weights.sum()))]
@@ -624,7 +635,7 @@ def _pass_options(eng: "MatchEngine", i: int, team: int, mates: list[int], pts: 
             kinds.append("pass")
             raised.append(high)
         if from_wide:
-            aim = _cross_to(eng, j, float(jx), float(jy), mode)
+            aim = cross_to(eng, j, float(jx), float(jy), mode)
             if aim is not None:
                 receivers.append(j)
                 points.append(aim)
@@ -783,7 +794,7 @@ def _in_the_middle(target: np.ndarray) -> np.ndarray:
     return result
 
 
-def _cross_to(eng: "MatchEngine", j: int, x: float, y: float,
+def cross_to(eng: "MatchEngine", j: int, x: float, y: float,
               mode: str | None) -> tuple[float, float] | None:
     """Where a cross for ``j`` would be aimed (attacking frame), if he's one to aim for: at the
     spot he's going for in the box, as far towards it as he'll get in time."""
@@ -1826,9 +1837,10 @@ def free_kick_xg(eng: "MatchEngine", distance: float) -> float:
 
 
 def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool = False,
-               free_kick: bool = False, first: bool = False) -> None:
+               free_kick: bool = False, first: bool = False,
+               placed: "own_man.Placed | None" = None) -> None:
     """Player ``i`` goes for goal: with his head, from the spot, from a free kick, or with his
-    foot (``first``: as the ball comes to him)."""
+    foot (``first``: as the ball comes to him; ``placed``: where somebody playing him put it)."""
     team = int(eng.team_of[i])
     bx, by = eng.to_att(team, float(eng.ball[0]), float(eng.ball[1]))
     distance = math.hypot(LENGTH - bx, MID_Y - by)
@@ -1866,6 +1878,11 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
         # The xG has blocks in it; a shot that gets through scores that much more often.
         p_goal = min(0.95, xg / (1 - chance.block)
                      * math.exp(shooting.finishing * better - keep.per_ten * saves))
+    if eng.lively and not penalty:
+        p_goal = min(0.9, p_goal * own_man.eager(eng, eng.defs.own_man.short.scores))
+    if placed is not None:  # how he went about it
+        p_goal = min(0.95, p_goal * placed.scores) * (1 - placed.misses)
+        p_on *= 1 - placed.misses
     p_on = max(p_on, min(0.95, p_goal / 0.95))
     blockers, block_chance = chance.blockers, chance.block
     xg = float(xg)  # the chance's xG, as a real xG model rates it: before who shoots and saves
@@ -1899,7 +1916,11 @@ def start_shot(eng: "MatchEngine", i: int, header: bool = False, penalty: bool =
             else:  # a saved shot is one he can reach: the same draw, placed in his window
                 low, high = window
                 ty = low + (ty - (MID_Y - GOAL_HALF + 0.3)) / (2 * GOAL_HALF - 0.6) * (high - low)
+    if placed is not None:
+        ty, tz = own_man.goes(eng, placed, outcome, _save_window(eng, team, keeper, bx, by), ty, tz)
     speed = 22.0 if penalty else (13.0 if header else 17.0 + 13.0 * eng.a(i, "shot_power") / 100)
+    if placed is not None:
+        speed *= placed.pace
     aim = np.array(eng.to_pitch(team, LENGTH + 0.02, ty))  # (just over the line)
     direction = aim - eng.ball
     travel = max(float(norm(direction)), 0.5)
@@ -2086,7 +2107,8 @@ def ai_substitutions(eng: "MatchEngine", team: int) -> None:
     coming = {on for _, on in waiting}
     tired = sorted((int(i) for i in eng.team_indices(team)
                     if eng.group[i] is not PositionGroup.GK and eng.stamina[i] < 0.62
-                    and i != eng.owner and eng.players[i].player_id not in going),
+                    and i != eng.owner and eng.players[i].player_id not in going
+                    and not own_man.is_his(eng, i)),
                    key=lambda i: float(eng.stamina[i]))
     for i in tired[:2]:
         if eng.subs_used[team] >= MAX_SUBS or not eng.bench[team]:

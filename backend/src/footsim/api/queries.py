@@ -155,6 +155,7 @@ from footsim.world.season import (
 from footsim.world.squads import display_name, load_squad, short_name, team_sheet
 from footsim.world.training import trains
 from footsim.world.transfers import Move, MoveRefused, complete_move, owner_contract
+from footsim.world.watching import SHORTLIST
 
 # --- helpers --------------------------------------------------------------------------
 
@@ -325,7 +326,6 @@ def search_clubs(conn: Connection, q: str, limit: int = 12) -> list[ClubSearchOu
     return out
 
 
-SHORTLIST = "shortlist"  # game_meta: the players the user keeps an eye on, in the order added
 PLAYERS_WEIGHED = 60  # the best-known matches, whose overalls are worked out to rank them
 
 

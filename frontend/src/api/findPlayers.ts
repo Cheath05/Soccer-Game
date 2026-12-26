@@ -1,6 +1,6 @@
 // Finding players anywhere (api/find_players.py): the professionals, or college's, narrowed and put
 // in order by the server, a page at a time.
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from './client'
 import type { ClubRef } from './types'
@@ -89,3 +89,21 @@ export function useFindPlayers(who: Who, filters: FindFilters, offset: number, l
 
 export const useFindChoices = (who: Who) =>
   useQuery({ queryKey: [FOUND, 'choices', who], queryFn: () => api.get<FindChoices>(`/market/players/choices?who=${who}`), placeholderData: (previous) => previous })
+
+/** What has become of the saved players lately (world/watching.py), the latest first. */
+export interface SavedUpdates {
+  unread: number
+  lines: { day: string; player_id: number | null; text: string }[]
+}
+
+const UPDATES = ['saved-updates']
+
+export const useSavedUpdates = () => useQuery({ queryKey: UPDATES, queryFn: () => api.get<SavedUpdates>('/market/saved/updates') })
+
+export function useReadUpdates() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.put<SavedUpdates>('/market/saved/updates/read', {}),
+    onSuccess: (updates) => client.setQueryData(UPDATES, updates),
+  })
+}

@@ -7,16 +7,19 @@ import re
 
 from pydantic import BaseModel
 
+from footsim.world.watching import SAVED
+
 CONFERENCE = re.compile(
     r"^(?P<club>.+) win the (?P<conf>.+) (?P<what>regular season|Tournament)\.$")
 NATIONAL = re.compile(r"^(?P<club>.+) win the College Cup: they are the NCAA champions\.$")
 
 YOURS = "Your team"
+WATCHED = "Your saved players"
 CHAMPIONS = "Conference champions"
 COLLEGE = "College soccer"
 RECRUITING = "Recruiting"
 WORLD = "Around the world"
-ORDER = (YOURS, CHAMPIONS, COLLEGE, RECRUITING, WORLD)
+ORDER = (YOURS, WATCHED, CHAMPIONS, COLLEGE, RECRUITING, WORLD)
 
 
 class NewsSectionOut(BaseModel):
@@ -44,6 +47,10 @@ def news_sections(messages: list[str], club: str | None) -> list[NewsSectionOut]
     found: dict[str, list[str]] = {k: [] for k in ORDER}
     conferences: dict[str, dict[str, str]] = {}
     for m in dict.fromkeys(messages):  # once each, in order
+        if m.startswith(SAVED):
+            line = m.removeprefix(SAVED)
+            found[WATCHED].append(line[0].upper() + line[1:])
+            continue
         hit = CONFERENCE.match(m)
         if hit is not None:
             what = "regular season" if hit["what"] == "regular season" else "tournament"

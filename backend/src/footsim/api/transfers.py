@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from footsim.api.market_view import market_view
-from footsim.api.queries import SHORTLIST
 from footsim.api.routes import Session, _not_simulating
 from footsim.api.schemas import ClubRef
 from footsim.world.clauses import Clauses, live_clauses_sql
@@ -32,6 +31,7 @@ from footsim.world.meta import read_key, read_meta, write_key
 from footsim.world.renewals import RenewalRefused, expiring_for_user, renew
 from footsim.world.squads import display_name
 from footsim.world.transfers import MoveRefused, owner_contract
+from footsim.world.watching import SHORTLIST
 
 router = APIRouter(prefix="/api/transfers")
 SHORTLIST_LIMIT = 200

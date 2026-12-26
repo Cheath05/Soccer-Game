@@ -27,6 +27,14 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.281"
+  date: "2026-12-25"
+  title: "News of the players you saved"
+  changes:
+    - "You're told when a saved player is put up for sale, has under half a year left on his contract, leaves his club, joins another, retires or, in college, enters the transfer portal."
+    - "The day your transfer window opens, you're told how many of them are up for sale or free to sign."
+    - "It's on Home until you've looked, in the day's news, and at the top of the Saved players tab."
+
 - version: "1.280"
   date: "2026-12-25"
   title: "Watching a match starts with the highlights"

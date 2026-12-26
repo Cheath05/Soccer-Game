@@ -15,6 +15,7 @@ import ClubLink from './ClubLink'
 import LoanModal from './LoanModal'
 import OfferModal from './OfferModal'
 import PlayerLink from './PlayerLink'
+import SavedNews from './SavedNews'
 import ShortlistStar from './ShortlistStar'
 
 const PAGE = 50
@@ -78,6 +79,7 @@ export function SavedPlayers() {
   }
   return (
     <Stack gap="sm">
+      <SavedNews />
       {college > 0 && <WhoSwitch who={who} onChange={setWho} counts={{ pro, college }} />}
       <Results
         who={who}

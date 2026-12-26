@@ -102,6 +102,7 @@ from footsim.world.renewals import contract_reminders, settle_expiring
 from footsim.world.reputation import drift_reputations
 from footsim.world.squads import club_name, display_name, load_squad
 from footsim.world.training import train_positions
+from footsim.world.watching import saved_day
 
 DEVELOPMENT_SHARE = 1 / 12  # of a year's development, applied on the first of each month
 
@@ -358,6 +359,7 @@ def after_day(conn: Connection, world: World, meta: CareerMeta, day: date) -> li
     messages += coaches_day(conn, world, meta, day)  # paid after he is
     messages += run_market(conn, world, meta, day,
                            season_calendar(world, meta, meta.season_id).season_end)
+    messages += saved_day(conn, world, meta, day)  # last: the day's moves are made
     return messages
 
 

@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { useNextSeason } from '../../api/americas'
+import { useSavedUpdates } from '../../api/findPlayers'
 import { useFinances, useMyNation, useSquad, useTactics } from '../../api/hooks'
 import { useManager } from '../../api/manager'
 import { useGodPlayer, useRecruiting } from '../../api/recruiting'
@@ -52,6 +53,7 @@ function useTodos(career: Career, nation: boolean): Todo[] {
   const outlook = useNextSeason(college).data
   const me = useManager().data
   const country = useMyNation(!!career.nation || !hasClub).data
+  const saved = useSavedUpdates().data
 
   const todos: Todo[] = []
   const matchIn = career.next_fixture ? daysBetween(career.date, career.next_fixture.date) : null
@@ -66,6 +68,17 @@ function useTodos(career: Career, nation: boolean): Todo[] {
       detail: `Answer by ${shortDate(bids.map((b) => b.expires).sort()[0])}`,
       to: '/transfers',
       search: { tab: 'bids' },
+    })
+  }
+  if (saved && saved.unread > 0) {
+    const [latest] = saved.lines
+    todos.push({
+      key: 'saved',
+      tone: 'blue',
+      title: saved.unread === 1 ? 'News of a player you saved' : `${saved.unread} pieces of news of players you saved`,
+      detail: latest.text[0].toUpperCase() + latest.text.slice(1),
+      to: kind === 'club' ? '/transfers' : '/players',
+      search: { tab: kind === 'club' ? 'shortlist' : 'saved' },
     })
   }
   const jobs = me?.offers.filter((o) => !o.renewal) ?? []

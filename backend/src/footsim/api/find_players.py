@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from footsim.api.market_view import market_view
-from footsim.api.queries import SHORTLIST, players_named
+from footsim.api.queries import players_named
 from footsim.api.routes import Session
 from footsim.api.schemas import ClubRef
 from footsim.api.session import CareerSession
@@ -23,9 +23,10 @@ from footsim.world.context import World, get_world
 from footsim.world.international.common import nation_ids
 from footsim.world.managing.profile import sharper
 from footsim.world.market import FREE, read_players
-from footsim.world.meta import CareerMeta, read_key, read_meta
+from footsim.world.meta import CareerMeta, read_key, read_meta, write_key
 from footsim.world.money import quote
 from footsim.world.squads import display_name
+from footsim.world.watching import SHORTLIST, UPDATES
 
 router = APIRouter(prefix="/api/market")
 PAGE_LIMIT = 100
@@ -360,6 +361,35 @@ def _found(e: _Everyone, names: _Names, world: World, meta: CareerMeta, k: int, 
         shortlisted=pid in starred, yours=club == meta.user_club_id, apps=apps,
         goals=int(e.goals[k]), assists=int(e.assists[k]),
         rating=round(float(e.rating[k]), 2) if apps else None)
+
+
+class UpdateOut(BaseModel):
+    day: str
+    player_id: int | None  # None: about them all (the window has opened)
+    text: str
+
+
+class UpdatesOut(BaseModel):
+    """What has become of the user's saved players, the latest first (world/watching.py)."""
+
+    unread: int
+    lines: list[UpdateOut]
+
+
+@router.get("/saved/updates")
+def saved_updates(session: Session) -> UpdatesOut:
+    with session.read() as conn:
+        return UpdatesOut.model_validate(read_key(conn, UPDATES, {"unread": 0, "lines": []}))
+
+
+@router.put("/saved/updates/read")
+def read_updates(session: Session) -> UpdatesOut:
+    """The user has looked at them."""
+    with session.write() as conn:
+        kept = read_key(conn, UPDATES, {"unread": 0, "lines": []}) | {"unread": 0}
+        write_key(conn, UPDATES, kept)
+    session.autosave()
+    return UpdatesOut.model_validate(kept)
 
 
 @router.get("/players/choices")
